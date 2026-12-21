@@ -35,6 +35,8 @@ jobs:
           path: frontend-source
       - name: Install Tauri CLI
         run: npm install --no-audit --no-fund
+      - name: Run frontend bridge tests
+        run: npm test
       - name: Prepare bundled frontend
         run: npm run prepare:frontend
       - name: Generate application icons required by tauri-build
