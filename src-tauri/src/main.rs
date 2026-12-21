@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::Serialize;
-use std::sync::Mutex;
+use std::{sync::Mutex, time::{Duration, Instant}};
 use tauri::State;
 
 #[derive(Default)]
@@ -10,6 +10,9 @@ struct OrbitState {
     enabled: bool,
     screen_preview: bool,
     pointer_control: bool,
+    pointer_owner: String,
+    pointer_last_human_input: Option<Instant>,
+    pointer_resume_delay_ms: u64,
 }
 
 #[derive(Serialize, Clone)]
@@ -18,6 +21,14 @@ struct OrbitStatus {
     enabled: bool,
     screen_preview: bool,
     pointer_control: bool,
+    pointer_owner: String,
+    pointer_resume_delay_ms: u64,
+}
+
+impl Default for OrbitState {
+    fn default() -> Self {
+        Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
+    }
 }
 
 impl OrbitState {
@@ -27,6 +38,8 @@ impl OrbitState {
             enabled: self.enabled,
             screen_preview: self.screen_preview,
             pointer_control: self.pointer_control,
+            pointer_owner: self.pointer_owner.clone(),
+            pointer_resume_delay_ms: self.pointer_resume_delay_ms,
         }
     }
 
@@ -41,7 +54,11 @@ impl OrbitState {
         }
         match capability {
             "screen_preview" => self.screen_preview = enabled,
-            "pointer_control" => self.pointer_control = enabled,
+            "pointer_control" => {
+                self.pointer_control = enabled;
+                self.pointer_owner = if enabled { "user" } else { "inactive" }.to_string();
+                self.pointer_last_human_input = if enabled { Some(Instant::now()) } else { None };
+            },
             _ => return Err("نوع دسترسی ناشناخته است.".to_string()),
         }
         self.enabled = self.screen_preview || self.pointer_control;
@@ -53,6 +70,22 @@ impl OrbitState {
         self.enabled = false;
         self.screen_preview = false;
         self.pointer_control = false;
+        self.pointer_owner = "inactive".to_string();
+        self.pointer_last_human_input = None;
+    }
+
+    fn note_human_input(&mut self) {
+        if self.session_active && self.pointer_control {
+            self.pointer_owner = "user".to_string();
+            self.pointer_last_human_input = Some(Instant::now());
+        }
+    }
+
+    fn resume_pointer_if_idle(&mut self) -> bool {
+        if !self.session_active || !self.pointer_control || self.pointer_owner != "user" { return false; }
+        let idle = self.pointer_last_human_input.map(|last| last.elapsed() >= Duration::from_millis(self.pointer_resume_delay_ms)).unwrap_or(false);
+        if idle { self.pointer_owner = "orbit".to_string(); return true; }
+        false
     }
 }
 
@@ -77,6 +110,21 @@ fn orbit_set_permission(
 ) -> Result<OrbitStatus, String> {
     let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
     state.set_permission(&capability, enabled)?;
+    Ok(state.status())
+}
+
+
+#[tauri::command]
+fn orbit_note_human_input(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
+    let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    state.note_human_input();
+    Ok(state.status())
+}
+
+#[tauri::command]
+fn orbit_resume_pointer_if_idle(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
+    let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    state.resume_pointer_if_idle();
     Ok(state.status())
 }
 
@@ -123,7 +171,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(OrbitState::default()))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | مدار")
@@ -144,7 +192,7 @@ fn main() {
 
 #[cfg(test)]
 mod orbit_state_tests {
-    use super::OrbitState;
+    use super::{OrbitState, Duration, Instant};
 
     #[test]
     fn permissions_and_session_start_disabled() {
@@ -206,6 +254,31 @@ mod orbit_state_tests {
         let mut state = OrbitState::default();
         assert!(state.set_permission("screen_preview", false).is_ok());
         assert!(!state.status().screen_preview);
+    }
+
+
+    #[test]
+    fn manual_input_takes_pointer_control_and_idle_window_can_return_it() {
+        let mut state = OrbitState::default();
+        state.start_session();
+        state.set_permission("pointer_control", true).unwrap();
+        assert_eq!(state.status().pointer_owner, "user");
+        state.note_human_input();
+        assert_eq!(state.status().pointer_owner, "user");
+        state.pointer_last_human_input = Some(Instant::now() - Duration::from_millis(1600));
+        assert!(state.resume_pointer_if_idle());
+        assert_eq!(state.status().pointer_owner, "orbit");
+    }
+
+    #[test]
+    fn manual_input_cannot_reactivate_pointer_after_revocation() {
+        let mut state = OrbitState::default();
+        state.start_session();
+        state.set_permission("pointer_control", true).unwrap();
+        state.set_permission("pointer_control", false).unwrap();
+        state.note_human_input();
+        assert_eq!(state.status().pointer_owner, "inactive");
+        assert!(!state.resume_pointer_if_idle());
     }
 
     #[test]
