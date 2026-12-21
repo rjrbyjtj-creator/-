@@ -45,6 +45,18 @@ Starts an explicit in-memory ORBIT session. This action does not enable any capa
 
 Immediately ends the session and resets every registered ORBIT permission to disabled. It is the emergency-stop operation and must remain reachable whenever a session is active.
 
+## First-connection consent flow
+
+The desktop chat frontend presents a consent card in the welcome view and moves it into the chat timeline when a conversation starts.
+
+- Both capability choices are unchecked by default.
+- The user must explicitly press the connect button before a native session starts.
+- Screen-preview consent is required before the desktop chat's existing screen-share action can open the operating-system display picker. The operating-system picker remains a separate, explicit selection step.
+- Revoking screen-preview consent stops any active screen-share stream in the frontend.
+- Pointer-control consent is recorded independently, but it does not authorize or execute pointer input until the native pointer engine, visible overlay, and per-action safety checks are implemented.
+- The emergency-stop action calls `stopAll()`, stops active screen sharing, and returns the native state to all-off.
+- Session permissions are in-memory and reset when the desktop app closes.
+
 ## Safety and implementation rules
 
 1. Native permission state is authoritative. Never treat a UI toggle as proof that an OS capability is available.
