@@ -20,6 +20,10 @@
       if (typeof enabled !== "boolean") return Promise.reject(new TypeError("وضعیت دسترسی باید روشن یا خاموش باشد."));
       return invoke("orbit_set_permission", { capability, enabled });
     },
+    setPointerResumeDelay(delayMs) {
+      if (!Number.isInteger(delayMs) || delayMs < 500 || delayMs > 5000) return Promise.reject(new RangeError("زمان بازگشت کنترل باید بین ۵۰۰ تا ۵۰۰۰ میلی‌ثانیه باشد."));
+      return invoke("orbit_set_pointer_resume_delay", { delayMs });
+    },
     noteHumanInput() { return invoke("orbit_note_human_input"); },
     resumePointerIfIdle() { return invoke("orbit_resume_pointer_if_idle"); },
     stopAll() { return invoke("orbit_stop_all"); },
