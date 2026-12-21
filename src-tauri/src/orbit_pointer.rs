@@ -10,7 +10,7 @@ use windows_sys::Win32::{
             MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK,
         },
         WindowsAndMessaging::{
-            GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+            GetCursorPos, GetSystemMetrics, POINT, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
             SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
         },
     },
@@ -37,6 +37,30 @@ fn mouse_input(dx: i32, dy: i32, flags: u32) -> INPUT {
             },
         },
     }
+}
+
+pub(crate) fn virtual_screen_bounds() -> (i32, i32, i32, i32) {
+    unsafe {
+        (
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXVIRTUALSCREEN),
+            GetSystemMetrics(SM_CYVIRTUALSCREEN),
+        )
+    }
+}
+
+pub(crate) fn overlay_position(x: i32, y: i32) -> (i32, i32) {
+    let (left, top, _, _) = virtual_screen_bounds();
+    (x - left, y - top)
+}
+
+pub(crate) fn cursor_position() -> Result<(i32, i32), String> {
+    let mut point: POINT = unsafe { std::mem::zeroed() };
+    if unsafe { GetCursorPos(&mut point) } == 0 {
+        return Err("خواندن موقعیت نشانگر ویندوز ناموفق بود.".into());
+    }
+    Ok((point.x, point.y))
 }
 
 pub(crate) fn move_pointer(x: i32, y: i32) -> Result<(), String> {
