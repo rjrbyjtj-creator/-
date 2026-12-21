@@ -5323,10 +5323,9 @@
         }
         if (regenBtn) {
           regenBtn.addEventListener('click', () => {
-            const nextReply = buildSampleReply(origPrompt, origAtts);
-            const textEl = bodyEl.querySelector('.msg-reply-text');
-            if (textEl) textEl.innerHTML = nextReply.text;
-            showToast('Response regenerated');
+            composerInput.value = origPrompt || '';
+            composerInput.dispatchEvent(new Event('input'));
+            sendMessage();
           });
         }
       }
