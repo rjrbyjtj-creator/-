@@ -8,6 +8,12 @@ mod orbit_input;
 #[cfg(not(target_os = "windows"))]
 #[path = "orbit_input_stub.rs"]
 mod orbit_input;
+#[cfg(target_os = "windows")]
+mod orbit_pointer;
+#[cfg(not(target_os = "windows"))]
+#[path = "orbit_pointer_stub.rs"]
+mod orbit_pointer;
+
 use tauri::State;
 
 struct OrbitState {
@@ -173,6 +179,38 @@ fn orbit_resume_pointer_if_idle(state: State<'_, Arc<Mutex<OrbitState>>>) -> Res
 }
 
 #[tauri::command]
+fn orbit_pointer_move(x: i32, y: i32, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
+    if orbit_input::human_override_active() {
+        return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
+    }
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.pointer_control || state.pointer_owner != "orbit" {
+        return Err("برای حرکت نشانگر، نشست فعال و مجوز کنترل ORBIT لازم است.".into());
+    }
+    if orbit_input::human_override_active() {
+        return Err("ورودی انسانی اولویت دارد؛ فرمان حرکت لغو شد.".into());
+    }
+    orbit_pointer::move_pointer(x, y)?;
+    Ok(state.status())
+}
+
+#[tauri::command]
+fn orbit_pointer_click(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
+    if orbit_input::human_override_active() {
+        return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
+    }
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.pointer_control || state.pointer_owner != "orbit" {
+        return Err("برای کلیک، نشست فعال و مجوز کنترل ORBIT لازم است.".into());
+    }
+    if orbit_input::human_override_active() {
+        return Err("ورودی انسانی اولویت دارد؛ فرمان کلیک لغو شد.".into());
+    }
+    orbit_pointer::click_primary()?;
+    Ok(state.status())
+}
+
+#[tauri::command]
 fn orbit_stop_all(
     state: State<'_, Arc<Mutex<OrbitState>>>,
     input_monitor: State<'_, Mutex<Option<orbit_input::MouseHookHandle>>>,
@@ -223,7 +261,7 @@ fn main() {
         .manage(Arc::new(Mutex::new(OrbitState::default())))
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | مدار")
