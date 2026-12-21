@@ -34,7 +34,7 @@ async function rewriteDirectory(directory) {
       .replaceAll("/Madar-F/", "/")
       .replaceAll("madar-railway-production.up.railway.app", "madar-railway-production-04ec2fc5.up.railway.app");
     if (item.name === "auth.js" && fullPath.endsWith(path.join("js", "auth.js"))) {
-      content = content.replace(/const LOGIN_PAGE\\s*=\\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
+      content = content.replace(/const LOGIN_PAGE\s*=\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
     }
     if (item.name.endsWith(".html") && !content.includes("/desktop-updater.js")) {
       const tag = '<script defer src="/desktop-updater.js"></script>';
