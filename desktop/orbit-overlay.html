@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ORBIT Pointer Overlay</title>
+<style>
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent!important}
+#orbit-cursor{position:fixed;left:0;top:0;width:30px;height:38px;pointer-events:none;opacity:0;transform:translate(-2px,-2px);filter:drop-shadow(0 2px 4px rgba(0,0,0,.72));transition:opacity .08s linear}
+#orbit-cursor.visible{opacity:1}
+#orbit-cursor svg{display:block;width:100%;height:100%}
+#orbit-cursor.clicking{filter:drop-shadow(0 2px 4px rgba(0,0,0,.72)) drop-shadow(0 0 7px rgba(255,255,255,.9))}
+</style>
+</head>
+<body>
+<div id="orbit-cursor" aria-hidden="true">
+<svg viewBox="0 0 32 40" xmlns="http://www.w3.org/2000/svg">
+<path d="M3 2.5 27.5 23l-11 .7 5.2 11.2-5.4 2.4-5.1-11.4-6.8 8.1Z" fill="#fff" stroke="#17191d" stroke-width="2" stroke-linejoin="round"/>
+</svg>
+</div>
+<script>
+(() => {
+  const cursor = document.getElementById("orbit-cursor");
+  const move = ({x,y}) => {
+    cursor.style.left = Math.round(x) + "px";
+    cursor.style.top = Math.round(y) + "px";
+    cursor.classList.add("visible");
+  };
+  const api = window.__TAURI__?.event;
+  if (!api?.listen) return;
+  api.listen("orbit-pointer-update", event => move(event.payload));
+  api.listen("orbit-pointer-show", event => move(event.payload));
+  api.listen("orbit-pointer-hide", () => cursor.classList.remove("visible"));
+  api.listen("orbit-pointer-click", () => {
+    cursor.classList.add("clicking");
+    setTimeout(() => cursor.classList.remove("clicking"), 160);
+  });
+})();
+</script>
+</body>
+</html>
