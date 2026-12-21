@@ -18,6 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 60
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -58,8 +59,14 @@ jobs:
           $updaterConfig = @{ bundle = @{ createUpdaterArtifacts = $true } } | ConvertTo-Json -Depth 5 -Compress
           Set-Content -Path "src-tauri/tauri.updater.conf.json" -Value $updaterConfig -Encoding utf8
 
+      - name: Prepare bundled frontend
+        run: npm run prepare:frontend
+
+      - name: Generate application icons
+        run: npm run tauri icon src-tauri/icons/madar-desktop.png
+
       - name: Build standalone Windows installers
-        run: npm run build -- --config src-tauri/tauri.updater.conf.json
+        run: npm run tauri build -- --config src-tauri/tauri.updater.conf.json --verbose
 
       - name: Create updater manifest
         shell: pwsh
