@@ -40,7 +40,7 @@ jobs:
       - name: Prepare bundled frontend
         run: npm run prepare:frontend
       - name: Generate application icons required by tauri-build
-        run: npm run tauri icon src-tauri/icons/madar-desktop.png
+        run: node scripts/generate-app-icon.mjs && npm run tauri icon src-tauri/icons/codex-app-icon.png
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -112,7 +112,7 @@ jobs:
         run: npm run prepare:frontend
 
       - name: Generate application icons
-        run: npm run tauri icon src-tauri/icons/madar-desktop.png
+        run: node scripts/generate-app-icon.mjs && npm run tauri icon src-tauri/icons/codex-app-icon.png
 
       - name: Build standalone Windows installers
         run: npm run tauri build -- --config src-tauri/tauri.updater.conf.json --verbose
