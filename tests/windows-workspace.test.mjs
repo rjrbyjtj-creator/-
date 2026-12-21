@@ -11,7 +11,7 @@ test("Windows workspace main script is syntactically valid", async () => {
   const functionMarker = "(function () {";
   const functionIndex = html.indexOf(functionMarker, html.indexOf('id="toast"'));
   assert.ok(functionIndex >= 0, "main workspace script should exist");
-  const sourceStart = functionIndex + functionMarker.length;
+  const sourceStart = functionIndex;
   const sourceEnd = html.indexOf("</script>", sourceStart);
   assert.ok(sourceEnd > sourceStart, "main workspace script should close");
   const source = html.slice(sourceStart, sourceEnd);
