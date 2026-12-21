@@ -9,3 +9,5 @@ impl MouseHookHandle {
         Err("پایش ورودی فیزیکی موس ORBIT فعلاً فقط در ویندوز پشتیبانی می‌شود.".to_string())
     }
 }
+
+pub(crate) fn human_override_active() -> bool { false }
