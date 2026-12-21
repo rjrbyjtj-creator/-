@@ -78,3 +78,18 @@ Prepare the existing Tauri v2 desktop shell for ORBIT, a user-controlled desktop
 ## Scope of this preparation
 
 This document records the architecture and verified baseline only. It does not add operating-system control commands, screen capture, new backend endpoints, or permissions. Those should be implemented in small, reviewable phases after the new chat UI file and the desired ORBIT interaction model are available.
+
+## ORBIT visible pointer and input-control requirement
+
+The desktop agent should have a visible ORBIT-controlled pointer when the user enables desktop control. Prefer the native operating-system pointer for real interaction; a decorative overlay alone is not sufficient because it can drift from the actual click target.
+
+- Show a distinct ORBIT pointer marker/cursor while ORBIT is moving or controlling the desktop, with a clear visual state for idle, moving, clicking, and typing.
+- Keep the user's physical mouse usable. User movement or a dedicated stop shortcut should immediately pause ORBIT control and return control to the user.
+- Route pointer movement, clicks, scrolling, and keyboard text entry through narrow native commands with validated coordinates, target bounds, and action types.
+- Display a persistent active-control indicator and a prominent pause/stop button in the ORBIT panel.
+- Ask for confirmation before consequential actions (for example, deleting or overwriting files, sending messages, purchases, installing software, or changing security settings).
+- Do not capture keystrokes globally. Only send text that the user explicitly authorized ORBIT to type into the currently selected target.
+- Provide a per-session permission grant, a short inactivity timeout, and an activity log of actions taken.
+- Keep pointer/input control disabled by default and independent from screen-preview permission.
+
+This is an implementation requirement, not a claim that pointer injection or input control already exists in the current desktop build.
