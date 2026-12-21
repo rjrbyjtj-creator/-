@@ -40,7 +40,7 @@ async function rewriteDirectory(directory) {
     if (item.name.endsWith(".html") && !content.includes("/orbit-bridge.js")) {
       const tag = '<script defer src="/orbit-bridge.js"></script>';
       const bodyEnd = content.toLowerCase().lastIndexOf("</body>");
-      content = bodyEnd >= 0 ? content.slice(0, bodyEnd) + tag + "\\n" + content.slice(bodyEnd) : content + "\\n" + tag;
+      content = bodyEnd >= 0 ? content.slice(0, bodyEnd) + tag + "\n" + content.slice(bodyEnd) : content + "\n" + tag;
     }
     if (item.name.endsWith(".html") && !content.includes("/desktop-updater.js")) {
       const tag = '<script defer src="/desktop-updater.js"></script>';
@@ -64,6 +64,7 @@ const launcher = [
 ].join("\n");
 await writeFile(path.join(dist, "index.html"), launcher, "utf8");
 await writeFile(path.join(dist, "desktop-updater.js"), await readFile(updaterSource, "utf8"), "utf8");
+await writeFile(path.join(dist, "orbit-bridge.js"), await readFile(orbitBridgeSource, "utf8"), "utf8");
 
 const authHelper = path.join(dist, "js", "auth.js");
 const authHelperText = await readFile(authHelper, "utf8");
