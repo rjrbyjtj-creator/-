@@ -8,9 +8,10 @@ const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 
 test("Windows workspace main script is syntactically valid", async () => {
   const html = await readFile(workspacePath, "utf8");
-  const match = /<script>\\s*\\(function \\(\\) \\{/.exec(html);
-  assert.ok(match, "main workspace script should exist");
-  const sourceStart = match.index + match[0].length;
+  const functionMarker = "(function () {";
+  const functionIndex = html.indexOf(functionMarker, html.indexOf('id="toast"'));
+  assert.ok(functionIndex >= 0, "main workspace script should exist");
+  const sourceStart = functionIndex + functionMarker.length;
   const sourceEnd = html.indexOf("</script>", sourceStart);
   assert.ok(sourceEnd > sourceStart, "main workspace script should close");
   const source = html.slice(sourceStart, sourceEnd);
