@@ -95,7 +95,8 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .manage(Mutex::new(OrbitState::default()))\n        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Mutex::new(OrbitState::default()))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_set_permission, orbit_stop_all])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
