@@ -6,6 +6,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.join(root, "frontend-source");
 const dist = path.join(root, "dist");
 const updaterSource = path.join(root, "desktop", "desktop-updater.js");
+const orbitBridgeSource = path.join(root, "desktop", "orbit-bridge.js");
 
 try { await readdir(source); } catch {
   throw new Error("پوشه frontend-source پیدا نشد. مخزن rjrbyjtj-creator/Madar-F را در این مسیر دریافت کنید.");
@@ -35,6 +36,11 @@ async function rewriteDirectory(directory) {
       .replaceAll("madar-railway-production.up.railway.app", "madar-railway-production-04ec2fc5.up.railway.app");
     if (item.name === "auth.js" && fullPath.endsWith(path.join("js", "auth.js"))) {
       content = content.replace(/const LOGIN_PAGE\s*=\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
+    }
+    if (item.name.endsWith(".html") && !content.includes("/orbit-bridge.js")) {
+      const tag = '<script defer src="/orbit-bridge.js"></script>';
+      const bodyEnd = content.toLowerCase().lastIndexOf("</body>");
+      content = bodyEnd >= 0 ? content.slice(0, bodyEnd) + tag + "\\n" + content.slice(bodyEnd) : content + "\\n" + tag;
     }
     if (item.name.endsWith(".html") && !content.includes("/desktop-updater.js")) {
       const tag = '<script defer src="/desktop-updater.js"></script>';
