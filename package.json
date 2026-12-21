@@ -6,7 +6,7 @@
   "scripts": {
     "tauri": "tauri",
     "prepare:frontend": "node scripts/prepare-frontend.mjs",
-    "build": "npm run prepare:frontend && tauri icon src-tauri/icons/madar-desktop.png && tauri build",
+    "build": "npm run prepare:frontend && node scripts/generate-app-icon.mjs && tauri icon src-tauri/icons/codex-app-icon.png && tauri build",
     "test": "node --test"
   },
   "devDependencies": {
