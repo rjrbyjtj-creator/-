@@ -80,7 +80,7 @@ jobs:
           $signaturePath = "$($file.FullName).sig"
           if (-not (Test-Path $signaturePath)) { throw "Missing signature: $signaturePath" }
           $signature = (Get-Content $signaturePath -Raw).Trim()
-          $assetName = $file.Name -replace " ", "."
+          $assetName = [uri]::EscapeDataString($file.Name)
           $url = "https://github.com/rjrbyjtj-creator/-/releases/download/$tag/$assetName"
           $manifest = @{
             version = $version
