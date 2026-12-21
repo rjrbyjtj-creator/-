@@ -22,3 +22,8 @@ commands.allow = ["orbit_stop_all"]
 identifier = "allow-orbit-pointer-handoff"
 description = "Allows ORBIT to yield pointer ownership to human input and resume after the configured idle window."
 commands.allow = ["orbit_note_human_input", "orbit_resume_pointer_if_idle", "orbit_set_pointer_resume_delay"]
+
+[[permission]]
+identifier = "allow-orbit-pointer-actions"
+description = "Allows bounded pointer movement and primary-button clicks during an explicitly authorized ORBIT session."
+commands.allow = ["orbit_pointer_move", "orbit_pointer_click"]
