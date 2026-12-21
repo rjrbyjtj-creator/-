@@ -1,5 +1,5 @@
 name: Build Windows installer
-# Release trigger: REPLIK Desktop v0.2.8
+# Release trigger: push a version tag such as v0.2.9
 
 on:
   workflow_dispatch:
@@ -40,7 +40,7 @@ jobs:
       - name: Prepare bundled frontend
         run: npm run prepare:frontend
       - name: Generate application icons required by tauri-build
-        run: npm run tauri icon src-tauri/icons/madar-desktop.png
+        run: node scripts/generate-app-icon.mjs && npm run tauri icon src-tauri/icons/codex-app-icon.png
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -112,7 +112,7 @@ jobs:
         run: npm run prepare:frontend
 
       - name: Generate application icons
-        run: npm run tauri icon src-tauri/icons/madar-desktop.png
+        run: node scripts/generate-app-icon.mjs && npm run tauri icon src-tauri/icons/codex-app-icon.png
 
       - name: Build standalone Windows installers
         run: npm run tauri build -- --config src-tauri/tauri.updater.conf.json --verbose
@@ -133,7 +133,7 @@ jobs:
           $url = "https://github.com/rjrbyjtj-creator/-/releases/download/$tag/$assetName"
           $manifest = @{
             version = $version
-            notes = "نسخه مستقل دسکتاپ REPLIK؛ اصلاح مسیرها و بهبود به‌روزرسانی خودکار."
+            notes = "نسخه دسکتاپ REPLIK با فضای گفت‌وگوی جدید ویندوز و اتصال چت به سرویس اصلی."
             pub_date = (Get-Date).ToUniversalTime().ToString("o")
             platforms = @{ "windows-x86_64" = @{ url = $url; signature = $signature } }
           }
@@ -152,11 +152,11 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, 'Release REPLIK Desktop v0.2.8')
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, 'Release REPLIK Desktop v0.2.9')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.8
-          name: REPLIK Desktop v0.2.8
+          tag_name: v0.2.9
+          name: REPLIK Desktop v0.2.9
           files: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi

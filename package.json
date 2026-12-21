@@ -1,15 +1,16 @@
 {
   "name": "madar-robo-desktop",
   "private": true,
-  "version": "0.2.8",
+  "version": "0.2.9",
   "type": "module",
   "scripts": {
     "tauri": "tauri",
     "prepare:frontend": "node scripts/prepare-frontend.mjs",
-    "build": "npm run prepare:frontend && tauri icon src-tauri/icons/madar-desktop.png && tauri build",
+    "build": "npm run prepare:frontend && node scripts/generate-app-icon.mjs && tauri icon src-tauri/icons/codex-app-icon.png && tauri build",
     "test": "node --test"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.0.0"
+    "@tauri-apps/cli": "^2.0.0",
+    "sharp": "^0.34.5"
   }
 }
