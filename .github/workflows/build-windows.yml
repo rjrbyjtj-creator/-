@@ -1,4 +1,5 @@
 name: Build Windows installer
+# Release trigger: REPLIK Desktop v0.2.8
 
 on:
   workflow_dispatch:
