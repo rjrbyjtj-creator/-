@@ -75,8 +75,7 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Run Rust unit tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      # Rust tests already ran successfully in the required test job.
 
       - name: Verify updater signing key
         shell: pwsh
