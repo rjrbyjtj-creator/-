@@ -1,0 +1,21 @@
+export function injectDesktopScripts(content) {
+  const headMatch = /<head(?:\\s[^>]*)?>/i.exec(content);
+  const htmlMatch = /<html(?:\\s[^>]*)?>/i.exec(content);
+  const openingTag = headMatch || htmlMatch;
+  const insertionPoint = openingTag
+    ? content.indexOf(">", openingTag.index) + 1
+    : 0;
+
+  const tags = [];
+  if (!content.includes("/orbit-bridge.js")) {
+    tags.push('<script defer src="/orbit-bridge.js"></script>');
+  }
+  if (!content.includes("/desktop-updater.js")) {
+    tags.push('<script defer src="/desktop-updater.js"></script>');
+  }
+  if (!tags.length) return content;
+
+  return content.slice(0, insertionPoint) +
+    "\\n" + tags.join("\\n") + "\\n" +
+    content.slice(insertionPoint);
+}
