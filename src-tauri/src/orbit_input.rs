@@ -126,7 +126,7 @@ impl MouseHookHandle {
                                 HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
                                 if let Ok((x, y)) = super::orbit_pointer::cursor_position() {
                                     let (overlay_x, overlay_y) = super::orbit_pointer::overlay_position(x, y);
-                                    let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", (overlay_x, overlay_y));
+                                    let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", serde_json::json!({"x": overlay_x, "y": overlay_y}));
                                 }
                             }
                         }
