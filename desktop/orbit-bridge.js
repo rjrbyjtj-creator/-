@@ -26,6 +26,11 @@
     },
     noteHumanInput() { return invoke("orbit_note_human_input"); },
     resumePointerIfIdle() { return invoke("orbit_resume_pointer_if_idle"); },
+    movePointer(x, y) {
+      if (!Number.isInteger(x) || !Number.isInteger(y)) return Promise.reject(new TypeError("مختصات نشانگر باید عدد صحیح باشند."));
+      return invoke("orbit_pointer_move", { x, y });
+    },
+    clickPrimary() { return invoke("orbit_pointer_click"); },
     stopAll() { return invoke("orbit_stop_all"); },
   });
   Object.defineProperty(window, "REPLIK_ORBIT", {
