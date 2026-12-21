@@ -16,7 +16,7 @@ test("exposes a frozen adapter and maps status to the native command", async () 
   const calls = [];
   const api = loadBridge((...args) => {
     calls.push(args);
-    return Promise.resolve({ enabled: false, screen_preview: false, pointer_control: false });
+    return Promise.resolve({ session_active: false, enabled: false, screen_preview: false, pointer_control: false });
   });
   assert.equal(Object.isFrozen(api), true);
   const status = await api.getStatus();
@@ -24,7 +24,19 @@ test("exposes a frozen adapter and maps status to the native command", async () 
   assert.deepEqual(calls[0], ["orbit_get_status", undefined]);
 });
 
-test("accepts only the two known capabilities and boolean values", async () => {
+test("starts an explicit session without implicitly enabling a capability", async () => {
+  const calls = [];
+  const api = loadBridge((...args) => {
+    calls.push(args);
+    return Promise.resolve({ session_active: true, enabled: false });
+  });
+  const status = await api.startSession();
+  assert.equal(status.session_active, true);
+  assert.equal(status.enabled, false);
+  assert.deepEqual(calls, [["orbit_start_session", undefined]]);
+});
+
+test("accepts only known capabilities and boolean values", async () => {
   const api = loadBridge(() => Promise.resolve({}));
   await assert.rejects(api.setPermission("unknown", true), /معتبر نیست/);
   await assert.rejects(api.setPermission("pointer_control", "yes"), /باید روشن یا خاموش باشد/);
@@ -37,9 +49,15 @@ test("forwards valid permission changes and emergency stop", async () => {
     return Promise.resolve({});
   });
   await api.setPermission("screen_preview", true);
+  await api.setPointerResumeDelay(2200);
+  await api.noteHumanInput();
+  await api.resumePointerIfIdle();
   await api.stopAll();
   assert.equal(JSON.stringify(calls), JSON.stringify([
     ["orbit_set_permission", { capability: "screen_preview", enabled: true }],
+    ["orbit_set_pointer_resume_delay", { delayMs: 2200 }],
+    ["orbit_note_human_input", undefined],
+    ["orbit_resume_pointer_if_idle", undefined],
     ["orbit_stop_all", undefined]
   ]));
 });
@@ -47,5 +65,24 @@ test("forwards valid permission changes and emergency stop", async () => {
 test("fails closed in a normal browser without the Tauri runtime", async () => {
   const api = loadBridge(null);
   await assert.rejects(api.getStatus(), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.startSession(), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.setPointerResumeDelay(2200), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.noteHumanInput(), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.resumePointerIfIdle(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.stopAll(), /فقط در نسخه دسکتاپ/);
+});
+
+test("injects the ORBIT bridge synchronously before inline application scripts", async () => {
+  const { injectDesktopScripts } = await import("../scripts/desktop-script-injection.mjs");
+  const html = "<html><head></head><body><script>window.bridgeReady = !!window.REPLIK_ORBIT;</script></body></html>";
+  const prepared = injectDesktopScripts(html);
+  assert.ok(prepared.indexOf('<script src="/orbit-bridge.js"></script>') < prepared.indexOf("<script>window.bridgeReady"));
+  assert.ok(!prepared.includes('<script defer src="/orbit-bridge.js"></script>'));
+});
+
+test("validates the pointer resume delay before invoking native code", async () => {
+  const api = loadBridge(() => Promise.resolve({}));
+  await assert.rejects(api.setPointerResumeDelay(250), /بین ۵۰۰ تا ۵۰۰۰/);
+  await assert.rejects(api.setPointerResumeDelay(6000), /بین ۵۰۰ تا ۵۰۰۰/);
+  await assert.rejects(api.setPointerResumeDelay(1500.5), /بین ۵۰۰ تا ۵۰۰۰/);
 });

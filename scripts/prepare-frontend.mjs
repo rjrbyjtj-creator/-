@@ -8,6 +8,7 @@ const source = path.join(root, "frontend-source");
 const dist = path.join(root, "dist");
 const updaterSource = path.join(root, "desktop", "desktop-updater.js");
 const orbitBridgeSource = path.join(root, "desktop", "orbit-bridge.js");
+const windowsWorkspaceSource = path.join(root, "desktop", "workspace");
 
 try { await readdir(source); } catch {
   throw new Error("پوشه frontend-source پیدا نشد. مخزن rjrbyjtj-creator/Madar-F را در این مسیر دریافت کنید.");
@@ -60,6 +61,14 @@ const launcher = [
 await writeFile(path.join(dist, "index.html"), launcher, "utf8");
 await writeFile(path.join(dist, "desktop-updater.js"), await readFile(updaterSource, "utf8"), "utf8");
 await writeFile(path.join(dist, "orbit-bridge.js"), await readFile(orbitBridgeSource, "utf8"), "utf8");
+
+// Bundle the supplied Windows-only workspace design and its adjacent local image.
+const windowsWorkspaceDist = path.join(dist, "desktop", "workspace");
+await mkdir(windowsWorkspaceDist, { recursive: true });
+await cp(windowsWorkspaceSource, windowsWorkspaceDist, { recursive: true });
+const windowsWorkspaceHtml = path.join(windowsWorkspaceDist, "codex_workspace_settings.html");
+const windowsWorkspaceContent = await readFile(windowsWorkspaceHtml, "utf8");
+await writeFile(windowsWorkspaceHtml, injectDesktopScripts(windowsWorkspaceContent), "utf8");
 
 const authHelper = path.join(dist, "js", "auth.js");
 const authHelperText = await readFile(authHelper, "utf8");

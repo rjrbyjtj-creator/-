@@ -1,0 +1,1 @@
+Windows-only workspace design package. The HTML and its local Skydive image are stored together in this directory. The preview remains separate from the production launcher until the real REPLIK conversation adapter replaces the sample-response prototype.

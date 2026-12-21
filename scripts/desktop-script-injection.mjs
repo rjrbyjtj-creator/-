@@ -8,7 +8,8 @@ export function injectDesktopScripts(content) {
 
   const tags = [];
   if (!content.includes("/orbit-bridge.js")) {
-    tags.push('<script defer src="/orbit-bridge.js"></script>');
+    // This bridge must execute before inline page scripts read window.REPLIK_ORBIT.
+    tags.push('<script src="/orbit-bridge.js"></script>');
   }
   if (!content.includes("/desktop-updater.js")) {
     tags.push('<script defer src="/desktop-updater.js"></script>');

@@ -9,6 +9,16 @@ description = "Allows enabling or disabling the separately gated ORBIT capabilit
 commands.allow = ["orbit_set_permission"]
 
 [[permission]]
+identifier = "allow-orbit-session-start"
+description = "Allows starting an explicit, user-authorized ORBIT session."
+commands.allow = ["orbit_start_session"]
+
+[[permission]]
 identifier = "allow-orbit-stop"
-description = "Allows emergency shutdown of all ORBIT capabilities."
+description = "Allows emergency shutdown of the ORBIT session and all capabilities."
 commands.allow = ["orbit_stop_all"]
+
+[[permission]]
+identifier = "allow-orbit-pointer-handoff"
+description = "Allows ORBIT to yield pointer ownership to human input and resume after the configured idle window."
+commands.allow = ["orbit_note_human_input", "orbit_resume_pointer_if_idle", "orbit_set_pointer_resume_delay"]

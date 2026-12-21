@@ -12,6 +12,8 @@
     "allow-get-app-version",
     "allow-orbit-status",
     "allow-orbit-permissions",
+    "allow-orbit-session-start",
+    "allow-orbit-pointer-handoff",
     "allow-orbit-stop"
   ]
 }
