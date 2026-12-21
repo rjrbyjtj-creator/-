@@ -28,3 +28,12 @@
 
 - Corrected REPLIK chat sidebar positioning in the bundled Windows frontend.
 - Published through the signed Windows installer and updater workflow.
+
+## توسعه ORBIT و رابط قابل‌تعویض
+
+- قرارداد معماری دسکتاپ و مدل دسترسی‌ها: `docs/ORBIT-DESKTOP-FOUNDATION.md`
+- قرارداد پل بومی ORBIT و وضعیت قابلیت‌های پیاده‌سازی‌شده: `docs/ORBIT-BRIDGE-CONTRACT.md`
+- قرارداد اتصال طراحی جدید چت به APIهای فعلی: `docs/REPLIK-UI-INTEGRATION-CONTRACT.md`
+- اجرای تست‌های JavaScript: `npm test`
+
+در وضعیت فعلی، مدیریت مجوزها، پل Tauri و توقف اضطراری آماده‌اند. کنترل واقعی نشانگر، کلیک/تایپ بومی، ضبط صفحه و نشانگر شناور ORBIT هنوز پیاده‌سازی نشده‌اند و نباید به‌عنوان قابلیت فعال نمایش داده شوند.
