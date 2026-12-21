@@ -142,6 +142,7 @@ impl MouseHookHandle {
 
 impl Drop for MouseHookHandle {
     fn drop(&mut self) {
+        HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
         self.stop.store(true, Ordering::Release);
         if let Some(worker) = self.thread.take() { let _ = worker.join(); }
     }
