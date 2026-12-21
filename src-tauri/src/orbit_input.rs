@@ -49,6 +49,8 @@ unsafe extern "system" fn low_level_mouse_proc(code: i32, w_param: WPARAM, l_par
     if code >= 0 {
         let event = &*(l_param as *const MSLLHOOKSTRUCT);
         if is_human_mouse_activity(w_param as u32, event.flags) {
+            // Set the lock-free action gate before notifying the state worker.
+            HUMAN_OVERRIDE_ACTIVE.store(true, Ordering::Release);
             if let Ok(slot) = sender_slot().lock() {
                 if let Some(sender) = slot.as_ref() {
                     // Coalesce bursts: one pending event is enough to yield ownership.
