@@ -117,7 +117,11 @@ impl MouseHookHandle {
                     }
 
                     if last_idle_check.elapsed() >= Duration::from_millis(40) {
-                        if let Ok(mut current) = state.lock() { current.resume_pointer_if_idle(); }
+                        if let Ok(mut current) = state.lock() {
+                            if current.resume_pointer_if_idle() {
+                                HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
+                            }
+                        }
                         last_idle_check = Instant::now();
                     }
                     thread::sleep(Duration::from_millis(8));
