@@ -1,6 +1,6 @@
 /* REPLIK / ORBIT native bridge.
  * UI code must use this adapter instead of calling Tauri commands directly.
- * All permissions are opt-in and default to disabled in the native process.
+ * Sessions and every capability are opt-in; capabilities start disabled.
  */
 (() => {
   "use strict";
@@ -14,11 +14,18 @@
   }
   const api = Object.freeze({
     getStatus() { return invoke("orbit_get_status"); },
+    startSession() { return invoke("orbit_start_session"); },
     setPermission(capability, enabled) {
       if (!ALLOWED_CAPABILITIES.has(capability)) return Promise.reject(new Error("نوع دسترسی ORBIT معتبر نیست."));
       if (typeof enabled !== "boolean") return Promise.reject(new TypeError("وضعیت دسترسی باید روشن یا خاموش باشد."));
       return invoke("orbit_set_permission", { capability, enabled });
     },
+    setPointerResumeDelay(delayMs) {
+      if (!Number.isInteger(delayMs) || delayMs < 500 || delayMs > 5000) return Promise.reject(new RangeError("زمان بازگشت کنترل باید بین ۵۰۰ تا ۵۰۰۰ میلی‌ثانیه باشد."));
+      return invoke("orbit_set_pointer_resume_delay", { delayMs });
+    },
+    noteHumanInput() { return invoke("orbit_note_human_input"); },
+    resumePointerIfIdle() { return invoke("orbit_resume_pointer_if_idle"); },
     stopAll() { return invoke("orbit_stop_all"); },
   });
   Object.defineProperty(window, "REPLIK_ORBIT", {

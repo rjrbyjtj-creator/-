@@ -6,6 +6,7 @@ fn main() {
                 "install_update",
                 "get_app_version",
                 "orbit_get_status",
+                "orbit_start_session",
                 "orbit_set_permission",
                 "orbit_stop_all",
             ]),
