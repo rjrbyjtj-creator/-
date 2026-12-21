@@ -69,6 +69,7 @@ pub(crate) struct MouseHookHandle {
 
 impl MouseHookHandle {
     pub(crate) fn start(state: Arc<Mutex<OrbitState>>) -> Result<Self, String> {
+        HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
         let (ready_tx, ready_rx) = sync_channel::<Result<(), String>>(1);
