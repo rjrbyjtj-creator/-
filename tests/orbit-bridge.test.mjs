@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+const source = await readFile(new URL("../desktop/orbit-bridge.js", import.meta.url), "utf8");
+
+function loadBridge(nativeInvoke) {
+  const window = {};
+  if (nativeInvoke) window.__TAURI__ = { core: { invoke: nativeInvoke } };
+  vm.runInNewContext(source, { window, Promise, Set, TypeError });
+  return window.REPLIK_ORBIT;
+}
+
+test("exposes a frozen adapter and maps status to the native command", async () => {
+  const calls = [];
+  const api = loadBridge((...args) => {
+    calls.push(args);
+    return Promise.resolve({ enabled: false, screen_preview: false, pointer_control: false });
+  });
+  assert.equal(Object.isFrozen(api), true);
+  const status = await api.getStatus();
+  assert.equal(status.enabled, false);
+  assert.deepEqual(calls[0], ["orbit_get_status", undefined]);
+});
+
+test("accepts only the two known capabilities and boolean values", async () => {
+  const api = loadBridge(() => Promise.resolve({}));
+  await assert.rejects(api.setPermission("unknown", true), /معتبر نیست/);
+  await assert.rejects(api.setPermission("pointer_control", "yes"), /باید روشن یا خاموش باشد/);
+});
+
+test("forwards valid permission changes and emergency stop", async () => {
+  const calls = [];
+  const api = loadBridge((...args) => {
+    calls.push(args);
+    return Promise.resolve({});
+  });
+  await api.setPermission("screen_preview", true);
+  await api.stopAll();
+  assert.deepEqual(calls, [
+    ["orbit_set_permission", { capability: "screen_preview", enabled: true }],
+    ["orbit_stop_all", undefined]
+  ]);
+});
+
+test("fails closed in a normal browser without the Tauri runtime", async () => {
+  const api = loadBridge(null);
+  await assert.rejects(api.getStatus(), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.stopAll(), /فقط در نسخه دسکتاپ/);
+});
