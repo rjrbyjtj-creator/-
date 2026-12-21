@@ -5334,12 +5334,12 @@
       let replikConversationId = null;
       let replikBusy = false;
       const replikApi = () => {
-        if (!window.API_BASE_URL || !window.Auth || !window.Auth.get()) {
+        if (typeof API_BASE_URL === 'undefined' || typeof Auth === 'undefined' || !Auth.get()) {
           showToast('برای استفاده از چت ابتدا وارد حساب REPLIK شو.');
-          if (!window.Auth || !window.Auth.get()) location.href = '/auth.html';
+          if (typeof Auth === 'undefined' || !Auth.get()) location.href = '/auth.html';
           throw new Error('ورود به حساب لازم است.');
         }
-        return window.API_BASE_URL;
+        return API_BASE_URL;
       };
       function renderReplikMessage(role, text) {
         const node = document.createElement('div');
