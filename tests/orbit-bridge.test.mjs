@@ -49,9 +49,13 @@ test("forwards valid permission changes and emergency stop", async () => {
     return Promise.resolve({});
   });
   await api.setPermission("screen_preview", true);
+  await api.noteHumanInput();
+  await api.resumePointerIfIdle();
   await api.stopAll();
   assert.equal(JSON.stringify(calls), JSON.stringify([
     ["orbit_set_permission", { capability: "screen_preview", enabled: true }],
+    ["orbit_note_human_input", undefined],
+    ["orbit_resume_pointer_if_idle", undefined],
     ["orbit_stop_all", undefined]
   ]));
 });
@@ -60,6 +64,8 @@ test("fails closed in a normal browser without the Tauri runtime", async () => {
   const api = loadBridge(null);
   await assert.rejects(api.getStatus(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.startSession(), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.noteHumanInput(), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.resumePointerIfIdle(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.stopAll(), /فقط در نسخه دسکتاپ/);
 });
 
