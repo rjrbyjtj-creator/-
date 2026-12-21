@@ -35,11 +35,15 @@ fn is_mouse_activity(message: u32) -> bool {
     )
 }
 
+fn is_human_mouse_activity(message: u32, flags: u32) -> bool {
+    let injected = LLMHF_INJECTED | LLMHF_LOWER_IL_INJECTED;
+    is_mouse_activity(message) && flags & injected == 0
+}
+
 unsafe extern "system" fn low_level_mouse_proc(code: i32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
-    if code >= 0 && is_mouse_activity(w_param as u32) {
+    if code >= 0 {
         let event = &*(l_param as *const MSLLHOOKSTRUCT);
-        let injected = LLMHF_INJECTED | LLMHF_LOWER_IL_INJECTED;
-        if event.flags & injected == 0 {
+        if is_human_mouse_activity(w_param as u32, event.flags) {
             if let Ok(slot) = sender_slot().lock() {
                 if let Some(sender) = slot.as_ref() {
                     // Coalesce bursts: one pending event is enough to yield ownership.
@@ -133,7 +137,8 @@ impl Drop for MouseHookHandle {
 
 #[cfg(test)]
 mod tests {
-    use super::is_mouse_activity;
+    use super::{is_human_mouse_activity, is_mouse_activity};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED};
     use windows_sys::Win32::UI::WindowsAndMessaging::{WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_MOUSEWHEEL};
 
     #[test]
@@ -142,5 +147,14 @@ mod tests {
         assert!(is_mouse_activity(WM_LBUTTONDOWN));
         assert!(is_mouse_activity(WM_MOUSEWHEEL));
         assert!(!is_mouse_activity(0x0100)); // WM_KEYDOWN
+    }
+
+    #[test]
+    fn ignores_injected_mouse_events_but_accepts_physical_activity() {
+        assert!(is_human_mouse_activity(WM_MOUSEMOVE, 0));
+        assert!(is_human_mouse_activity(WM_LBUTTONDOWN, 0));
+        assert!(!is_human_mouse_activity(WM_MOUSEMOVE, LLMHF_INJECTED));
+        assert!(!is_human_mouse_activity(WM_MOUSEMOVE, LLMHF_LOWER_IL_INJECTED));
+        assert!(!is_human_mouse_activity(0x0100, 0));
     }
 }
