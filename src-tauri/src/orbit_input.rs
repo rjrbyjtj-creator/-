@@ -22,6 +22,11 @@ use windows_sys::Win32::{
 use super::OrbitState;
 
 static ACTIVITY_SENDER: OnceLock<Mutex<Option<SyncSender<()>>>> = OnceLock::new();
+static HUMAN_OVERRIDE_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn human_override_active() -> bool {
+    HUMAN_OVERRIDE_ACTIVE.load(Ordering::Acquire)
+}
 
 fn sender_slot() -> &'static Mutex<Option<SyncSender<()>>> {
     ACTIVITY_SENDER.get_or_init(|| Mutex::new(None))
