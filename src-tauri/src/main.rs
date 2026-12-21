@@ -3,6 +3,10 @@
 use serde::Serialize;
 use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
 
+#[cfg(target_os = "windows")]
+mod orbit_input;
+#[cfg(not(target_os = "windows"))]
+#[path = "orbit_input_stub.rs"]
 mod orbit_input;
 use tauri::State;
 
