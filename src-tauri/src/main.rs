@@ -135,7 +135,7 @@ fn orbit_set_permission(
     };
 
     if capability == "pointer_control" {
-        let monitor = monitor.as_mut().expect("pointer monitor lock is acquired above");
+        let monitor = monitor.as_deref_mut().expect("pointer monitor lock is acquired above");
         if enabled && monitor.is_none() {
             match orbit_input::MouseHookHandle::start(Arc::clone(state.inner())) {
                 Ok(handle) => *monitor = Some(handle),
