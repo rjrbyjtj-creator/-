@@ -9,6 +9,8 @@ fn main() {
                 "orbit_start_session",
                 "orbit_set_permission",
                 "orbit_stop_all",
+                "orbit_pointer_move",
+                "orbit_pointer_click",
             ]),
         ),
     )
