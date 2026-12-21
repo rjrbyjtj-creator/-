@@ -49,7 +49,11 @@ Immediately yields pointer ownership to the user and refreshes the idle timer. T
 
 ### `resumePointerIfIdle()`
 
-Returns ownership to ORBIT only when the native idle window has elapsed and the session and pointer permission remain active. The initial idle window is 1500 ms. User input always wins; permission revocation and emergency stop prevent automatic reacquisition.
+Returns ownership to ORBIT only when the native idle window has elapsed and the session and pointer permission remain active. The default idle window is 1500 ms. User input always wins; permission revocation and emergency stop prevent automatic reacquisition.
+
+### `setPointerResumeDelay(delayMs)`
+
+Sets the idle window to an integer between 500 and 5000 milliseconds. The default is 1500 ms. The UI can expose this setting in the future without changing the native contract.
 
 ### `stopAll()`
 
@@ -84,7 +88,7 @@ The desktop chat frontend presents a consent card in the welcome view and moves 
 
 Implemented:
 - Native in-memory session lifecycle and permission state.
-- Pointer ownership state machine with user-first handoff, 1500 ms idle threshold, and tests for manual takeover and revocation.
+- Pointer ownership state machine with user-first handoff, bounded configurable idle threshold (500–5000 ms, default 1500 ms), and tests for manual takeover, revocation, and delay validation.
 - Session start does not implicitly grant permissions.
 - Enabling a capability requires an active session.
 - Status, session-start, permission-toggle, and emergency-stop Tauri commands.
