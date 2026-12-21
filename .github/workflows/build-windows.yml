@@ -27,8 +27,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Checkout latest REPLIK frontend
+        uses: actions/checkout@v4
+        with:
+          repository: rjrbyjtj-creator/Madar-F
+          ref: main
+          path: frontend-source
       - name: Install Tauri CLI
         run: npm install --no-audit --no-fund
+      - name: Prepare bundled frontend
+        run: npm run prepare:frontend
       - name: Generate application icons required by tauri-build
         run: npm run tauri icon src-tauri/icons/madar-desktop.png
       - name: Setup Rust
