@@ -18,6 +18,8 @@ type OrbitStatus = {
   enabled: boolean;
   screen_preview: boolean;
   pointer_control: boolean;
+  pointer_owner: "inactive" | "user" | "orbit";
+  pointer_resume_delay_ms: number;
 };
 ```
 
@@ -40,6 +42,14 @@ Starts an explicit in-memory ORBIT session. This action does not enable any capa
 - Disabling a capability is always allowed.
 - All permissions and the session start disabled on every application launch.
 - The returned value is the complete updated `OrbitStatus`.
+
+### `noteHumanInput()`
+
+Immediately yields pointer ownership to the user and refreshes the idle timer. The native state machine only accepts this while the session and `pointer_control` permission are active.
+
+### `resumePointerIfIdle()`
+
+Returns ownership to ORBIT only when the native idle window has elapsed and the session and pointer permission remain active. The initial idle window is 1500 ms. User input always wins; permission revocation and emergency stop prevent automatic reacquisition.
 
 ### `stopAll()`
 
@@ -74,6 +84,7 @@ The desktop chat frontend presents a consent card in the welcome view and moves 
 
 Implemented:
 - Native in-memory session lifecycle and permission state.
+- Pointer ownership state machine with user-first handoff, 1500 ms idle threshold, and tests for manual takeover and revocation.
 - Session start does not implicitly grant permissions.
 - Enabling a capability requires an active session.
 - Status, session-start, permission-toggle, and emergency-stop Tauri commands.
@@ -82,9 +93,10 @@ Implemented:
 
 Not implemented:
 - Actual screen capture or preview.
+- OS-wide human-input detection that automatically calls the handoff state machine.
 - Native pointer movement, clicking, or typing.
-- A visible desktop pointer overlay.
+- A visible desktop pointer overlay showing whether the user or ORBIT owns control.
 - Persistent user preferences or OS-level permission prompts.
 - Manual end-to-end validation on a Windows installation.
 
-The current foundation is not a complete desktop-control agent and must not be marketed or presented as one until those implementations and tests exist.
+The pointer ownership state machine is implemented, but the OS-wide input event source is not yet connected, so automatic handoff is not active in a running Windows session. The current foundation is not a complete desktop-control agent and must not be marketed or presented as one until those implementations and tests exist.
