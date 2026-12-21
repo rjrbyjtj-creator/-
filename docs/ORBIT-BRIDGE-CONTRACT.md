@@ -10,50 +10,63 @@ This document defines the stable boundary between the replaceable REPLIK desktop
 - A browser/web build must handle the adapter's rejected promise and must not assume native access exists.
 - The UI may be replaced without changing this contract or the Render/Railway APIs.
 
-## Current API
-
-### `getStatus()`
-
-Returns a promise resolving to:
+## Status contract
 
 ```ts
 type OrbitStatus = {
+  session_active: boolean;
   enabled: boolean;
   screen_preview: boolean;
   pointer_control: boolean;
 };
 ```
 
+## API
+
+### `getStatus()`
+
+Returns a promise resolving to the complete current `OrbitStatus`.
+
+### `startSession()`
+
+Starts an explicit in-memory ORBIT session. This action does not enable any capability. The user must initiate it through a clear UI action.
+
 ### `setPermission(capability, enabled)`
 
 - `capability` is exactly `screen_preview` or `pointer_control`.
 - `enabled` must be a boolean.
 - Each permission is independent.
-- All permissions start disabled on every application launch.
+- Enabling a capability requires an active session.
+- Disabling a capability is always allowed.
+- All permissions and the session start disabled on every application launch.
 - The returned value is the complete updated `OrbitStatus`.
 
 ### `stopAll()`
 
-Immediately resets every currently registered ORBIT permission to disabled and returns the updated status.
+Immediately ends the session and resets every registered ORBIT permission to disabled. It is the emergency-stop operation and must remain reachable whenever a session is active.
 
 ## Safety and implementation rules
 
 1. Native permission state is authoritative. Never treat a UI toggle as proof that an OS capability is available.
 2. Keep every capability opt-in and separately revocable. New capabilities require a new explicit permission identifier.
-3. The emergency-stop control must remain available whenever any capability is enabled.
-4. Do not enable screen capture, pointer movement, clicking, typing, file access, or process execution merely by adding a UI control. Each needs a separately reviewed native implementation and explicit user consent.
-5. Do not pass model-generated shell commands to the operating system.
-6. Screen preview must remain local by default. No capture should be uploaded or sent to a backend implicitly.
-7. Any future pointer action must be visible, scoped, interruptible, and independently gated. Destructive or consequential actions require user confirmation.
-8. Permission errors must fail closed. A failed command must never be interpreted as permission granted.
+3. Starting a session grants no capability by itself.
+4. The emergency-stop control must remain available whenever a session is active or any capability is enabled.
+5. Do not enable screen capture, pointer movement, clicking, typing, file access, or process execution merely by adding a UI control. Each needs a separately reviewed native implementation and explicit user consent.
+6. Do not pass model-generated shell commands to the operating system.
+7. Screen preview must remain local by default. No capture should be uploaded or sent to a backend implicitly.
+8. Any future pointer action must be visible, scoped, interruptible, and independently gated. Destructive or consequential actions require user confirmation.
+9. Permission errors must fail closed. A failed command must never be interpreted as permission granted.
+10. Ending a session or invoking emergency stop revokes every capability immediately.
 
 ## Current implementation status
 
 Implemented:
-- Native in-memory permission state for `screen_preview` and `pointer_control`.
-- Status, permission-toggle, and emergency-stop Tauri commands.
+- Native in-memory session lifecycle and permission state.
+- Session start does not implicitly grant permissions.
+- Enabling a capability requires an active session.
+- Status, session-start, permission-toggle, and emergency-stop Tauri commands.
 - A frozen frontend adapter that validates capability names and boolean values.
-- Unit tests for default-off state, independent permissions, unknown capability rejection, and emergency stop.
+- Unit tests for default-off state, explicit session start, session gating, independent permissions, unknown capability rejection, always-available revocation, and emergency stop.
 
 Not implemented:
 - Actual screen capture or preview.
