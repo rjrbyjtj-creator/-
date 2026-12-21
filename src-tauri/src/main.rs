@@ -18,18 +18,36 @@ struct OrbitStatus {
     pointer_control: bool,
 }
 
-fn status_from(state: &OrbitState) -> OrbitStatus {
-    OrbitStatus {
-        enabled: state.enabled,
-        screen_preview: state.screen_preview,
-        pointer_control: state.pointer_control,
+impl OrbitState {
+    fn status(&self) -> OrbitStatus {
+        OrbitStatus {
+            enabled: self.enabled,
+            screen_preview: self.screen_preview,
+            pointer_control: self.pointer_control,
+        }
+    }
+
+    fn set_permission(&mut self, capability: &str, enabled: bool) -> Result<(), String> {
+        match capability {
+            "screen_preview" => self.screen_preview = enabled,
+            "pointer_control" => self.pointer_control = enabled,
+            _ => return Err("نوع دسترسی ناشناخته است.".to_string()),
+        }
+        self.enabled = self.screen_preview || self.pointer_control;
+        Ok(())
+    }
+
+    fn stop_all(&mut self) {
+        self.enabled = false;
+        self.screen_preview = false;
+        self.pointer_control = false;
     }
 }
 
 #[tauri::command]
 fn orbit_get_status(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
     let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
-    Ok(status_from(&state))
+    Ok(state.status())
 }
 
 #[tauri::command]
@@ -39,26 +57,15 @@ fn orbit_set_permission(
     state: State<'_, Mutex<OrbitState>>,
 ) -> Result<OrbitStatus, String> {
     let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
-    match capability.as_str() {
-        "screen_preview" => state.screen_preview = enabled,
-        "pointer_control" => state.pointer_control = enabled,
-        _ => return Err("نوع دسترسی ناشناخته است.".to_string()),
-    }
-    state.enabled = state.screen_preview || state.pointer_control;
-    if !state.enabled {
-        state.screen_preview = false;
-        state.pointer_control = false;
-    }
-    Ok(status_from(&state))
+    state.set_permission(&capability, enabled)?;
+    Ok(state.status())
 }
 
 #[tauri::command]
 fn orbit_stop_all(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
     let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
-    state.enabled = false;
-    state.screen_preview = false;
-    state.pointer_control = false;
-    Ok(status_from(&state))
+    state.stop_all();
+    Ok(state.status())
 }
 
 use tauri::{utils::config::WebviewUrl, webview::WebviewWindowBuilder};
@@ -114,4 +121,55 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running Madar Robo desktop application");
+}
+
+
+#[cfg(test)]
+mod orbit_state_tests {
+    use super::OrbitState;
+
+    #[test]
+    fn permissions_start_disabled() {
+        let state = OrbitState::default();
+        let status = state.status();
+        assert!(!status.enabled);
+        assert!(!status.screen_preview);
+        assert!(!status.pointer_control);
+    }
+
+    #[test]
+    fn permissions_are_independent() {
+        let mut state = OrbitState::default();
+        state.set_permission("screen_preview", true).unwrap();
+        state.set_permission("pointer_control", true).unwrap();
+        state.set_permission("screen_preview", false).unwrap();
+
+        let status = state.status();
+        assert!(status.enabled);
+        assert!(!status.screen_preview);
+        assert!(status.pointer_control);
+    }
+
+    #[test]
+    fn unknown_permission_is_rejected_without_changing_state() {
+        let mut state = OrbitState::default();
+        assert!(state.set_permission("unknown", true).is_err());
+        let status = state.status();
+        assert!(!status.enabled);
+        assert!(!status.screen_preview);
+        assert!(!status.pointer_control);
+    }
+
+    #[test]
+    fn emergency_stop_disables_every_permission() {
+        let mut state = OrbitState::default();
+        state.set_permission("screen_preview", true).unwrap();
+        state.set_permission("pointer_control", true).unwrap();
+        state.stop_all();
+
+        let status = state.status();
+        assert!(!status.enabled);
+        assert!(!status.screen_preview);
+        assert!(!status.pointer_control);
+    }
 }
