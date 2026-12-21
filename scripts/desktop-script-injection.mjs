@@ -16,6 +16,6 @@ export function injectDesktopScripts(content) {
   if (!tags.length) return content;
 
   return content.slice(0, insertionPoint) +
-    "\n" + tags.join("\n") + "\n" +
+    (insertionPoint > 0 ? "\n" : "") + tags.join("\n") + "\n" +
     content.slice(insertionPoint);
 }
