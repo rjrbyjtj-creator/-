@@ -86,19 +86,19 @@ test("validates the pointer resume delay before invoking native code", async () 
   await assert.rejects(api.setPointerResumeDelay(6000), /بین ۵۰۰ تا ۵۰۰۰/);
   await assert.rejects(api.setPointerResumeDelay(1500.5), /بین ۵۰۰ تا ۵۰۰۰/);
 });
-\n
+
+
 test("exposes bounded pointer actions through the native bridge", async () => {
   const calls = [];
-  const context = {
-    window: { __TAURI__: { core: { invoke: async (command, args) => { calls.push({ command, args }); return {}; } } } },
-    Object, Set, Promise, TypeError, RangeError, Number,
-  };
-  vm.runInNewContext(bridgeSource, context);
-  await context.window.REPLIK_ORBIT.movePointer(120, 240);
-  await context.window.REPLIK_ORBIT.clickPrimary();
-  assert.deepEqual(calls, [
-    { command: "orbit_pointer_move", args: { x: 120, y: 240 } },
-    { command: "orbit_pointer_click", args: undefined },
-  ]);
-  await assert.rejects(context.window.REPLIK_ORBIT.movePointer("120", 240));
+  const api = loadBridge((command, args) => {
+    calls.push([command, args]);
+    return Promise.resolve({});
+  });
+  await api.movePointer(120, 240);
+  await api.clickPrimary();
+  assert.equal(JSON.stringify(calls), JSON.stringify([
+    ["orbit_pointer_move", { x: 120, y: 240 }],
+    ["orbit_pointer_click", undefined]
+  ]));
+  await assert.rejects(api.movePointer("120", 240), /مختصات/);
 });
