@@ -13,7 +13,7 @@ test("Windows workspace design scripts are syntactically valid", async () => {
     .filter(Boolean);
   assert.ok(scripts.length > 0, "workspace design should contain inline scripts");
   scripts.forEach((source, index) => {
-    assert.doesNotThrow(() => new vm.Script(source, { filename: \`workspace-inline-\${index}.js\` }));
+    assert.doesNotThrow(() => new vm.Script(source, { filename: 'workspace-inline-' + index + '.js' }));
   });
 });
 
