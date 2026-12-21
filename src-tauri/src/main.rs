@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::Serialize;
-use std::{sync::Mutex, time::{Duration, Instant}};
+use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
+
+mod orbit_input;
 use tauri::State;
 
 struct OrbitState {
@@ -95,13 +97,13 @@ impl OrbitState {
 }
 
 #[tauri::command]
-fn orbit_get_status(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
+fn orbit_get_status(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
     Ok(state.status())
 }
 
 #[tauri::command]
-fn orbit_start_session(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
+fn orbit_start_session(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
     state.start_session();
     Ok(state.status())
@@ -111,41 +113,65 @@ fn orbit_start_session(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatu
 fn orbit_set_permission(
     capability: String,
     enabled: bool,
-    state: State<'_, Mutex<OrbitState>>,
+    state: State<'_, Arc<Mutex<OrbitState>>>,
+    input_monitor: State<'_, Mutex<Option<orbit_input::MouseHookHandle>>>,
 ) -> Result<OrbitStatus, String> {
-    let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
-    state.set_permission(&capability, enabled)?;
-    Ok(state.status())
+    let status = {
+        let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+        state.set_permission(&capability, enabled)?;
+        state.status()
+    };
+
+    if capability == "pointer_control" {
+        let mut monitor = input_monitor.lock().map_err(|_| "سرویس تشخیص ورودی موس در دسترس نیست.".to_string())?;
+        if enabled && monitor.is_none() {
+            match orbit_input::MouseHookHandle::start(Arc::clone(state.inner())) {
+                Ok(handle) => *monitor = Some(handle),
+                Err(error) => {
+                    if let Ok(mut state) = state.lock() { let _ = state.set_permission("pointer_control", false); }
+                    return Err(error);
+                }
+            }
+        } else if !enabled {
+            monitor.take();
+        }
+    }
+    Ok(status)
 }
 
-
-
 #[tauri::command]
-fn orbit_set_pointer_resume_delay(delay_ms: u64, state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
+fn orbit_set_pointer_resume_delay(delay_ms: u64, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
     state.set_pointer_resume_delay(delay_ms)?;
     Ok(state.status())
 }
 
 #[tauri::command]
-fn orbit_note_human_input(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
+fn orbit_note_human_input(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
     state.note_human_input();
     Ok(state.status())
 }
 
 #[tauri::command]
-fn orbit_resume_pointer_if_idle(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
+fn orbit_resume_pointer_if_idle(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
     state.resume_pointer_if_idle();
     Ok(state.status())
 }
 
 #[tauri::command]
-fn orbit_stop_all(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
-    let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
-    state.stop_all();
-    Ok(state.status())
+fn orbit_stop_all(
+    state: State<'_, Arc<Mutex<OrbitState>>>,
+    input_monitor: State<'_, Mutex<Option<orbit_input::MouseHookHandle>>>,
+) -> Result<OrbitStatus, String> {
+    let status = {
+        let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+        state.stop_all();
+        state.status()
+    };
+    input_monitor.lock().map_err(|_| "سرویس تشخیص ورودی موس در دسترس نیست.".to_string())?.take();
+    Ok(status)
 }
 
 use tauri::{utils::config::WebviewUrl, webview::WebviewWindowBuilder};
@@ -182,7 +208,8 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .manage(Mutex::new(OrbitState::default()))
+        .manage(Arc::new(Mutex::new(OrbitState::default())))
+        .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay])
         .setup(|app| {

@@ -1,0 +1,146 @@
+//! Windows-only physical mouse activity monitor for ORBIT.
+//! The hook exists only while the user has explicitly enabled pointer_control.
+
+use std::{
+    sync::{mpsc::{sync_channel, SyncSender, TryRecvError}, Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}},
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+use windows_sys::Win32::{
+    Foundation::{GetLastError, LPARAM, LRESULT, WPARAM},
+    System::LibraryLoader::GetModuleHandleW,
+    UI::WindowsAndMessaging::{
+        CallNextHookEx, DispatchMessageW, PeekMessageW, SetWindowsHookExW,
+        TranslateMessage, UnhookWindowsHookEx, HHOOK, MSLLHOOKSTRUCT,
+        LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED, PM_REMOVE, WH_MOUSE_LL,
+        WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+        WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
+        WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, MSG,
+    },
+};
+
+use super::OrbitState;
+
+static ACTIVITY_SENDER: OnceLock<Mutex<Option<SyncSender<()>>>> = OnceLock::new();
+
+fn sender_slot() -> &'static Mutex<Option<SyncSender<()>>> {
+    ACTIVITY_SENDER.get_or_init(|| Mutex::new(None))
+}
+
+fn is_mouse_activity(message: u32) -> bool {
+    matches!(message,
+        WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN |
+        WM_RBUTTONUP | WM_MBUTTONDOWN | WM_MBUTTONUP | WM_MOUSEWHEEL |
+        WM_MOUSEHWHEEL | WM_XBUTTONDOWN | WM_XBUTTONUP
+    )
+}
+
+unsafe extern "system" fn low_level_mouse_proc(code: i32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
+    if code >= 0 && is_mouse_activity(w_param as u32) {
+        let event = &*(l_param as *const MSLLHOOKSTRUCT);
+        let injected = LLMHF_INJECTED | LLMHF_LOWER_IL_INJECTED;
+        if event.flags & injected == 0 {
+            if let Ok(slot) = sender_slot().lock() {
+                if let Some(sender) = slot.as_ref() {
+                    // Coalesce bursts: one pending event is enough to yield ownership.
+                    let _ = sender.try_send(());
+                }
+            }
+        }
+    }
+    CallNextHookEx(std::ptr::null_mut(), code, w_param, l_param)
+}
+
+pub(crate) struct MouseHookHandle {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl MouseHookHandle {
+    pub(crate) fn start(state: Arc<Mutex<OrbitState>>) -> Result<Self, String> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let worker_stop = Arc::clone(&stop);
+        let (ready_tx, ready_rx) = sync_channel::<Result<(), String>>(1);
+        let worker = thread::Builder::new()
+            .name("replik-orbit-mouse-hook".into())
+            .spawn(move || {
+                let (activity_tx, activity_rx) = sync_channel::<()>(1);
+                {
+                    let mut slot = match sender_slot().lock() {
+                        Ok(slot) => slot,
+                        Err(_) => { let _ = ready_tx.send(Err("قفل سرویس تشخیص موس در دسترس نیست.".into())); return; }
+                    };
+                    if slot.is_some() {
+                        let _ = ready_tx.send(Err("سرویس تشخیص ورودی موس از قبل فعال است.".into()));
+                        return;
+                    }
+                    *slot = Some(activity_tx);
+                }
+
+                let module = unsafe { GetModuleHandleW(std::ptr::null()) };
+                let hook: HHOOK = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(low_level_mouse_proc), module, 0) };
+                if hook.is_null() {
+                    if let Ok(mut slot) = sender_slot().lock() { *slot = None; }
+                    let code = unsafe { GetLastError() };
+                    let _ = ready_tx.send(Err(format!("نصب پایشگر ورودی موس ویندوز ناموفق بود (کد {code}).")));
+                    return;
+                }
+
+                // A message queue must exist on this thread for WH_MOUSE_LL callbacks.
+                let mut message: MSG = unsafe { std::mem::zeroed() };
+                unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE); }
+                let _ = ready_tx.send(Ok(()));
+                let mut last_idle_check = Instant::now();
+
+                while !worker_stop.load(Ordering::Acquire) {
+                    while unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) } > 0 {
+                        unsafe { TranslateMessage(&message); DispatchMessageW(&message); }
+                    }
+
+                    loop {
+                        match activity_rx.try_recv() {
+                            Ok(()) => if let Ok(mut current) = state.lock() { current.note_human_input(); },
+                            Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => break,
+                        }
+                    }
+
+                    if last_idle_check.elapsed() >= Duration::from_millis(40) {
+                        if let Ok(mut current) = state.lock() { current.resume_pointer_if_idle(); }
+                        last_idle_check = Instant::now();
+                    }
+                    thread::sleep(Duration::from_millis(8));
+                }
+
+                if let Ok(mut slot) = sender_slot().lock() { *slot = None; }
+                unsafe { UnhookWindowsHookEx(hook); }
+            })
+            .map_err(|error| format!("ساخت نخ پایشگر موس ناموفق بود: {error}"))?;
+
+        match ready_rx.recv() {
+            Ok(Ok(())) => Ok(Self { stop, thread: Some(worker) }),
+            Ok(Err(error)) => { let _ = worker.join(); Err(error) }
+            Err(_) => { stop.store(true, Ordering::Release); let _ = worker.join(); Err("پایشگر ورودی موس راه‌اندازی نشد.".into()) }
+        }
+    }
+}
+
+impl Drop for MouseHookHandle {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(worker) = self.thread.take() { let _ = worker.join(); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_mouse_activity;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_MOUSEWHEEL};
+
+    #[test]
+    fn recognizes_pointer_activity_without_treating_keyboard_as_mouse() {
+        assert!(is_mouse_activity(WM_MOUSEMOVE));
+        assert!(is_mouse_activity(WM_LBUTTONDOWN));
+        assert!(is_mouse_activity(WM_MOUSEWHEEL));
+        assert!(!is_mouse_activity(0x0100)); // WM_KEYDOWN
+    }
+}
