@@ -62,3 +62,11 @@ test("fails closed in a normal browser without the Tauri runtime", async () => {
   await assert.rejects(api.startSession(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.stopAll(), /فقط در نسخه دسکتاپ/);
 });
+
+test("injects the ORBIT bridge synchronously before inline application scripts", async () => {
+  const { injectDesktopScripts } = await import("../scripts/desktop-script-injection.mjs");
+  const html = "<html><head></head><body><script>window.bridgeReady = !!window.REPLIK_ORBIT;</script></body></html>";
+  const prepared = injectDesktopScripts(html);
+  assert.ok(prepared.indexOf('<script src="/orbit-bridge.js"></script>') < prepared.indexOf("<script>window.bridgeReady"));
+  assert.ok(!prepared.includes('<script defer src="/orbit-bridge.js"></script>'));
+});
