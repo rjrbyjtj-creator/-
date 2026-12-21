@@ -20,6 +20,7 @@ use windows_sys::Win32::{
 };
 
 use super::OrbitState;
+use tauri::{AppHandle, Emitter};
 
 static ACTIVITY_SENDER: OnceLock<Mutex<Option<SyncSender<()>>>> = OnceLock::new();
 static HUMAN_OVERRIDE_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -68,7 +69,7 @@ pub(crate) struct MouseHookHandle {
 }
 
 impl MouseHookHandle {
-    pub(crate) fn start(state: Arc<Mutex<OrbitState>>) -> Result<Self, String> {
+    pub(crate) fn start(state: Arc<Mutex<OrbitState>>, app: AppHandle) -> Result<Self, String> {
         HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
@@ -111,7 +112,10 @@ impl MouseHookHandle {
 
                     loop {
                         match activity_rx.try_recv() {
-                            Ok(()) => if let Ok(mut current) = state.lock() { current.note_human_input(); },
+                            Ok(()) => {
+                                if let Ok(mut current) = state.lock() { current.note_human_input(); }
+                                let _ = app.emit_to("orbit-overlay", "orbit-pointer-hide", ());
+                            },
                             Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => break,
                         }
                     }
@@ -120,6 +124,10 @@ impl MouseHookHandle {
                         if let Ok(mut current) = state.lock() {
                             if current.resume_pointer_if_idle() {
                                 HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
+                                if let Ok((x, y)) = super::orbit_pointer::cursor_position() {
+                                    let (overlay_x, overlay_y) = super::orbit_pointer::overlay_position(x, y);
+                                    let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", (overlay_x, overlay_y));
+                                }
                             }
                         }
                         last_idle_check = Instant::now();
