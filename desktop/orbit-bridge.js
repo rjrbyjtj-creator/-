@@ -20,6 +20,8 @@
       if (typeof enabled !== "boolean") return Promise.reject(new TypeError("وضعیت دسترسی باید روشن یا خاموش باشد."));
       return invoke("orbit_set_permission", { capability, enabled });
     },
+    noteHumanInput() { return invoke("orbit_note_human_input"); },
+    resumePointerIfIdle() { return invoke("orbit_resume_pointer_if_idle"); },
     stopAll() { return invoke("orbit_stop_all"); },
   });
   Object.defineProperty(window, "REPLIK_ORBIT", {
