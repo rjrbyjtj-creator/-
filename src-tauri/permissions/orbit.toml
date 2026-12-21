@@ -9,6 +9,11 @@ description = "Allows enabling or disabling the separately gated ORBIT capabilit
 commands.allow = ["orbit_set_permission"]
 
 [[permission]]
+identifier = "allow-orbit-session-start"
+description = "Allows starting an explicit, user-authorized ORBIT session."
+commands.allow = ["orbit_start_session"]
+
+[[permission]]
 identifier = "allow-orbit-stop"
-description = "Allows emergency shutdown of all ORBIT capabilities."
+description = "Allows emergency shutdown of the ORBIT session and all capabilities."
 commands.allow = ["orbit_stop_all"]
