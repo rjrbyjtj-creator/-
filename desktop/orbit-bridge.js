@@ -1,0 +1,27 @@
+/* REPLIK / ORBIT native bridge.
+ * UI code must use this adapter instead of calling Tauri commands directly.
+ * All permissions are opt-in and default to disabled in the native process.
+ */
+(() => {
+  "use strict";
+  const ALLOWED_CAPABILITIES = new Set(["screen_preview", "pointer_control"]);
+  function invoke(command, args) {
+    const nativeInvoke = window.__TAURI__?.core?.invoke;
+    if (typeof nativeInvoke !== "function") {
+      return Promise.reject(new Error("قابلیت ORBIT فقط در نسخه دسکتاپ REPLIK در دسترس است."));
+    }
+    return nativeInvoke(command, args);
+  }
+  const api = Object.freeze({
+    getStatus() { return invoke("orbit_get_status"); },
+    setPermission(capability, enabled) {
+      if (!ALLOWED_CAPABILITIES.has(capability)) return Promise.reject(new Error("نوع دسترسی ORBIT معتبر نیست."));
+      if (typeof enabled !== "boolean") return Promise.reject(new TypeError("وضعیت دسترسی باید روشن یا خاموش باشد."));
+      return invoke("orbit_set_permission", { capability, enabled });
+    },
+    stopAll() { return invoke("orbit_stop_all"); },
+  });
+  Object.defineProperty(window, "REPLIK_ORBIT", {
+    value: api, configurable: false, enumerable: false, writable: false,
+  });
+})();
