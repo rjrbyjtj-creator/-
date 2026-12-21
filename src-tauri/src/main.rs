@@ -4,7 +4,6 @@ use serde::Serialize;
 use std::{sync::Mutex, time::{Duration, Instant}};
 use tauri::State;
 
-#[derive(Default)]
 struct OrbitState {
     session_active: bool,
     enabled: bool,
