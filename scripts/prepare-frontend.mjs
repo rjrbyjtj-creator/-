@@ -1,5 +1,6 @@
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { injectDesktopScripts } from "./desktop-script-injection.mjs";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -38,15 +39,8 @@ async function rewriteDirectory(directory) {
       content = content.replace(/const LOGIN_PAGE\s*=\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
     }
     if (item.name.endsWith(".html")) {
-      // Register the native bridge early in document order so every deferred
-      // application script can rely on window.REPLIK_ORBIT being initialized.
-      const headOpen = content.search(/<head(?:\s[^>]*)?>/i);
-      const headEnd = headOpen >= 0 ? content.indexOf(">", headOpen) + 1 : -1;
-      const insertionPoint = headEnd > 0 ? headEnd : 0;
-      const tags = [];
-      if (!content.includes("/orbit-bridge.js")) tags.push('<script defer src="/orbit-bridge.js"></script>');
-      if (!content.includes("/desktop-updater.js")) tags.push('<script defer src="/desktop-updater.js"></script>');
-      if (tags.length) content = content.slice(0, insertionPoint) + "\n" + tags.join("\n") + "\n" + content.slice(insertionPoint);
+      // Register the bridge before deferred application scripts.
+      content = injectDesktopScripts(content);
     }
     await writeFile(fullPath, content, "utf8");
   }
