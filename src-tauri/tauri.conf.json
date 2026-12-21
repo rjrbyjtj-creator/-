@@ -45,7 +45,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "untrusted comment: minisign public key: 713C0572ABEA2AAD\nRWStKuqrcgU8ca0KIB9aGh8jPp4lA3Lgcb1szE+m2fMUc4DszU++6/BP",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcxM0MwNTcyQUJFQTJBQUQKUldTdEt1cXJjZ1U4Y2EwS0lCOWFHaDhqUHA0bEEzTGdjYjFzekUrbTJmTVVjNERzelUrKzYvQlA=",
       "endpoints": [
         "https://github.com/rjrbyjtj-creator/-/releases/latest/download/latest.json"
       ],
