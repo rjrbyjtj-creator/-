@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Local bundled REPLIK desktop application",
   "windows": [
-    "main"
+    "main",
+    "orbit-overlay"
   ],
   "permissions": [
     "core:default",
