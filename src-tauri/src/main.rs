@@ -73,6 +73,12 @@ impl OrbitState {
         self.pointer_last_human_input = None;
     }
 
+    fn set_pointer_resume_delay(&mut self, delay_ms: u64) -> Result<(), String> {
+        if !(500..=5000).contains(&delay_ms) { return Err("زمان بازگشت کنترل باید بین ۵۰۰ تا ۵۰۰۰ میلی‌ثانیه باشد.".to_string()); }
+        self.pointer_resume_delay_ms = delay_ms;
+        Ok(())
+    }
+
     fn note_human_input(&mut self) {
         if self.session_active && self.pointer_control {
             self.pointer_owner = "user".to_string();
@@ -112,6 +118,14 @@ fn orbit_set_permission(
     Ok(state.status())
 }
 
+
+
+#[tauri::command]
+fn orbit_set_pointer_resume_delay(delay_ms: u64, state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
+    let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    state.set_pointer_resume_delay(delay_ms)?;
+    Ok(state.status())
+}
 
 #[tauri::command]
 fn orbit_note_human_input(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
@@ -170,7 +184,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(OrbitState::default()))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | مدار")
@@ -255,6 +269,16 @@ mod orbit_state_tests {
         assert!(!state.status().screen_preview);
     }
 
+
+
+    #[test]
+    fn pointer_resume_delay_is_bounded_and_configurable() {
+        let mut state = OrbitState::default();
+        assert!(state.set_pointer_resume_delay(250).is_err());
+        assert!(state.set_pointer_resume_delay(6000).is_err());
+        assert!(state.set_pointer_resume_delay(2200).is_ok());
+        assert_eq!(state.status().pointer_resume_delay_ms, 2200);
+    }
 
     #[test]
     fn manual_input_takes_pointer_control_and_idle_window_can_return_it() {
