@@ -6,6 +6,7 @@ use tauri::State;
 
 #[derive(Default)]
 struct OrbitState {
+    session_active: bool,
     enabled: bool,
     screen_preview: bool,
     pointer_control: bool,
@@ -13,6 +14,7 @@ struct OrbitState {
 
 #[derive(Serialize, Clone)]
 struct OrbitStatus {
+    session_active: bool,
     enabled: bool,
     screen_preview: bool,
     pointer_control: bool,
@@ -21,13 +23,22 @@ struct OrbitStatus {
 impl OrbitState {
     fn status(&self) -> OrbitStatus {
         OrbitStatus {
+            session_active: self.session_active,
             enabled: self.enabled,
             screen_preview: self.screen_preview,
             pointer_control: self.pointer_control,
         }
     }
 
+    fn start_session(&mut self) {
+        // Starting a session never grants a capability by itself.
+        self.session_active = true;
+    }
+
     fn set_permission(&mut self, capability: &str, enabled: bool) -> Result<(), String> {
+        if enabled && !self.session_active {
+            return Err("ابتدا باید نشست ORBIT را با اجازه کاربر فعال کنید.".to_string());
+        }
         match capability {
             "screen_preview" => self.screen_preview = enabled,
             "pointer_control" => self.pointer_control = enabled,
@@ -38,6 +49,7 @@ impl OrbitState {
     }
 
     fn stop_all(&mut self) {
+        self.session_active = false;
         self.enabled = false;
         self.screen_preview = false;
         self.pointer_control = false;
@@ -47,6 +59,13 @@ impl OrbitState {
 #[tauri::command]
 fn orbit_get_status(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
     let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    Ok(state.status())
+}
+
+#[tauri::command]
+fn orbit_start_session(state: State<'_, Mutex<OrbitState>>) -> Result<OrbitStatus, String> {
+    let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    state.start_session();
     Ok(state.status())
 }
 
@@ -104,7 +123,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(OrbitState::default()))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_set_permission, orbit_stop_all])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | مدار")
@@ -123,28 +142,48 @@ fn main() {
         .expect("error while running Madar Robo desktop application");
 }
 
-
 #[cfg(test)]
 mod orbit_state_tests {
     use super::OrbitState;
 
     #[test]
-    fn permissions_start_disabled() {
-        let state = OrbitState::default();
-        let status = state.status();
+    fn permissions_and_session_start_disabled() {
+        let status = OrbitState::default().status();
+        assert!(!status.session_active);
         assert!(!status.enabled);
         assert!(!status.screen_preview);
         assert!(!status.pointer_control);
     }
 
     #[test]
-    fn permissions_are_independent() {
+    fn starting_session_does_not_grant_capabilities() {
         let mut state = OrbitState::default();
+        state.start_session();
+        let status = state.status();
+        assert!(status.session_active);
+        assert!(!status.enabled);
+        assert!(!status.screen_preview);
+        assert!(!status.pointer_control);
+    }
+
+    #[test]
+    fn enabling_permission_requires_active_session() {
+        let mut state = OrbitState::default();
+        assert!(state.set_permission("pointer_control", true).is_err());
+        assert!(!state.status().pointer_control);
+        assert!(!state.status().enabled);
+    }
+
+    #[test]
+    fn permissions_are_independent_inside_session() {
+        let mut state = OrbitState::default();
+        state.start_session();
         state.set_permission("screen_preview", true).unwrap();
         state.set_permission("pointer_control", true).unwrap();
         state.set_permission("screen_preview", false).unwrap();
 
         let status = state.status();
+        assert!(status.session_active);
         assert!(status.enabled);
         assert!(!status.screen_preview);
         assert!(status.pointer_control);
@@ -153,21 +192,32 @@ mod orbit_state_tests {
     #[test]
     fn unknown_permission_is_rejected_without_changing_state() {
         let mut state = OrbitState::default();
+        state.start_session();
         assert!(state.set_permission("unknown", true).is_err());
         let status = state.status();
+        assert!(status.session_active);
         assert!(!status.enabled);
         assert!(!status.screen_preview);
         assert!(!status.pointer_control);
     }
 
     #[test]
-    fn emergency_stop_disables_every_permission() {
+    fn disabling_permission_is_always_allowed() {
         let mut state = OrbitState::default();
+        assert!(state.set_permission("screen_preview", false).is_ok());
+        assert!(!state.status().screen_preview);
+    }
+
+    #[test]
+    fn emergency_stop_ends_session_and_disables_every_permission() {
+        let mut state = OrbitState::default();
+        state.start_session();
         state.set_permission("screen_preview", true).unwrap();
         state.set_permission("pointer_control", true).unwrap();
         state.stop_all();
 
         let status = state.status();
+        assert!(!status.session_active);
         assert!(!status.enabled);
         assert!(!status.screen_preview);
         assert!(!status.pointer_control);
