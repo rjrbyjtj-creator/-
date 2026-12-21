@@ -34,7 +34,7 @@ async function rewriteDirectory(directory) {
       .replaceAll("/Madar-F/", "/")
       .replaceAll("madar-railway-production.up.railway.app", "madar-railway-production-04ec2fc5.up.railway.app");
     if (item.name === "auth.js" && fullPath.endsWith(path.join("js", "auth.js"))) {
-      content = content.replace('const LOGIN_PAGE = "/";', 'const LOGIN_PAGE = "/auth.html";');
+      content = content.replace(/const LOGIN_PAGE\\s*=\\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
     }
     if (item.name.endsWith(".html") && !content.includes("/desktop-updater.js")) {
       const tag = '<script defer src="/desktop-updater.js"></script>';
@@ -58,6 +58,12 @@ const launcher = [
 ].join("\n");
 await writeFile(path.join(dist, "index.html"), launcher, "utf8");
 await writeFile(path.join(dist, "desktop-updater.js"), await readFile(updaterSource, "utf8"), "utf8");
+
+const authHelper = path.join(dist, "js", "auth.js");
+const authHelperText = await readFile(authHelper, "utf8");
+if (!authHelperText.includes('const LOGIN_PAGE = "/auth.html";')) {
+  throw new Error("مسیر ورود محلی در js/auth.js اصلاح نشده است.");
+}
 
 try { await readFile(path.join(dist, "auth.html"), "utf8"); } catch {
   throw new Error("صفحه auth.html در مخزن Madar-F پیدا نشد؛ بسته دسکتاپ ساخته نشد.");
