@@ -49,11 +49,13 @@ test("forwards valid permission changes and emergency stop", async () => {
     return Promise.resolve({});
   });
   await api.setPermission("screen_preview", true);
+  await api.setPointerResumeDelay(2200);
   await api.noteHumanInput();
   await api.resumePointerIfIdle();
   await api.stopAll();
   assert.equal(JSON.stringify(calls), JSON.stringify([
     ["orbit_set_permission", { capability: "screen_preview", enabled: true }],
+    ["orbit_set_pointer_resume_delay", { delayMs: 2200 }],
     ["orbit_note_human_input", undefined],
     ["orbit_resume_pointer_if_idle", undefined],
     ["orbit_stop_all", undefined]
@@ -64,6 +66,7 @@ test("fails closed in a normal browser without the Tauri runtime", async () => {
   const api = loadBridge(null);
   await assert.rejects(api.getStatus(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.startSession(), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.setPointerResumeDelay(2200), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.noteHumanInput(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.resumePointerIfIdle(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.stopAll(), /فقط در نسخه دسکتاپ/);
@@ -75,4 +78,11 @@ test("injects the ORBIT bridge synchronously before inline application scripts",
   const prepared = injectDesktopScripts(html);
   assert.ok(prepared.indexOf('<script src="/orbit-bridge.js"></script>') < prepared.indexOf("<script>window.bridgeReady"));
   assert.ok(!prepared.includes('<script defer src="/orbit-bridge.js"></script>'));
+});
+
+test("validates the pointer resume delay before invoking native code", async () => {
+  const api = loadBridge(() => Promise.resolve({}));
+  await assert.rejects(api.setPointerResumeDelay(250), /بین ۵۰۰ تا ۵۰۰۰/);
+  await assert.rejects(api.setPointerResumeDelay(6000), /بین ۵۰۰ تا ۵۰۰۰/);
+  await assert.rejects(api.setPointerResumeDelay(1500.5), /بین ۵۰۰ تا ۵۰۰۰/);
 });
