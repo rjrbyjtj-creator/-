@@ -161,7 +161,7 @@ fn orbit_set_permission(
                 overlay.show().map_err(|error| format!("نمایش نشانگر ORBIT ناموفق بود: {error}"))?;
                 if let Ok((x, y)) = orbit_pointer::cursor_position() {
                     let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y);
-                    let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", (overlay_x, overlay_y));
+                    let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", serde_json::json!({"x": overlay_x, "y": overlay_y}));
                 }
             } else {
                 let _ = overlay.hide();
@@ -206,7 +206,7 @@ fn orbit_pointer_move(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Ar
     }
     orbit_pointer::move_pointer(x, y)?;
     let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y);
-    let _ = app.emit_to("orbit-overlay", "orbit-pointer-update", (overlay_x, overlay_y));
+    let _ = app.emit_to("orbit-overlay", "orbit-pointer-update", serde_json::json!({"x": overlay_x, "y": overlay_y}));
     Ok(state.status())
 }
 
