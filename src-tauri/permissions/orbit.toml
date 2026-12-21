@@ -1,0 +1,14 @@
+[[permission]]
+identifier = "allow-orbit-status"
+description = "Allows reading the current ORBIT permission state."
+commands.allow = ["orbit_get_status"]
+
+[[permission]]
+identifier = "allow-orbit-permissions"
+description = "Allows enabling or disabling the separately gated ORBIT capabilities."
+commands.allow = ["orbit_set_permission"]
+
+[[permission]]
+identifier = "allow-orbit-stop"
+description = "Allows emergency shutdown of all ORBIT capabilities."
+commands.allow = ["orbit_stop_all"]
