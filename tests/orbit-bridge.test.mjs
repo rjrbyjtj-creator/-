@@ -38,10 +38,10 @@ test("forwards valid permission changes and emergency stop", async () => {
   });
   await api.setPermission("screen_preview", true);
   await api.stopAll();
-  assert.deepEqual(calls, [
+  assert.equal(JSON.stringify(calls), JSON.stringify([
     ["orbit_set_permission", { capability: "screen_preview", enabled: true }],
     ["orbit_stop_all", undefined]
-  ]);
+  ]));
 });
 
 test("fails closed in a normal browser without the Tauri runtime", async () => {
