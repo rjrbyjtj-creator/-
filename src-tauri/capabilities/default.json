@@ -9,6 +9,9 @@
     "core:default",
     "allow-check-for-update",
     "allow-install-update",
-    "allow-get-app-version"
+    "allow-get-app-version",
+    "allow-orbit-status",
+    "allow-orbit-permissions",
+    "allow-orbit-stop"
   ]
 }

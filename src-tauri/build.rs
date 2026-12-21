@@ -5,6 +5,9 @@ fn main() {
                 "check_for_update",
                 "install_update",
                 "get_app_version",
+                "orbit_get_status",
+                "orbit_set_permission",
+                "orbit_stop_all",
             ]),
         ),
     )
