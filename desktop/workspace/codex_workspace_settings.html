@@ -5447,7 +5447,7 @@
             body: JSON.stringify({
               ...(replikConversationId ? { conversationId: replikConversationId } : {}),
               message: prompt,
-              persona: 'general',
+              persona: 'buddy',
               model: 'gemini',
               modelId: 'gemini-3.8-flash',
               localDate: new Date().toISOString().slice(0, 10),
