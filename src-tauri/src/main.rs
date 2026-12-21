@@ -55,8 +55,8 @@ impl OrbitState {
             "screen_preview" => self.screen_preview = enabled,
             "pointer_control" => {
                 self.pointer_control = enabled;
-                self.pointer_owner = if enabled { "user" } else { "inactive" }.to_string();
-                self.pointer_last_human_input = if enabled { Some(Instant::now()) } else { None };
+                self.pointer_owner = if enabled { "orbit" } else { "inactive" }.to_string();
+                self.pointer_last_human_input = None;
             },
             _ => return Err("نوع دسترسی ناشناخته است.".to_string()),
         }
@@ -261,7 +261,7 @@ mod orbit_state_tests {
         let mut state = OrbitState::default();
         state.start_session();
         state.set_permission("pointer_control", true).unwrap();
-        assert_eq!(state.status().pointer_owner, "user");
+        assert_eq!(state.status().pointer_owner, "orbit");
         state.note_human_input();
         assert_eq!(state.status().pointer_owner, "user");
         state.pointer_last_human_input = Some(Instant::now() - Duration::from_millis(1600));
