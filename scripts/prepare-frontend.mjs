@@ -37,15 +37,16 @@ async function rewriteDirectory(directory) {
     if (item.name === "auth.js" && fullPath.endsWith(path.join("js", "auth.js"))) {
       content = content.replace(/const LOGIN_PAGE\s*=\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
     }
-    if (item.name.endsWith(".html") && !content.includes("/orbit-bridge.js")) {
-      const tag = '<script defer src="/orbit-bridge.js"></script>';
-      const bodyEnd = content.toLowerCase().lastIndexOf("</body>");
-      content = bodyEnd >= 0 ? content.slice(0, bodyEnd) + tag + "\n" + content.slice(bodyEnd) : content + "\n" + tag;
-    }
-    if (item.name.endsWith(".html") && !content.includes("/desktop-updater.js")) {
-      const tag = '<script defer src="/desktop-updater.js"></script>';
-      const bodyEnd = content.toLowerCase().lastIndexOf("</body>");
-      content = bodyEnd >= 0 ? content.slice(0, bodyEnd) + tag + "\n" + content.slice(bodyEnd) : content + "\n" + tag;
+    if (item.name.endsWith(".html")) {
+      // Register the native bridge early in document order so every deferred
+      // application script can rely on window.REPLIK_ORBIT being initialized.
+      const headOpen = content.search(/<head(?:\\s[^>]*)?>/i);
+      const headEnd = headOpen >= 0 ? content.indexOf(">", headOpen) + 1 : -1;
+      const insertionPoint = headEnd > 0 ? headEnd : 0;
+      const tags = [];
+      if (!content.includes("/orbit-bridge.js")) tags.push('<script defer src="/orbit-bridge.js"></script>');
+      if (!content.includes("/desktop-updater.js")) tags.push('<script defer src="/desktop-updater.js"></script>');
+      if (tags.length) content = content.slice(0, insertionPoint) + "\\n" + tags.join("\\n") + "\\n" + content.slice(insertionPoint);
     }
     await writeFile(fullPath, content, "utf8");
   }
