@@ -121,6 +121,7 @@ fn orbit_start_session(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<Orbit
 
 #[tauri::command]
 fn orbit_set_permission(
+    app: tauri::AppHandle,
     capability: String,
     enabled: bool,
     state: State<'_, Arc<Mutex<OrbitState>>>,
@@ -143,7 +144,7 @@ fn orbit_set_permission(
     if capability == "pointer_control" {
         let monitor = monitor.as_deref_mut().expect("pointer monitor lock is acquired above");
         if enabled && monitor.is_none() {
-            match orbit_input::MouseHookHandle::start(Arc::clone(state.inner())) {
+            match orbit_input::MouseHookHandle::start(Arc::clone(state.inner()), app.clone()) {
                 Ok(handle) => *monitor = Some(handle),
                 Err(error) => {
                     if let Ok(mut state) = state.lock() { let _ = state.set_permission("pointer_control", false); }
@@ -152,6 +153,15 @@ fn orbit_set_permission(
             }
         } else if !enabled {
             monitor.take();
+        }
+    }
+    if capability == "pointer_control" {
+        if let Some(overlay) = app.get_webview_window("orbit-overlay") {
+            if enabled {
+                overlay.show().map_err(|error| format!("نمایش نشانگر ORBIT ناموفق بود: {error}"))?;
+            } else {
+                let _ = overlay.hide();
+            }
         }
     }
     Ok(status)
@@ -179,7 +189,7 @@ fn orbit_resume_pointer_if_idle(state: State<'_, Arc<Mutex<OrbitState>>>) -> Res
 }
 
 #[tauri::command]
-fn orbit_pointer_move(x: i32, y: i32, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
+fn orbit_pointer_move(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     if orbit_input::human_override_active() {
         return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
     }
@@ -191,11 +201,13 @@ fn orbit_pointer_move(x: i32, y: i32, state: State<'_, Arc<Mutex<OrbitState>>>) 
         return Err("ورودی انسانی اولویت دارد؛ فرمان حرکت لغو شد.".into());
     }
     orbit_pointer::move_pointer(x, y)?;
+    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y);
+    let _ = app.emit_to("orbit-overlay", "orbit-pointer-update", (overlay_x, overlay_y));
     Ok(state.status())
 }
 
 #[tauri::command]
-fn orbit_pointer_click(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
+fn orbit_pointer_click(app: tauri::AppHandle, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     if orbit_input::human_override_active() {
         return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
     }
@@ -207,11 +219,13 @@ fn orbit_pointer_click(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<Orbit
         return Err("ورودی انسانی اولویت دارد؛ فرمان کلیک لغو شد.".into());
     }
     orbit_pointer::click_primary()?;
+    let _ = app.emit_to("orbit-overlay", "orbit-pointer-click", ());
     Ok(state.status())
 }
 
 #[tauri::command]
 fn orbit_stop_all(
+    app: tauri::AppHandle,
     state: State<'_, Arc<Mutex<OrbitState>>>,
     input_monitor: State<'_, Mutex<Option<orbit_input::MouseHookHandle>>>,
 ) -> Result<OrbitStatus, String> {
@@ -221,10 +235,12 @@ fn orbit_stop_all(
         state.status()
     };
     input_monitor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+    if let Some(overlay) = app.get_webview_window("orbit-overlay") { let _ = overlay.hide(); }
+    let _ = app.emit_to("orbit-overlay", "orbit-pointer-hide", ());
     Ok(status)
 }
 
-use tauri::{utils::config::WebviewUrl, webview::WebviewWindowBuilder};
+use tauri::{utils::config::WebviewUrl, webview::WebviewWindowBuilder, Emitter, Manager, PhysicalPosition, PhysicalSize};
 use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Serialize)]
@@ -274,6 +290,22 @@ fn main() {
                     matches!(host, "tauri.localhost" | "localhost") && matches!(url.scheme(), "http" | "https" | "tauri")
                 })
                 .build()?;
+
+            let (left, top, width, height) = orbit_pointer::virtual_screen_bounds();
+            if width > 0 && height > 0 {
+                let overlay = WebviewWindowBuilder::new(app, "orbit-overlay", WebviewUrl::App("orbit-overlay.html".into()))
+                    .title("ORBIT Pointer Overlay")
+                    .position(PhysicalPosition::new(left, top))
+                    .inner_size(PhysicalSize::new(width as u32, height as u32))
+                    .transparent(true)
+                    .decorations(false)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .focusable(false)
+                    .visible(false)
+                    .build()?;
+                overlay.set_ignore_cursor_events(true)?;
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
