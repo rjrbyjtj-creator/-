@@ -1,0 +1,81 @@
+//! Narrow Windows pointer actions for an explicitly consented ORBIT session.
+//! Only absolute pointer movement and a primary-button click are exposed.
+//! No keyboard injection, shell execution, or background task loop is provided.
+
+use windows_sys::Win32::{
+    UI::{
+        Input::KeyboardAndMouse::{
+            SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEINPUT,
+            MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+            MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK,
+        },
+        WindowsAndMessaging::{
+            GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+            SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+        },
+    },
+};
+
+fn normalize_coordinate(value: i32, origin: i32, extent: i32) -> Result<i32, String> {
+    if extent <= 1 || value < origin || value >= origin + extent {
+        return Err("مختصات نشانگر خارج از محدوده نمایشگر است.".into());
+    }
+    Ok((((value - origin) as i64 * 65535) / (extent - 1) as i64) as i32)
+}
+
+fn mouse_input(dx: i32, dy: i32, flags: u32) -> INPUT {
+    INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx,
+                dy,
+                mouseData: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+pub(crate) fn move_pointer(x: i32, y: i32) -> Result<(), String> {
+    let left = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
+    let top = unsafe { GetSystemMetrics(SM_YVIRTUALSCREEN) };
+    let width = unsafe { GetSystemMetrics(SM_CXVIRTUALSCREEN) };
+    let height = unsafe { GetSystemMetrics(SM_CYVIRTUALSCREEN) };
+    let dx = normalize_coordinate(x, left, width)?;
+    let dy = normalize_coordinate(y, top, height)?;
+    let input = mouse_input(dx, dy, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK);
+    let sent = unsafe { SendInput(1, &input, std::mem::size_of::<INPUT>() as i32) };
+    if sent != 1 { return Err("ارسال فرمان حرکت نشانگر به ویندوز ناموفق بود.".into()); }
+    Ok(())
+}
+
+pub(crate) fn click_primary() -> Result<(), String> {
+    let inputs = [
+        mouse_input(0, 0, MOUSEEVENTF_LEFTDOWN),
+        mouse_input(0, 0, MOUSEEVENTF_LEFTUP),
+    ];
+    let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+    if sent != inputs.len() as u32 { return Err("ارسال فرمان کلیک به ویندوز ناموفق بود.".into()); }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_coordinate;
+
+    #[test]
+    fn maps_virtual_screen_edges_to_absolute_input_range() {
+        assert_eq!(normalize_coordinate(-1920, -1920, 3840).unwrap(), 0);
+        assert_eq!(normalize_coordinate(1919, -1920, 3840).unwrap(), 65535);
+    }
+
+    #[test]
+    fn rejects_coordinates_outside_virtual_screen() {
+        assert!(normalize_coordinate(-1921, -1920, 3840).is_err());
+        assert!(normalize_coordinate(1920, -1920, 3840).is_err());
+        assert!(normalize_coordinate(0, 0, 1).is_err());
+    }
+}
