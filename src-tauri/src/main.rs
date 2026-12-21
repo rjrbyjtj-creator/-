@@ -120,6 +120,14 @@ fn orbit_set_permission(
     state: State<'_, Arc<Mutex<OrbitState>>>,
     input_monitor: State<'_, Mutex<Option<orbit_input::MouseHookHandle>>>,
 ) -> Result<OrbitStatus, String> {
+    // Recover a poisoned monitor mutex so revocation and emergency stop can still
+    // take and drop the hook instead of leaving an OS hook installed.
+    let mut monitor = if capability == "pointer_control" {
+        Some(input_monitor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
+    } else {
+        None
+    };
+
     let status = {
         let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
         state.set_permission(&capability, enabled)?;
@@ -127,7 +135,7 @@ fn orbit_set_permission(
     };
 
     if capability == "pointer_control" {
-        let mut monitor = input_monitor.lock().map_err(|_| "سرویس تشخیص ورودی موس در دسترس نیست.".to_string())?;
+        let monitor = monitor.as_mut().expect("pointer monitor lock is acquired above");
         if enabled && monitor.is_none() {
             match orbit_input::MouseHookHandle::start(Arc::clone(state.inner())) {
                 Ok(handle) => *monitor = Some(handle),
@@ -174,7 +182,7 @@ fn orbit_stop_all(
         state.stop_all();
         state.status()
     };
-    input_monitor.lock().map_err(|_| "سرویس تشخیص ورودی موس در دسترس نیست.".to_string())?.take();
+    input_monitor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
     Ok(status)
 }
 
