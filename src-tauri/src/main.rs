@@ -159,6 +159,10 @@ fn orbit_set_permission(
         if let Some(overlay) = app.get_webview_window("orbit-overlay") {
             if enabled {
                 overlay.show().map_err(|error| format!("نمایش نشانگر ORBIT ناموفق بود: {error}"))?;
+                if let Ok((x, y)) = orbit_pointer::cursor_position() {
+                    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y);
+                    let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", (overlay_x, overlay_y));
+                }
             } else {
                 let _ = overlay.hide();
             }
