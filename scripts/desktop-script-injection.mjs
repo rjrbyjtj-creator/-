@@ -1,6 +1,6 @@
 export function injectDesktopScripts(content) {
-  const headMatch = /<head(?:\\s[^>]*)?>/i.exec(content);
-  const htmlMatch = /<html(?:\\s[^>]*)?>/i.exec(content);
+  const headMatch = /<head(?:\s[^>]*)?>/i.exec(content);
+  const htmlMatch = /<html(?:\s[^>]*)?>/i.exec(content);
   const openingTag = headMatch || htmlMatch;
   const insertionPoint = openingTag
     ? content.indexOf(">", openingTag.index) + 1
@@ -16,6 +16,6 @@ export function injectDesktopScripts(content) {
   if (!tags.length) return content;
 
   return content.slice(0, insertionPoint) +
-    "\\n" + tags.join("\\n") + "\\n" +
+    "\n" + tags.join("\n") + "\n" +
     content.slice(insertionPoint);
 }
