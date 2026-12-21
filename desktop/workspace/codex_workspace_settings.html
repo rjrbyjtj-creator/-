@@ -5053,6 +5053,7 @@
         btn.addEventListener('click', () => {
           const nav = btn.getAttribute('data-nav');
           if (nav === 'chat' && state.activeNav === 'chat' && state.messages.length > 0) {
+            replikConversationId = null;
             state.messages = [];
             chatThread.innerHTML = '';
             closeArtifactPanel();
@@ -5517,6 +5518,7 @@
       }
 
       function startNewChat() {
+        replikConversationId = null;
         state.messages = [];
         chatThread.innerHTML = '';
         closeArtifactPanel();
