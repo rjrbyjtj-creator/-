@@ -8,7 +8,7 @@ const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 
 test("Windows workspace main script is syntactically valid", async () => {
   const html = await readFile(workspacePath, "utf8");
-  const marker = "<script>\n    (function () {";
+  const marker = "<script>" + String.fromCharCode(10) + "    (function () {";
   const start = html.indexOf(marker);
   const end = html.indexOf("</script>", start);
   assert.ok(start >= 0 && end > start, "main workspace script should exist");
