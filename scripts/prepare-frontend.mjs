@@ -62,20 +62,24 @@ await writeFile(path.join(dist, "desktop-updater.js"), await readFile(updaterSou
 await writeFile(path.join(dist, "orbit-bridge.js"), await readFile(orbitBridgeSource, "utf8"), "utf8");
 await cp(path.join(root, "desktop", "orbit-overlay.html"), path.join(dist, "orbit-overlay.html"));
 
-// Bundle the supplied workspace design and its adjacent local Skydive image.
+// Bundle the supplied workspace design and the user-provided local brand assets.
 const windowsWorkspaceDist = path.join(dist, "desktop", "workspace");
 await mkdir(windowsWorkspaceDist, { recursive: true });
 await cp(path.join(root, "desktop", "workspace"), windowsWorkspaceDist, { recursive: true });
 const windowsWorkspaceHtml = path.join(windowsWorkspaceDist, "codex_workspace_settings.html");
+const userAssetDir = path.join(root, "assets", "orbit-user-assets");
+await cp(path.join(userAssetDir, "لوگوی ابری شیشه_ای با دکمه پخش.png"), path.join(windowsWorkspaceDist, "skydive-logo.png"));
+await mkdir(path.join(dist, "orbit-assets"), { recursive: true });
+await cp(path.join(userAssetDir, "mouse-cursor.png"), path.join(dist, "orbit-assets", "mouse-cursor.png"));
 const windowsWorkspaceContent = await readFile(windowsWorkspaceHtml, "utf8");
 await writeFile(windowsWorkspaceHtml, injectDesktopScripts(windowsWorkspaceContent), "utf8");
 
 // Use the supplied design as the primary Windows chat page after authentication.
 const desktopChatPage = path.join(dist, "ai", "index.html");
-const desktopChatLogo = path.join(dist, "ai", "skydive-logo.webp");
+const desktopChatLogo = path.join(dist, "ai", "skydive-logo.png");
 await mkdir(path.dirname(desktopChatPage), { recursive: true });
 await writeFile(desktopChatPage, injectDesktopScripts(windowsWorkspaceContent), "utf8");
-await cp(path.join(windowsWorkspaceDist, "skydive-logo.webp"), desktopChatLogo);
+await cp(path.join(windowsWorkspaceDist, "skydive-logo.png"), desktopChatLogo);
 
 const authHelper = path.join(dist, "js", "auth.js");
 const authHelperText = await readFile(authHelper, "utf8");

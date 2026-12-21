@@ -6,17 +6,15 @@
 <title>ORBIT Pointer Overlay</title>
 <style>
 html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent!important}
-#orbit-cursor{position:fixed;left:0;top:0;width:42px;height:42px;pointer-events:none;opacity:0;transform:translate(-2px,-2px);filter:drop-shadow(0 2px 4px rgba(0,0,0,.72));transition:opacity .08s linear}
+#orbit-cursor{position:fixed;left:0;top:0;width:48px;height:48px;pointer-events:none;opacity:0;transform:translate(-2px,-2px);filter:drop-shadow(0 2px 4px rgba(0,0,0,.72));transition:opacity .08s linear}
 #orbit-cursor.visible{opacity:1}
-#orbit-cursor svg{display:block;width:100%;height:100%}
+#orbit-cursor img{display:block;width:100%;height:100%;object-fit:contain;mix-blend-mode:screen}
 #orbit-cursor.clicking{filter:drop-shadow(0 2px 4px rgba(0,0,0,.72)) drop-shadow(0 0 7px rgba(255,255,255,.9))}
 </style>
 </head>
 <body>
 <div id="orbit-cursor" aria-hidden="true">
-<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
-<path d="M57.7 29.8 L45.9 35.5 L39.4 41.1 L35.8 45.6 L32.6 51.2 L30.3 57.6 L29 64.8 L29 70.9 L30.5 79 L70.2 204.5 L75 212.2 L80.5 218 L87.7 222.9 L95 226 L103.6 227.8 L112 227.8 L120.1 226.1 L127.5 223.1 L133.7 219.1 L139.2 213.9 L143.9 207.4 L147.7 198.4 L156.1 166.6 L160.6 159.2 L166.9 155 L205.8 141.1 L212.4 136.8 L218.5 130.6 L223.8 121.9 L226.4 113.5 L227 104.5 L225.4 95 L221.7 86.8 L216.3 79.5 L209.3 73.6 L201.7 69.6 L81.7 29.5 L69.3 27.9 Z" fill="#fff"/>
-</svg>
+<img src="/orbit-assets/mouse-cursor.png" alt="">
 </div>
 <script>
 (() => {
