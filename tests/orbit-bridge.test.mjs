@@ -16,7 +16,7 @@ test("exposes a frozen adapter and maps status to the native command", async () 
   const calls = [];
   const api = loadBridge((...args) => {
     calls.push(args);
-    return Promise.resolve({ enabled: false, screen_preview: false, pointer_control: false });
+    return Promise.resolve({ session_active: false, enabled: false, screen_preview: false, pointer_control: false });
   });
   assert.equal(Object.isFrozen(api), true);
   const status = await api.getStatus();
@@ -24,7 +24,19 @@ test("exposes a frozen adapter and maps status to the native command", async () 
   assert.deepEqual(calls[0], ["orbit_get_status", undefined]);
 });
 
-test("accepts only the two known capabilities and boolean values", async () => {
+test("starts an explicit session without implicitly enabling a capability", async () => {
+  const calls = [];
+  const api = loadBridge((...args) => {
+    calls.push(args);
+    return Promise.resolve({ session_active: true, enabled: false });
+  });
+  const status = await api.startSession();
+  assert.equal(status.session_active, true);
+  assert.equal(status.enabled, false);
+  assert.deepEqual(calls, [["orbit_start_session", undefined]]);
+});
+
+test("accepts only known capabilities and boolean values", async () => {
   const api = loadBridge(() => Promise.resolve({}));
   await assert.rejects(api.setPermission("unknown", true), /معتبر نیست/);
   await assert.rejects(api.setPermission("pointer_control", "yes"), /باید روشن یا خاموش باشد/);
@@ -47,5 +59,6 @@ test("forwards valid permission changes and emergency stop", async () => {
 test("fails closed in a normal browser without the Tauri runtime", async () => {
   const api = loadBridge(null);
   await assert.rejects(api.getStatus(), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.startSession(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.stopAll(), /فقط در نسخه دسکتاپ/);
 });
