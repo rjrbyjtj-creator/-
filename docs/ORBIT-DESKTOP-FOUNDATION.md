@@ -93,3 +93,19 @@ The desktop agent should have a visible ORBIT-controlled pointer when the user e
 - Keep pointer/input control disabled by default and independent from screen-preview permission.
 
 This is an implementation requirement, not a claim that pointer injection or input control already exists in the current desktop build.
+
+
+## ORBIT visible pointer and interaction model
+
+When the user enables desktop control, ORBIT should display a distinct, visible assistant pointer on the desktop. The pointer is a visual indicator of ORBIT's actions and must not be confused with an invisible/background process.
+
+- Render a clearly distinguishable ORBIT cursor or pointer overlay while control is active.
+- Animate pointer movement so the user can follow where ORBIT is acting.
+- Show a brief visual click indicator when ORBIT clicks.
+- Show a clear typing/activity indicator when ORBIT enters text; do not expose password or other sensitive field contents in activity logs.
+- Keep a persistent active-control indicator and an always-available stop/revoke control.
+- The pointer and all input actions are inactive until the user explicitly grants the desktop-control capability.
+- On pause, revocation, app exit, or loss of the controlling session, stop sending input and remove the active overlay.
+- Never type into password/payment/security-sensitive fields or perform consequential actions without a separate explicit user confirmation.
+- Keep pointer rendering separate from the native input service so its appearance can be redesigned with the chat UI without changing the underlying control implementation.
+- Prefer OS-supported accessibility/input APIs and narrowly scoped native commands; do not expose arbitrary shell execution to the model or frontend.
