@@ -1,0 +1,1 @@
+Windows-only primary chat workspace. The supplied HTML design is copied to dist/ai/index.html for the Windows Tauri build. Its adjacent Skydive logo is bundled as dist/ai/skydive-logo.webp. The visual layout is preserved; chat text requests use the existing authenticated REPLIK /ai/chat API and conversation history endpoints.
