@@ -23,3 +23,8 @@
 ## محدوده استقلال
 
 صفحه‌ها و فایل‌های رابط کاربری داخل نصب‌کننده‌اند. ورود، حساب کاربری، هوش مصنوعی و همگام‌سازی داده‌ها همچنان به اینترنت و APIهای REPLIK نیاز دارند.
+
+## Desktop 0.2.7
+
+- Corrected REPLIK chat sidebar positioning in the bundled Windows frontend.
+- Published through the signed Windows installer and updater workflow.
