@@ -1,10 +1,10 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Madar Robo",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "identifier": "ir.madar.robo.desktop",
   "build": {
-    "frontendDist": "../src"
+    "frontendDist": "../dist"
   },
   "app": {
     "withGlobalTauri": true,
@@ -12,7 +12,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "مدار | روبو",
+        "title": "REPLIK | مدار",
         "width": 1180,
         "height": 820,
         "minWidth": 760,
@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' https: data: blob:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'unsafe-inline' https:; connect-src https: wss:;"
+      "csp": "default-src 'self' https: data: blob:; img-src 'self' https: data: blob:; font-src 'self' https: data:; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'unsafe-inline' https:; connect-src https: wss:;"
     }
   },
   "bundle": {
@@ -40,12 +40,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "shortDescription": "نسخه دسکتاپ گفت‌وگوی روبو",
+    "shortDescription": "نسخه دسکتاپ REPLIK",
     "category": "Education"
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcxM0MwNTcyQUJFQTJBQUQKUldTdEt1cXJjZ1U4Y2EwS0lCOWFHaDhqUHA0bEEzTGdjYjFzekUrbTJmTVVjNERzelUrKzYvQlAK",
+      "pubkey": "untrusted comment: minisign public key: 713C0572ABEA2AAD\nRWStKuqrcgU8ca0KIB9aGh8jPp4lA3Lgcb1szE+m2fMUc4DszU++6/BP",
       "endpoints": [
         "https://github.com/rjrbyjtj-creator/-/releases/latest/download/latest.json"
       ],
