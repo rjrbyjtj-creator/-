@@ -17,7 +17,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout desktop application
+        uses: actions/checkout@v4
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
   build:
+    if: github.event_name != 'pull_request'
+    needs: test
     runs-on: windows-latest
     timeout-minutes: 60
     env:
