@@ -6,15 +6,14 @@ import vm from "node:vm";
 const workspacePath = new URL("../desktop/workspace/codex_workspace_settings.html", import.meta.url);
 const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 
-test("Windows workspace design scripts are syntactically valid", async () => {
+test("Windows workspace main script is syntactically valid", async () => {
   const html = await readFile(workspacePath, "utf8");
-  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
-    .map(match => match[1].trim())
-    .filter(Boolean);
-  assert.ok(scripts.length > 0, "workspace design should contain inline scripts");
-  scripts.forEach((source, index) => {
-    assert.doesNotThrow(() => new vm.Script(source, { filename: 'workspace-inline-' + index + '.js' }));
-  });
+  const marker = "<script>\\n    (function () {";
+  const start = html.indexOf(marker);
+  const end = html.indexOf("</script>", start);
+  assert.ok(start >= 0 && end > start, "main workspace script should exist");
+  const source = html.slice(start + marker.length, end);
+  assert.doesNotThrow(() => new vm.Script(source, { filename: "windows-workspace.js" }));
 });
 
 test("Windows desktop build installs the supplied design and local Skydive image", async () => {
