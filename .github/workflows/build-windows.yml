@@ -59,6 +59,19 @@ jobs:
           $updaterConfig = @{ bundle = @{ createUpdaterArtifacts = $true } } | ConvertTo-Json -Depth 5 -Compress
           Set-Content -Path "src-tauri/tauri.updater.conf.json" -Value $updaterConfig -Encoding utf8
 
+      - name: Validate updater public key encoding
+        shell: pwsh
+        run: |
+          $config = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+          try {
+            $decodedKey = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($config.plugins.updater.pubkey))
+          } catch {
+            throw "Updater public key must be base64-encoded minisign public-key text."
+          }
+          if (-not $decodedKey.StartsWith("untrusted comment: minisign public key:") -or $decodedKey -notmatch "`nRW[A-Za-z0-9+/]+") {
+            throw "Updater public key does not contain a valid minisign public-key header and payload."
+          }
+          Write-Host "Updater public key encoding is valid."
       - name: Prepare bundled frontend
         run: npm run prepare:frontend
 
