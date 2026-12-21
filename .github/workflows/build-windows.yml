@@ -1,85 +1,120 @@
 name: Build Windows installer
+
 on:
   workflow_dispatch:
+  pull_request:
+    branches: ["main"]
   push:
     branches: ["main"]
     tags: ["v*"]
+
 permissions:
   contents: write
+
 concurrency:
-  group: madar-desktop-build-${{ github.ref }}
+  group: replik-desktop-build-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 60
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
-      - name: Checkout
+      - name: Checkout desktop application
         uses: actions/checkout@v4
+
+      - name: Checkout latest REPLIK frontend
+        uses: actions/checkout@v4
+        with:
+          repository: rjrbyjtj-creator/Madar-F
+          ref: main
+          path: frontend-source
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-      - name: Install dependencies
-        run: npm install
-      - name: Build Windows installers
+
+      - name: Verify updater signing key
         shell: pwsh
         run: |
-          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-            $updaterConfig = @{ bundle = @{ createUpdaterArtifacts = $true } } | ConvertTo-Json -Compress
-            Set-Content -Path "src-tauri/tauri.updater.conf.json" -Value $updaterConfig -Encoding utf8
-            npm run build -- --config src-tauri/tauri.updater.conf.json
-          } else {
-            Write-Host "Updater signing secret is not configured yet; building standard installers."
-            npm run build
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            throw "TAURI_SIGNING_PRIVATE_KEY is required. Refusing to publish an app without a working signed updater."
           }
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Configure signed updater artifacts
+        shell: pwsh
+        run: |
+          $updaterConfig = @{ bundle = @{ createUpdaterArtifacts = $true } } | ConvertTo-Json -Depth 5 -Compress
+          Set-Content -Path "src-tauri/tauri.updater.conf.json" -Value $updaterConfig -Encoding utf8
+
+      - name: Validate updater public key encoding
+        shell: pwsh
+        run: |
+          $config = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+          try {
+            $decodedKey = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($config.plugins.updater.pubkey))
+          } catch {
+            throw "Updater public key must be base64-encoded minisign public-key text."
+          }
+          if (-not $decodedKey.StartsWith("untrusted comment: minisign public key:") -or $decodedKey -notmatch "`nRW[A-Za-z0-9+/]+") {
+            throw "Updater public key does not contain a valid minisign public-key header and payload."
+          }
+          Write-Host "Updater public key encoding is valid."
+      - name: Prepare bundled frontend
+        run: npm run prepare:frontend
+
+      - name: Generate application icons
+        run: npm run tauri icon src-tauri/icons/madar-desktop.png
+
+      - name: Build standalone Windows installers
+        run: npm run tauri build -- --config src-tauri/tauri.updater.conf.json --verbose
+
       - name: Create updater manifest
-        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
         shell: pwsh
         run: |
           $config = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
           $version = $config.version
           $tag = "v$version"
           $bundleRoot = "src-tauri/target/release/bundle"
-          $platforms = @{}
-          # Tauri v2 current updater artifacts on Windows are the installer files themselves,
-          # signed as .exe.sig / .msi.sig (not .nsis.zip / .msi.zip).
           $file = Get-ChildItem (Join-Path $bundleRoot "nsis") -Filter "*.exe" | Select-Object -First 1
           if (-not $file) { throw "Missing NSIS installer for windows-x86_64" }
           $signaturePath = "$($file.FullName).sig"
           if (-not (Test-Path $signaturePath)) { throw "Missing signature: $signaturePath" }
           $signature = (Get-Content $signaturePath -Raw).Trim()
-          # Release asset names use dots in the product name; normalize spaces to match the published asset name.
-          $assetName = $file.Name -replace " ", "."
+          $assetName = [uri]::EscapeDataString($file.Name)
           $url = "https://github.com/rjrbyjtj-creator/-/releases/download/$tag/$assetName"
-          $platforms = @{
-            "windows-x86_64" = @{ url = $url; signature = $signature }
-          }
           $manifest = @{
             version = $version
-            notes = "بهبود عملکرد و اصلاحات برنامه مدار"
+            notes = "نسخه مستقل دسکتاپ REPLIK؛ اصلاح مسیرها و بهبود به‌روزرسانی خودکار."
             pub_date = (Get-Date).ToUniversalTime().ToString("o")
-            platforms = $platforms
+            platforms = @{ "windows-x86_64" = @{ url = $url; signature = $signature } }
           }
           $manifest | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $bundleRoot "latest.json") -Encoding utf8
+
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: madar-robo-windows-installers
+          name: replik-desktop-windows-installers
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
-            src-tauri/target/release/bundle/**/*.zip
             src-tauri/target/release/bundle/**/*.sig
             src-tauri/target/release/bundle/latest.json
           if-no-files-found: error
           retention-days: 30
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -87,6 +122,5 @@ jobs:
           files: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
-            src-tauri/target/release/bundle/**/*.zip
             src-tauri/target/release/bundle/**/*.sig
             src-tauri/target/release/bundle/latest.json

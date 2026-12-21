@@ -1,53 +1,25 @@
-# Madar Robo Desktop
+# REPLIK Desktop
 
-A lightweight Windows desktop shell for the online Madar Robo experience.
+نسخه ویندوزی با Tauri 2 ساخته می‌شود. رابط کاربری از مخزن `rjrbyjtj-creator/Madar-F` در زمان ساخت دریافت و داخل برنامه بسته‌بندی می‌شود؛ بنابراین در زمان اجرا برای نمایش صفحات به GitHub Pages وابسته نیست.
 
-## Current architecture
+## ساخت محلی در ویندوز
 
-- Tauri 2 desktop shell for Windows.
-- Local Persian startup screen with the Madar M mark and square loader.
-- Branded M application icon generated from the SVG source during the build.
-- Login and chatbot remain hosted by the official Madar GitHub Pages site.
-- Authentication and chatbot APIs continue to use the existing Madar services.
-- The WebView allows top-level navigation only to the local app and the Madar GitHub Pages host.
-- No credentials, API keys, or user data are bundled here.
+1. این مخزن را clone کنید.
+2. رابط کاربری را در پوشه `frontend-source` دریافت کنید:
+   `git clone https://github.com/rjrbyjtj-creator/Madar-F frontend-source`
+3. وابستگی‌ها را نصب کنید: `npm install`
+4. برنامه را بسازید: `npm run build`
 
-## Windows build
+خروجی نصب‌کننده در `src-tauri/target/release/bundle` قرار می‌گیرد.
 
-GitHub Actions builds both NSIS EXE and MSI installers automatically on pushes to `main`, and on version tags such as `v0.1.0`.
+## به‌روزرسانی
 
-1. Open the repository Actions tab.
-2. Select Build Windows installer.
-3. Open the latest successful run.
-4. Download `madar-robo-windows-installers` under Artifacts.
+- برنامه هنگام شروع، نسخه جدید را از GitHub Releases بررسی می‌کند.
+- نصب آپدیت فقط با امضای معتبر Tauri انجام می‌شود.
+- نسخه باید در `package.json`، `src-tauri/tauri.conf.json` و `src-tauri/Cargo.toml` هماهنگ افزایش یابد و تگ `vX.Y.Z` منتشر شود.
+- workflow ویندوز، آخرین نسخه شاخه `main` مخزن Madar-F را داخل نصب‌کننده قرار می‌دهد و manifest و امضای لازم را به Release اضافه می‌کند.
+- کلید خصوصی فقط در GitHub Actions Secret با نام `TAURI_SIGNING_PRIVATE_KEY` نگهداری شود و هرگز وارد مخزن نشود.
 
-A version tag also creates a GitHub Release with the installers attached. Manual runs are available through **Run workflow**.
+## محدوده استقلال
 
-## Website integration
-
-The main Madar-F login page has a desktop-only routing branch:
-
-- Regular users who enter through `?desktop=1` are sent directly to the online Robo chatbot after login.
-- Existing valid regular-user sessions are also sent directly to Robo.
-- Admin accounts retain the existing admin-dashboard route.
-- Normal browser login behaviour remains unchanged when `desktop=1` is absent.
-
-## Session behaviour
-
-The app uses the website's WebView profile. The site's existing **Remember me** option remains authoritative: remembered sessions use `localStorage`; unremembered sessions use `sessionStorage` and should be treated as temporary. Do not assume an unremembered session survives an application restart.
-
-## Security
-
-- No CORS bypass or disabled web security.
-- No admin credentials or tokens are stored in the desktop app.
-- Intended for regular student accounts, not the admin dashboard.
-
-
-## In-app desktop updates
-
-- A persistent update shortcut is injected only into pages served by the official Madar GitHub Pages origin.
-- The shortcut opens a local, branded updater window.
-- The updater checks the latest GitHub Release and verifies signed update packages using Tauri's updater plugin.
-- Windows update bundles and signatures are attached to tagged GitHub Releases when signing is configured.
-- Configure the repository Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and place the matching public key in `src-tauri/tauri.conf.json` before publishing signed updates.
-- Never commit or share the private signing key. Keep a secure backup: losing it prevents future updates for installations that trust the corresponding public key.
+صفحه‌ها و فایل‌های رابط کاربری داخل نصب‌کننده‌اند. ورود، حساب کاربری، هوش مصنوعی و همگام‌سازی داده‌ها همچنان به اینترنت و APIهای REPLIK نیاز دارند.

@@ -1,16 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Madar desktop application and trusted Madar website pages",
+  "description": "Local bundled REPLIK desktop application",
   "windows": [
-    "main",
-    "updater"
+    "main"
   ],
-  "remote": {
-    "urls": [
-      "https://rjrbyjtj-creator.github.io/*"
-    ]
-  },
   "permissions": [
     "core:default",
     "allow-check-for-update",
