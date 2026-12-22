@@ -257,6 +257,6 @@ mod tests {
         assert!(is_human_keyboard_activity(WM_SYSKEYDOWN, 0));
         assert!(!is_human_keyboard_activity(WM_KEYDOWN, LLKHF_INJECTED));
         assert!(!is_human_keyboard_activity(WM_KEYDOWN, LLKHF_LOWER_IL_INJECTED));
-        assert!(!is_human_keyboard_activity(0x0100, 0));
+        assert!(!is_human_keyboard_activity(WM_MOUSEMOVE, 0));
     }
 }
