@@ -61,6 +61,7 @@ const launcher = [
 await writeFile(path.join(dist, "index.html"), launcher, "utf8");
 await writeFile(path.join(dist, "desktop-updater.js"), await readFile(updaterSource, "utf8"), "utf8");
 await writeFile(path.join(dist, "orbit-bridge.js"), await readFile(orbitBridgeSource, "utf8"), "utf8");
+await cp(path.join(root, "desktop", "orbit-audio-worklet.js"), path.join(dist, "orbit-audio-worklet.js"));
 await cp(path.join(root, "desktop", "orbit-overlay.html"), path.join(dist, "orbit-overlay.html"));
 
 // Bundle the supplied workspace design and the user-provided local brand assets.
