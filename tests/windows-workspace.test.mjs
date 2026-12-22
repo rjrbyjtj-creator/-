@@ -253,5 +253,5 @@ test("custom model settings can run an authenticated backend connection check", 
   assert.match(runtime, /\/ai\/custom-model\/test/);
   assert.match(runtime, /Auth\.headers\(\)/);
   assert.match(runtime, /JSON\.stringify\(\{ modelId \}\)/);
-  assert.match(html, /id="testCustomModelBtn"/);
+  assert.match(runtime, /id="testCustomModelBtn"/);
 });
