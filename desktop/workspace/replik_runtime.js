@@ -569,6 +569,27 @@
       let orbitWakeBusy = false;
       let orbitWakeGeneration = 0;
       let orbitMicPermissionGranted = false;
+      let orbitLiveCallActive = false;
+      let orbitLiveSocket = null;
+      let orbitLiveSessionId = null;
+      let orbitLiveSetupReady = false;
+      let orbitLiveInputContext = null;
+      let orbitLiveMicStream = null;
+      let orbitLiveMicSource = null;
+      let orbitLiveProcessor = null;
+      let orbitLiveSilentGain = null;
+      let orbitLiveOutputContext = null;
+      let orbitLiveNextAudioTime = 0;
+      let orbitLiveAudioSources = [];
+      let orbitLiveScreenTimer = null;
+      let orbitLiveHeartbeatTimer = null;
+      let orbitLiveHeartbeatInFlight = false;
+      let orbitLiveHeartbeatFailures = 0;
+      let orbitLiveUserTranscript = '';
+      let orbitLiveModelTranscript = '';
+      let orbitLiveSaving = false;
+      let orbitLiveSuppressOutput = false;
+      let orbitLiveGeneration = 0;
 
       async function enableOrbitMicrophonePermission() {
         const api = window.REPLIK_ORBIT;
@@ -587,7 +608,7 @@
       }
 
       function speakOrbitReply(text) {
-        if (!orbitWakeActive || !state.settings.voiceReplies || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return false;
+        if (orbitLiveCallActive || !orbitWakeActive || !state.settings.voiceReplies || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return false;
         const clean = String(text || '').replace(/<[^>]*>/g, ' ').replace(/[*_#>]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 900);
         if (!clean) return false;
         try {
@@ -608,6 +629,17 @@
         }
       }
 
+      async function closeLiveSessionById(sessionId) {
+        if (!sessionId || typeof API_BASE_URL === 'undefined' || typeof Auth === 'undefined' || !Auth.get()) return;
+        try {
+          await fetch(API_BASE_URL + '/ai/voice/session/close', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...Auth.headers() },
+            body: JSON.stringify({ sessionId }),
+            keepalive: true
+          });
+        } catch (_) {}
+      }
       function orbitLiveAppendTranscript(current, chunk) {
         const nextText = String(chunk || '').trim();
         if (!nextText) return current;
