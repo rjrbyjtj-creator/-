@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::Serialize;
-use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
+use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 
 #[cfg(target_os = "windows")]
 mod orbit_input;
@@ -431,6 +431,35 @@ fn microphone_permission_allowed(state: &OrbitState) -> bool {
     state.session_active && state.microphone_control
 }
 
+static ORBIT_SHUTDOWN_STARTED: AtomicBool = AtomicBool::new(false);
+
+fn shutdown_orbit_runtime(app: &tauri::AppHandle) {
+    // The same idempotent shutdown path is used by the main-window close event
+    // and Tauri's final Exit event.
+    if ORBIT_SHUTDOWN_STARTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+
+    if let Some(state) = app.try_state::<Arc<Mutex<OrbitState>>>() {
+        state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).stop_all();
+    }
+
+    // Taking the handle runs Drop, which stops the hook worker and unhooks both
+    // low-level mouse and keyboard listeners before the process exits.
+    if let Some(input_monitor) = app.try_state::<Mutex<Option<orbit_input::MouseHookHandle>>>() {
+        input_monitor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+    }
+
+    if let Some(overlay) = app.get_webview_window("orbit-overlay") {
+        let _ = app.emit_to("orbit-overlay", "orbit-pointer-hide", ());
+        let _ = overlay.hide();
+        let _ = overlay.close();
+    }
+
+    // Only the dedicated ORBIT Chrome profile is owned by this process.
+    let _ = orbit_browser::stop_browser();
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Arc::new(Mutex::new(OrbitState::default())))
@@ -439,7 +468,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click])
         .setup(|app| {
             let orbit_permission_state = app.state::<Arc<Mutex<OrbitState>>>().inner().clone();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | ORBIT")
                 .inner_size(1180.0, 820.0)
                 .min_inner_size(760.0, 620.0)
@@ -462,9 +491,26 @@ fn main() {
                 })
                 .build()?;
 
+            // Closing the visible application window must end the whole app, not
+            // leave the hidden full-screen overlay keeping the event loop alive.
+            let shutdown_handle = app.handle().clone();
+            main_window.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    shutdown_orbit_runtime(&shutdown_handle);
+                    shutdown_handle.exit(0);
+                }
+            });
+
             let (left, top, width, height) = orbit_pointer::virtual_screen_bounds();
             if width > 0 && height > 0 {
-                let overlay = WebviewWindowBuilder::new(app, "orbit-overlay", WebviewUrl::App("orbit-overlay.html".into()))
+                let mut overlay_builder = WebviewWindowBuilder::new(app, "orbit-overlay", WebviewUrl::App("orbit-overlay.html".into()));
+                #[cfg(target_os = "windows")]
+                {
+                    // A native owner ties the overlay lifetime to the main window.
+                    overlay_builder = overlay_builder.parent(&main_window)?;
+                }
+                overlay_builder = overlay_builder
                     .title("ORBIT Pointer Overlay")
                     .position(0.0, 0.0)
                     .inner_size(1.0, 1.0)
@@ -473,8 +519,13 @@ fn main() {
                     .always_on_top(true)
                     .skip_taskbar(true)
                     .focusable(false)
-                    .visible(false)
-                    .build()?;
+                    .visible(false);
+                #[cfg(target_os = "windows")]
+                {
+                    // Avoid the white WebView2 flash on transparent full-screen windows.
+                    overlay_builder = overlay_builder.no_redirection_bitmap(true);
+                }
+                let overlay = overlay_builder.build()?;
                 overlay.set_position(PhysicalPosition::new(left, top))?;
                 overlay.set_size(PhysicalSize::new(width as u32, height as u32))?;
                 overlay.set_ignore_cursor_events(true)?;
@@ -483,9 +534,9 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("error while building REPLIK desktop application")
-        .run(|_app_handle, event| {
+        .run(|app_handle, event| {
             if matches!(event, tauri::RunEvent::Exit) {
-                let _ = orbit_browser::stop_browser();
+                shutdown_orbit_runtime(app_handle);
             }
         });
 }
