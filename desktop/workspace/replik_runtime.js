@@ -1253,7 +1253,7 @@
         const api = window.REPLIK_ORBIT;
         if (!api) {
           showToast('پل native دسکتاپ بارگذاری نشده است.');
-          if (selection.screenPickerPromise) selection.screenPickerPromise.then(stream => stream.getTracks().forEach(track => track.stop())).catch(() => {});
+          if (selection.screenPickerPromise) selection.screenPickerPromise.then(result => result?.stream?.getTracks().forEach(track => track.stop())).catch(() => {});
           return;
         }
 
@@ -1289,7 +1289,7 @@
               screenReady = false;
             }
           } else if (!permissions.screen_preview) {
-            stopOrbitScreenPreview();
+            await stopOrbitScreenPreview();
             await applyOrbitPermission(api, 'screen_preview', false);
             screenReady = false;
           }
@@ -1808,8 +1808,11 @@
         const api = window.REPLIK_ORBIT;
         if (api && !orbitScreenStopping) {
           orbitScreenStopping = true;
-          Promise.resolve(api.setPermission('screen_preview', false)).catch(() => {}).finally(() => { orbitScreenStopping = false; });
+          return Promise.resolve(api.setPermission('screen_preview', false))
+            .catch(error => { console.warn('ORBIT screen-preview permission revoke failed:', error); })
+            .finally(() => { orbitScreenStopping = false; });
         }
+        return Promise.resolve();
       }
       async function captureOrbitScreenFrame() {
         const video = el('orbitScreenPreviewVideo');
