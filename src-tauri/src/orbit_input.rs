@@ -21,7 +21,7 @@ use windows_sys::Win32::{
 };
 
 use super::OrbitState;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 static ACTIVITY_SENDER: OnceLock<Mutex<Option<SyncSender<()>>>> = OnceLock::new();
 static HUMAN_OVERRIDE_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -182,7 +182,10 @@ impl MouseHookHandle {
                                         HUMAN_OVERRIDE_ACTIVE.store(true, Ordering::Release);
                                         let _ = app.emit_to("orbit-overlay", "orbit-pointer-hide", ());
                                     } else if let Ok((x, y)) = super::orbit_pointer::cursor_position() {
-                                        let (overlay_x, overlay_y) = super::orbit_pointer::overlay_position(x, y);
+                                        let scale_factor = app.get_webview_window("orbit-overlay")
+                                            .and_then(|overlay| overlay.scale_factor().ok())
+                                            .unwrap_or(1.0);
+                                        let (overlay_x, overlay_y) = super::orbit_pointer::overlay_position(x, y, scale_factor);
                                         let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", serde_json::json!({"x": overlay_x, "y": overlay_y}));
                                     }
                                 }
