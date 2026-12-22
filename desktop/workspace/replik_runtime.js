@@ -2647,7 +2647,7 @@
           'Settings':'تنظیمات','General':'عمومی','Appearance':'ظاهر','Personalization':'شخصی‌سازی',
           'Local Environments':'محیط‌های محلی','Models & Reasoning':'مدل‌ها و استدلال',
           'Approval & Sandbox':'تأیید و محیط ایزوله','Plugins & Connectors':'افزونه‌ها و اتصال‌ها',
-          'Data & Account':'داده‌ها و حساب','Language':'زبان',
+          'Data & Account':'داده‌ها و حساب','Version & Updates':'نسخه و به‌روزرسانی','Language':'زبان',
           'Workspace display language':'زبان نمایش محیط کار',
           'ORBIT Live Screen Vision':'نمای زنده صفحه ORBIT',
           'Show live screen-watching indicator in ORBIT HUD':'نمایش وضعیت مشاهده صفحه در پنل ORBIT',
@@ -2693,12 +2693,12 @@
           const titles = {
             general:'عمومی', appearance:'ظاهر', personalization:'شخصی‌سازی',
             environments:'محیط‌های محلی', models:'مدل‌ها و استدلال',
-            approval:'تأیید و محیط ایزوله', connectors:'افزونه‌ها و اتصال‌ها', account:'داده‌ها و حساب'
+            approval:'تأیید و محیط ایزوله', connectors:'افزونه‌ها و اتصال‌ها', account:'داده‌ها و حساب', updates:'نسخه و به‌روزرسانی'
           };
           const englishTitles = {
             general:'General', appearance:'Appearance', personalization:'Personalization',
             environments:'Local Environments', models:'Models & Reasoning',
-            approval:'Approval & Sandbox', connectors:'Plugins & Connectors', account:'Data & Account'
+            approval:'Approval & Sandbox', connectors:'Plugins & Connectors', account:'Data & Account', updates:'Version & Updates'
           };
           if (settingsModalTitle) settingsModalTitle.textContent = persian ? (titles[state.settingsTab] || 'تنظیمات') : (englishTitles[state.settingsTab] || 'Settings');
         };
@@ -2767,7 +2767,8 @@
         models: 'Models & Reasoning',
         approval: 'Approval & Sandbox',
         connectors: 'Plugins & Connectors',
-        account: 'Data & Account'
+        account: 'Data & Account',
+        updates: 'Version & Updates'
       };
 
       function renderSettingsBody() {
@@ -2792,11 +2793,7 @@
               <div><div class="setting-label">Sound effects</div><div class="setting-desc">Play subtle audio cues on task completion</div></div>
               <button class="toggle-switch ${s.soundEffects ? 'on' : ''}" type="button" data-toggle="soundEffects"><span class="toggle-knob"></span></button>
             </div>
-            <div class="setting-row">
-              <div><div class="setting-label">Automatically check for updates</div><div class="setting-desc">Keep REPLIK desktop and CLI up to date</div></div>
-              <button class="toggle-switch ${s.autoUpdate ? 'on' : ''}" type="button" data-toggle="autoUpdate"><span class="toggle-knob"></span></button>
-            </div>
-            <div class="setting-row">
+<div class="setting-row">
               <div><div class="setting-label">Voice replies</div><div class="setting-desc">Let ORBIT read its replies aloud while voice activation is running</div></div>
               <button class="toggle-switch ${s.voiceReplies ? 'on' : ''}" type="button" data-toggle="voiceReplies"><span class="toggle-knob"></span></button>
             </div>
@@ -2972,6 +2969,82 @@
               <div><div class="setting-label">MCP Servers</div><div class="setting-desc">Connect custom Model Context Protocol tools</div></div>
               <button class="connector-btn ${s.connectors.mcp ? 'connected' : ''}" type="button" data-conn="mcp">${s.connectors.mcp ? 'Configured' : 'Configure'}</button>
             </div>`;
+
+        } else if (tab === 'updates') {
+          settingsBody.innerHTML = `
+            <section class="orbit-settings-card">
+              <div class="setting-label">REPLIK Desktop</div>
+              <div class="setting-desc">Check for signed releases and install updates without removing the application.</div>
+              <div class="setting-row">
+                <div><div class="setting-label">Current version</div><div class="setting-desc">The version installed on this computer.</div></div>
+                <span class="status-chip" id="replikCurrentVersion">Loading…</span>
+              </div>
+              <div class="setting-row">
+                <div><div class="setting-label">Automatically check for updates</div><div class="setting-desc">Check for a new version when the app starts. Installation always requires your action.</div></div>
+                <button class="toggle-switch ${s.autoUpdate ? 'on' : ''}" type="button" data-toggle="autoUpdate" aria-label="Automatically check for updates"><span class="toggle-knob"></span></button>
+              </div>
+              <div class="setting-row">
+                <div><div class="setting-label">Update status</div><div class="setting-desc" id="replikUpdateStatus" role="status">Not checked yet.</div></div>
+              </div>
+              <div class="orbit-settings-inline">
+                <button class="connector-btn" type="button" id="replikCheckUpdatesBtn">Check for updates</button>
+                <button class="connector-btn" type="button" id="replikInstallUpdateBtn" disabled hidden>Download and install</button>
+              </div>
+              <div class="setting-desc" id="replikUpdateNotes" aria-live="polite"></div>
+            </section>
+            <div class="setting-desc">Updates are verified with the app's signing key before installation. The app will restart to complete an update.</div>`;
+          const updateApi = window.__TAURI__?.core;
+          const currentVersion = el('replikCurrentVersion');
+          const statusNode = el('replikUpdateStatus');
+          const notesNode = el('replikUpdateNotes');
+          const checkButton = el('replikCheckUpdatesBtn');
+          const installButton = el('replikInstallUpdateBtn');
+          let availableUpdate = null;
+          const getVersion = async () => {
+            if (!updateApi?.invoke) throw new Error('Desktop updater is unavailable in this runtime.');
+            const version = await updateApi.invoke('get_app_version');
+            if (currentVersion) currentVersion.textContent = 'v' + version;
+          };
+          const checkForUpdates = async () => {
+            if (!updateApi?.invoke) throw new Error('Desktop updater is unavailable in this runtime.');
+            checkButton.disabled = true;
+            statusNode.textContent = 'Checking for signed updates…';
+            notesNode.textContent = '';
+            installButton.hidden = true;
+            installButton.disabled = true;
+            try {
+              availableUpdate = await updateApi.invoke('check_for_update');
+              if (availableUpdate?.version) {
+                statusNode.textContent = 'Version ' + availableUpdate.version + ' is available.';
+                notesNode.textContent = availableUpdate.notes || 'A new signed version is ready to install.';
+                installButton.hidden = false;
+                installButton.disabled = false;
+              } else {
+                statusNode.textContent = 'You are using the latest available version.';
+              }
+            } catch (error) {
+              statusNode.textContent = 'Update check failed: ' + (error?.message || String(error));
+            } finally {
+              checkButton.disabled = false;
+            }
+          };
+          checkButton?.addEventListener('click', checkForUpdates);
+          installButton?.addEventListener('click', async () => {
+            if (!availableUpdate || !updateApi?.invoke) return;
+            installButton.disabled = true;
+            checkButton.disabled = true;
+            statusNode.textContent = 'Downloading and verifying the update…';
+            try {
+              await updateApi.invoke('install_update');
+              statusNode.textContent = 'Update installed. REPLIK is restarting…';
+            } catch (error) {
+              statusNode.textContent = 'Installation failed: ' + (error?.message || String(error));
+              installButton.disabled = false;
+              checkButton.disabled = false;
+            }
+          });
+          getVersion().catch(error => { if (currentVersion) currentVersion.textContent = 'Unavailable'; if (statusNode) statusNode.textContent = error?.message || String(error); });
+          if (s.autoUpdate) checkForUpdates();
         } else if (tab === 'account') {
           settingsBody.innerHTML = `
             <div class="setting-row">
