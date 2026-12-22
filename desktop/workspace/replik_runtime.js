@@ -1865,7 +1865,8 @@
         state.settings.language = lang === 'Persian' ? 'Persian' : 'English';
         const isFa = state.settings.language === 'Persian';
         document.documentElement.lang = isFa ? 'fa' : 'en';
-        document.documentElement.dir = isFa ? 'rtl' : 'ltr';
+        // Keep the main chat layout stable; apply RTL to the settings dialog only.
+        if (settingsModal) settingsModal.dir = isFa ? 'rtl' : 'ltr';
         const heroHeading = document.querySelector('.hero-heading');
         if (heroHeading) heroHeading.textContent = isFa ? 'امروز چه چیزی بسازیم؟' : 'What should we build?';
         composerInput.placeholder = isFa ? 'هر دستوری بنویسید...' : 'Do anything';
