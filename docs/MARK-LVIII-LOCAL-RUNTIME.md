@@ -1,45 +1,65 @@
-# MARK LVIII-inspired local model runtime
+# MARK LVIII architecture study and REPLIK integration map
 
-## Integration approach
+## Upstream project reviewed
 
-REPLIK remains a Tauri 2 desktop application. MARK LVIII is a separate Python/PyQt6 application, so its Qt application shell and second desktop-control session are not embedded into REPLIK.
+The supplied `Mark-LVIII-main.zip` contains 172 archive entries. MARK LVIII is a standalone Python 3.11–3.12 / PyQt6 desktop assistant, not a Python library that can be embedded inside the existing Tauri process.
 
-This first integration adapts the provider/runtime boundary: Rust owns local endpoint validation and HTTP calls; the existing JavaScript UI reaches it through \`window.REPLIK_ORBIT\`. The current implementation is intentionally text-only. It does not interpret model output as desktop actions.
+Its architecture separates:
+- `main.py`: voice-session receive loop and orchestration.
+- `ui.py` and `gui/`: the single Qt application and main-thread UI.
+- `providers/base.py`: the provider contract and capability flags.
+- `providers/engine_pipeline.py`: STT → LLM → TTS adapter that emits the event shape expected by the existing Live receive loop.
+- `providers/llm_openai.py`: one OpenAI-compatible provider implementation with local and hosted endpoint presets.
+- `core/action_loader.py` and `plugins/`: discovered, validated actions and plugins.
 
-## Initial compatibility
+The upstream provider design is especially useful because it adapts new engines to the existing assistant contract instead of rewriting the mature receive loop. Its capability map also prevents models from being offered tools or vision features they cannot support. The pipeline explicitly reports limitations such as unavailable barge-in rather than claiming parity with a Live engine.
+
+MARK's pipeline also contains practical reliability patterns worth preserving when ported: bounded conversation history, a maximum tool-round count, duplicate tool-call suppression, asynchronous task scheduling, and speech-end detection based on measured noise floor. These are architectural references, not yet implemented in REPLIK's local runtime.
+
+## REPLIK integration boundary
+
+REPLIK remains a Tauri 2 / Rust / JavaScript desktop application. Its existing native ORBIT session, input ownership, emergency stop, independent permissions, browser bridge, and REPLIK UI remain authoritative.
+
+The current local-model slice is a native Rust adapter:
+- Rust validates the endpoint and performs HTTP requests to loopback services.
+- The JavaScript workspace calls the adapter through `window.REPLIK_ORBIT`.
+- The current chat endpoint is text-only.
+- The local model currently does not receive ORBIT tool declarations, does not create typed action proposals, and cannot execute desktop actions.
+- The local provider selection and endpoint/model preferences are stored by the workspace in local browser preferences; the native Rust configuration itself is in-memory and is reapplied by the UI before local chat requests.
 
 The default endpoint is Ollama's OpenAI-compatible API:
+- `http://127.0.0.1:11434/v1`
 
-- \`http://127.0.0.1:11434/v1\`
+Compatible local servers include LM Studio and llama.cpp. The adapter expects:
+- `GET /models`
+- `POST /chat/completions`
 
-Other loopback OpenAI-compatible servers can be configured, including LM Studio and llama.cpp. The configured service must expose:
-
-- \`GET /models\`
-- \`POST /chat/completions\`
-
-Only \`localhost\`, \`127.0.0.1\`, and \`[::1]\` HTTP endpoints are accepted. Remote hosted providers are not part of this first local-runtime slice.
+Only loopback HTTP endpoints are supported in this slice. Remote hosted providers and API-key storage are deliberately outside its scope.
 
 ## Safety boundary
 
-- Model endpoint configuration is held in memory and resets when the desktop app restarts.
-- No API key is accepted or stored by this local-only adapter.
-- Message count and message size are bounded.
-- Model replies are returned as text only.
-- Model output cannot call Tauri commands, inject input, launch programs, or bypass the existing ORBIT permission and confirmation checks.
-- Existing native desktop actions remain behind the current ORBIT capability gates.
+- Model text is treated as untrusted output.
+- Model output cannot call Tauri commands, inject input, launch programs, or bypass ORBIT permissions.
+- Pointer, app, browser, microphone, and screen capabilities remain separate opt-in permissions.
+- Browser and desktop actions must continue to pass native permission checks and the relevant user-confirmation flow.
+- Human input must retain immediate priority over ORBIT pointer control.
+- Emergency stop and permission revocation must cancel or shut down resources owned by ORBIT.
+- Never import or create PyQt widgets from REPLIK worker threads; REPLIK must keep one UI process and one desktop-control authority.
 
-## Follow-up integration stages
+## Recommended porting sequence
 
-1. Add a REPLIK settings surface for selecting a local provider and model.
-2. Connect normal chat to the selected local model while preserving the existing cloud model and authentication paths.
-3. Add a typed action-proposal contract, with every proposal reviewed by native policy and user confirmation before any action.
-4. Port only the needed STT/TTS pipeline adapters after dependency, licensing, and Windows compatibility review.
-5. Run Node and Rust tests, then validate audio, model discovery, and desktop interaction on a physical Windows machine.
+1. **Provider contract:** define a Rust-side provider capability description equivalent to MARK's `DEFAULT_CAPS`; advertise only features actually supported by the selected model.
+2. **Structured proposals:** add a typed, bounded action-proposal schema. Parsing a model tool call must never execute it. Reject unknown action names and malformed arguments.
+3. **Native policy gate:** route every proposal through the existing ORBIT permission state and a visible approval surface. Keep sending messages, submitting forms, purchases, deletion, and other consequential actions behind explicit confirmation.
+4. **Execution lifecycle:** add cancellation tokens, timeouts, duplicate-call suppression, bounded tool rounds, and deterministic cleanup on emergency stop, permission revoke, and app shutdown.
+5. **Python worker:** use a separately managed, resource-limited worker only for tools that benefit from Python. It must not own the UI or independently control the desktop.
+6. **Voice pipeline:** port STT/TTS behind the provider contract only after checking Windows support, dependency size, audio-device lifecycle, interruption behavior, and truthful capability reporting.
+7. **Validation:** run Node tests, Rust tests, Windows packaging checks, then physical Windows tests with local model servers and real audio devices.
 
 ## Upstream project and license
 
 Architecture reference: [MARK LVIII by FatihMakes](https://github.com/FatihMakes/Mark-LVIII).
 
-The upstream project declares **CC BY-NC 4.0** and credits FatihMakes (Copyright © 2026). Its license prohibits commercial use and requires attribution for adapted material. This initial REPLIK adapter is a clean native implementation of the local OpenAI-compatible boundary; it does not copy the MARK LVIII PyQt application or provider source files. Any later source-level port must retain the upstream attribution and license notices and must remain within the non-commercial license grant unless separate permission is obtained.
+The supplied upstream `LICENSE` declares **CC BY-NC 4.0**, credits FatihMakes, and prohibits commercial use. This documentation records architectural study; the current Rust adapter is a clean implementation of the local OpenAI-compatible boundary and does not copy the MARK LVIII PyQt application or provider source files. Any later source-level adaptation must preserve attribution and license notices and remain within the non-commercial grant unless separate permission is obtained.
 
 Canonical license: https://creativecommons.org/licenses/by-nc/4.0/
