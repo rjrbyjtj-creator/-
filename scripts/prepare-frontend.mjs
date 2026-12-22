@@ -85,8 +85,8 @@ const submittedDesign = brotliDecompressSync(Buffer.concat(designParts)).toStrin
 let windowsWorkspaceContent = submittedDesign;
 if (!windowsWorkspaceContent.includes("/js/config.js")) {
   windowsWorkspaceContent = windowsWorkspaceContent.replace(
-    /<\\/head>/i,
-    '<script src="/js/config.js"></script>\\n<script src="/js/auth.js"></script>\\n</head>'
+    /<\/head>/i,
+    '<script src="/js/config.js"></script>\n<script src="/js/auth.js"></script>\n</head>'
   );
 }
 const modelDropdownMarkup = `<div id="modelDropdown" class="popover-menu right-aligned" hidden>
@@ -110,13 +110,13 @@ const modelDropdownMarkup = `<div id="modelDropdown" class="popover-menu right-a
   </button>
 </div>`;
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
-  /<div\\b(?=[^>]*\\bid=["']modelDropdown["'])[^>]*>[\\s\\S]*?<\\/div>/i,
+  /<div\b(?=[^>]*\bid=["']modelDropdown["'])[^>]*>[\s\S]*?<\/div>/i,
   modelDropdownMarkup
 );
 windowsWorkspaceContent = windowsWorkspaceContent
-  .replace(/<title>[^<]*<\\/title>/i, "<title>REPLIK | گفت‌وگوی هوشمند</title>")
-  .replace(/<span id=["']modelName["'][^>]*>[^<]*<\\/span>/i, '<span id="modelName">Gemini 3.8 Flash</span>')
-  .replace(/<span id=["']modelEffort["'][^>]*>[^<]*<\\/span>/i, '<span id="modelEffort" class="effort">Google</span>')
+  .replace(/<title>[^<]*<\/title>/i, "<title>REPLIK | گفت‌وگوی هوشمند</title>")
+  .replace(/<span id=["']modelName["'][^>]*>[^<]*<\/span>/i, '<span id="modelName">Gemini 3.8 Flash</span>')
+  .replace(/<span id=["']modelEffort["'][^>]*>[^<]*<\/span>/i, '<span id="modelEffort" class="effort">Google</span>')
   .replaceAll("Codex", "REPLIK")
   .replaceAll("Skydive", "ORBIT")
   .replaceAll("ChatGPT", "REPLIK")
@@ -127,10 +127,10 @@ windowsWorkspaceContent = windowsWorkspaceContent
   .replaceAll("Try Plus for free", "REPLIK Account")
   .replaceAll("PR #142 checks passed", "هیچ اعلان تازه‌ای وجود ندارد")
   .replaceAll("REPLIK Security ready", "ORBIT is ready");
-if (!/<\\/body>/i.test(windowsWorkspaceContent)) throw new Error("Submitted REPLIK design has no closing body tag.");
+if (!/<\/body>/i.test(windowsWorkspaceContent)) throw new Error("Submitted REPLIK design has no closing body tag.");
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
-  /<\\/body>/i,
-  `<script>\\n${runtimeScript}\\n</script>\\n</body>`
+  /<\/body>/i,
+  `<script>\n${runtimeScript}\n</script>\n</body>`
 );
 windowsWorkspaceContent = injectDesktopScripts(windowsWorkspaceContent);
 await writeFile(windowsWorkspaceHtml, windowsWorkspaceContent, "utf8");
