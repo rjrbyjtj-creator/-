@@ -725,10 +725,17 @@
           let sent = 0;
           while (orbitLivePendingAudioFrames.length && socket.bufferedAmount <= 96000 && sent < 25) {
             const frame = orbitLivePendingAudioFrames.shift();
-            if (!orbitLiveTransmitAudioFrame(socket, frame)) break;
+            if (!orbitLiveTransmitAudioFrame(socket, frame)) {
+              orbitLivePendingAudioFrames.unshift(frame);
+              break;
+            }
             sent += 1;
           }
           if (!orbitLivePendingAudioFrames.length) {
+            if (orbitLiveDroppedAudioFrames > 0) {
+              window.REPLIK_ORBIT_HUD?.('شبکه کند بود؛ برای جلوگیری از تأخیر، ' + orbitLiveDroppedAudioFrames + ' فریم قدیمی صوت حذف شد.');
+              orbitLiveDroppedAudioFrames = 0;
+            }
             clearInterval(orbitLiveAudioFlushTimer);
             orbitLiveAudioFlushTimer = null;
           }
