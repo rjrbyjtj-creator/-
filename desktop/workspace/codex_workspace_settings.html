@@ -5651,7 +5651,8 @@
         el('sendBtn').disabled = true;
         try {
           let screenFrame = null;
-          let orbitActionMode = false;\n          let orbitAppMode = false;
+          let orbitActionMode = false;
+          let orbitAppMode = false;
           if (orbitScreenStream) {
             try { screenFrame = await captureOrbitScreenFrame(); }
             catch (captureError) { showToast('گرفتن فریم از پیش‌نمایش صفحه ناموفق بود؛ پیام فقط متنی ارسال می‌شود.'); }
@@ -5664,7 +5665,6 @@
               orbitActionMode = orbitAppMode || Boolean(screenFrame && orbitStatus.session_active && orbitStatus.pointer_control);
             } catch (_) { orbitActionMode = false; orbitAppMode = false; }
           }
-          }
           const response = await fetch(base + '/ai/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...Auth.headers() },
@@ -5672,7 +5672,8 @@
               ...(replikConversationId ? { conversationId: replikConversationId } : {}),
               message: prompt,
               ...(screenFrame ? { screenFrame } : {}),
-              ...(orbitActionMode ? { orbitActionMode: true } : {}),\n              ...(orbitAppMode ? { orbitAppMode: true } : {}),
+              ...(orbitActionMode ? { orbitActionMode: true } : {}),
+              ...(orbitAppMode ? { orbitAppMode: true } : {}),
               persona: 'buddy',
               model: 'gemini',
               modelId: 'gemini-3.8-flash',
