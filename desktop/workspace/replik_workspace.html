@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en" class="dark" data-theme-lock><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Codex — What should we build?</title>
+  <title>REPLIK | گفت‌وگوی هوشمند</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
@@ -1690,7 +1690,7 @@
       color: #a78bfa;
     }
 
-    /* Skydive Floating Top-Center HUD (PNG above &amp; overlapping Listening pill + Usage below) */
+    /* ORBIT Floating Top-Center HUD (PNG above &amp; overlapping Listening pill + Usage below) */
     .skydive-hud {
       position: absolute;
       top: 8px;
@@ -3642,7 +3642,7 @@
       color: #a78bfa;
     }
 
-    /* Skydive Floating Top-Center HUD (PNG above & overlapping Listening pill + Usage below) */
+    /* ORBIT Floating Top-Center HUD (PNG above & overlapping Listening pill + Usage below) */
     .skydive-hud {
       position: absolute;
       top: 8px;
@@ -3920,7 +3920,7 @@
         <!-- Brand Header -->
         <div class="sidebar-header" style="position: relative;">
           <button id="brandMenuBtn" class="brand-btn" type="button" aria-expanded="false">
-            <span>Codex</span>
+            <span>REPLIK</span>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </button>
 
@@ -3956,8 +3956,8 @@
                   <span>PR #142 checks passed</span>
                   <span class="popover-item-sub">2m</span>
                 </button>
-                <button class="popover-item" type="button" data-action="toast" data-msg="Codex Security scan ready">
-                  <span>Codex Security ready</span>
+                <button class="popover-item" type="button" data-action="toast" data-msg="REPLIK Security scan ready">
+                  <span>REPLIK Security ready</span>
                   <span class="popover-item-sub">1h</span>
                 </button>
               </div>
@@ -4109,12 +4109,12 @@
 
     <!-- Main Content Area -->
     <main id="mainArea" class="main-area is-empty-chat">
-      <!-- Skydive Floating Top-Center HUD -->
-      <div id="skydiveHud" class="skydive-hud" hidden role="region" aria-label="Skydive Live HUD">
-        <img class="skydive-emblem-img" src="./skydive-logo.png" alt="Skydive" width="48" height="48">
+      <!-- ORBIT Floating Top-Center HUD -->
+      <div id="skydiveHud" class="skydive-hud" hidden role="region" aria-label="ORBIT Live HUD">
+        <img class="skydive-emblem-img" src="./skydive-logo.png" alt="ORBIT" width="48" height="48">
         <div class="skydive-main-pill">
           <span id="skydiveStatusText" class="skydive-status">Listening</span>
-          <button id="skydiveStopBtn" class="skydive-stop-btn" type="button" title="Stop Skydive" aria-label="Stop Skydive">
+          <button id="skydiveStopBtn" class="skydive-stop-btn" type="button" title="Stop ORBIT" aria-label="Stop ORBIT">
             <svg width="9" height="9" viewBox="0 0 12 12" fill="currentColor">
               <rect x="1.5" y="1.5" width="9" height="9" rx="2"></rect>
             </svg>
@@ -4138,9 +4138,9 @@
           </span>
         </div>
         <div class="topbar-right">
-          <button id="skydiveBtn" class="skydive-trigger-btn" type="button" title="Launch ChatGPT Skydive (Ctrl+Space)">
+          <button id="skydiveBtn" class="skydive-trigger-btn" type="button" title="Launch REPLIK ORBIT (Ctrl+Space)">
             <img src="./skydive-logo.png" alt width="17" height="17" style="display:block;flex-shrink:0;">
-            <span>Skydive</span>
+            <span>ORBIT</span>
             <span class="skydive-kbd">⌃Space</span>
           </button>
           <button id="toggleSidebarBtn" class="icon-btn" type="button" title="Toggle sidebar" aria-label="Toggle sidebar">
@@ -4209,29 +4209,31 @@
 
             <div class="toolbar-right">
               <button id="modelBtn" class="model-btn" type="button">
-                <span id="modelName">GPT-6 Astra</span>
-                <span id="modelEffort" class="effort">Medium</span>
+                <span id="modelName">Gemini 3.8 Flash</span>
+                <span id="modelEffort" class="effort">Google</span>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
               </button>
 
               <div id="modelDropdown" class="popover-menu right-aligned" hidden>
-                <button class="popover-item" type="button" data-model="GPT-6 Astra" data-effort="Low">
-                  <span>GPT-6 Astra <span style="color:#71717a">Low</span></span>
-                  <span class="popover-item-sub">Fast</span>
-                </button>
-                <button class="popover-item" type="button" data-model="GPT-6 Astra" data-effort="Medium">
-                  <span>GPT-6 Astra <span style="color:#71717a">Medium</span></span>
-                  <span class="popover-item-sub">Balanced</span>
-                </button>
-                <button class="popover-item" type="button" data-model="GPT-6 Astra" data-effort="High">
-                  <span>GPT-6 Astra <span style="color:#71717a">High</span></span>
-                  <span class="popover-item-sub">Deep reasoning</span>
-                </button>
-                <button class="popover-item" type="button" data-model="Codex-1" data-effort="Standard">
-                  <span>Codex-1 <span style="color:#71717a">Standard</span></span>
-                  <span class="popover-item-sub">Agentic</span>
-                </button>
-              </div>
+  <button class="popover-item" type="button" data-model="gemini" data-model-id="gemini-3.8-flash" data-model-label="Gemini 3.8 Flash" data-provider-label="Google">
+    <span>Gemini 3.8 Flash</span><span class="popover-item-sub">Google Gemini</span>
+  </button>
+  <button class="popover-item" type="button" data-model="groq" data-model-id="openai/gpt-oss-120b" data-model-label="GPT-OSS 120B" data-provider-label="Groq">
+    <span>GPT-OSS 120B</span><span class="popover-item-sub">Groq</span>
+  </button>
+  <button class="popover-item" type="button" data-model="openrouter" data-model-id="nvidia/nemotron-3-ultra-550b-a55b:free" data-model-label="Nemotron 3 Ultra" data-provider-label="OpenRouter">
+    <span>Nemotron 3 Ultra</span><span class="popover-item-sub">OpenRouter</span>
+  </button>
+  <button class="popover-item" type="button" data-model="cloudflare" data-model-id="@cf/zai-org/glm-4.7-flash" data-model-label="GLM 4.7 Flash" data-provider-label="Cloudflare">
+    <span>GLM 4.7 Flash</span><span class="popover-item-sub">Cloudflare Workers AI</span>
+  </button>
+  <button class="popover-item" type="button" data-model="huggingface" data-model-id="meta-llama/Llama-3.3-70B-Instruct" data-model-label="Llama 3.3 70B" data-provider-label="Hugging Face">
+    <span>Llama 3.3 70B</span><span class="popover-item-sub">Hugging Face</span>
+  </button>
+  <button class="popover-item" type="button" data-model="coarena" data-model-id="gemini-3-8-flash" data-model-label="Gemini 3.8 Flash" data-provider-label="CoArena">
+    <span>Gemini 3.8 Flash</span><span class="popover-item-sub">CoArena</span>
+  </button>
+</div>
 
               <button id="micBtn" class="composer-pill-btn" type="button" title="Voice input" aria-label="Voice input">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
@@ -4379,8 +4381,10 @@
         activeNav: 'chat',
         selectedProject: '',
         approval: 'Ask for approval',
-        model: 'GPT-6 Astra',
-        effort: 'Medium',
+        model: 'gemini',
+        modelId: 'gemini-3.8-flash',
+        modelLabel: 'Gemini 3.8 Flash',
+        effort: 'Google',
         planMode: false,
         micListening: false,
         skydiveActive: false,
@@ -4418,6 +4422,14 @@
         ]
       };
 
+      const modelCatalog = {
+        gemini: { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', provider: 'Google' },
+        groq: { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B', provider: 'Groq' },
+        openrouter: { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra', provider: 'OpenRouter' },
+        cloudflare: { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash', provider: 'Cloudflare' },
+        huggingface: { id: 'meta-llama/Llama-3.3-70B-Instruct', label: 'Llama 3.3 70B', provider: 'Hugging Face' },
+        coarena: { id: 'gemini-3-8-flash', label: 'Gemini 3.8 Flash', provider: 'CoArena' }
+      };
       const el = (id) => document.getElementById(id);
       const sidebar = el('sidebar');
       const mainArea = el('mainArea');
@@ -4575,7 +4587,7 @@
                   kind: 'html',
                   badge: 'SCREEN',
                   meta: 'Live share • 1280×884',
-                  content: '<div style="min-height:100vh;background:#0f1013;color:#f4f4f6;font-family:Inter,sans-serif;display:grid;place-items:center;padding:20px;"><div style="padding:24px 28px;border-radius:14px;background:#191a1f;border:1px solid rgba(255,255,255,0.1);text-align:center;"><div style="font-size:13px;color:#3b82f6;font-weight:600;margin-bottom:6px;">Live Screen Capture</div><div style="font-size:15px;font-weight:600;">Codex Workspace • 1280×884</div><div style="font-size:12px;color:#8e909e;margin-top:6px;">Ready for inspection</div></div></div>'
+                  content: '<div style="min-height:100vh;background:#0f1013;color:#f4f4f6;font-family:Inter,sans-serif;display:grid;place-items:center;padding:20px;"><div style="padding:24px 28px;border-radius:14px;background:#191a1f;border:1px solid rgba(255,255,255,0.1);text-align:center;"><div style="font-size:13px;color:#3b82f6;font-weight:600;margin-bottom:6px;">Live Screen Capture</div><div style="font-size:15px;font-weight:600;">REPLIK Workspace • 1280×884</div><div style="font-size:12px;color:#8e909e;margin-top:6px;">Ready for inspection</div></div></div>'
                 });
                 state.attachments.push(screenFile);
                 renderChips();
@@ -4591,7 +4603,7 @@
                   kind: 'html',
                   badge: 'IMAGE',
                   meta: 'Captured • 1280×884',
-                  content: '<div style="min-height:100vh;background:#0b0c10;color:#f4f4f6;font-family:Inter,sans-serif;padding:24px;"><div style="border-radius:14px;border:1px solid rgba(255,255,255,0.12);background:#151518;padding:20px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;"><span style="font-size:13px;font-weight:600;">Workspace Screenshot</span><span style="font-size:11px;color:#10b981;">1280×884</span></div><div style="height:140px;border-radius:10px;background:linear-gradient(135deg,#191a1f,#121826);border:1px solid rgba(255,255,255,0.08);display:grid;place-items:center;color:#a4a6b3;font-size:12px;">Captured Codex Viewport Preview</div></div></div>'
+                  content: '<div style="min-height:100vh;background:#0b0c10;color:#f4f4f6;font-family:Inter,sans-serif;padding:24px;"><div style="border-radius:14px;border:1px solid rgba(255,255,255,0.12);background:#151518;padding:20px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;"><span style="font-size:13px;font-weight:600;">Workspace Screenshot</span><span style="font-size:11px;color:#10b981;">1280×884</span></div><div style="height:140px;border-radius:10px;background:linear-gradient(135deg,#191a1f,#121826);border:1px solid rgba(255,255,255,0.08);display:grid;place-items:center;color:#a4a6b3;font-size:12px;">Captured REPLIK Viewport Preview</div></div></div>'
                 });
                 state.attachments.push(shotFile);
                 renderChips();
@@ -4823,10 +4835,15 @@
 
       document.querySelectorAll('[data-model]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          state.model = btn.getAttribute('data-model');
-          state.effort = btn.getAttribute('data-effort');
-          el('modelName').textContent = state.model;
+          const provider = btn.getAttribute('data-model');
+          if (!modelCatalog[provider]) return;
+          state.model = provider;
+          state.modelId = btn.getAttribute('data-model-id') || modelCatalog[provider].id;
+          state.modelLabel = btn.getAttribute('data-model-label') || modelCatalog[provider].label;
+          state.effort = btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
+          el('modelName').textContent = state.modelLabel;
           el('modelEffort').textContent = state.effort;
+          savePrefs();
           closeAllDropdowns();
         });
       });
@@ -4881,13 +4898,13 @@
           else if (act === 'personalization') openSettingsTab('personalization');
           else if (act === 'profile' || act === 'account') openSettingsTab('account');
           else if (act === 'settings') openSettingsTab('general');
-          else if (act === 'help') showToast('Shortcuts: ⌘K Search • ⌘, Settings • ⌃Space Skydive');
+          else if (act === 'help') showToast('Shortcuts: ⌘K Search • ⌘, Settings • ⌃Space ORBIT');
           else if (act === 'logout') showToast('Signed out of Egop Gogo-job');
         });
       });
 
-      // ChatGPT Skydive Mode (Compact Top-Center HUD)
-      function toggleSkydive(force) {
+      // REPLIK ORBIT Mode (Compact Top-Center HUD)
+      function toggleORBIT(force) {
         state.skydiveActive = typeof force === 'boolean' ? force : !state.skydiveActive;
         skydiveHud.hidden = !state.skydiveActive;
         skydiveBtn.classList.toggle('active', state.skydiveActive);
@@ -4900,8 +4917,8 @@
         }
       }
 
-      skydiveBtn.addEventListener('click', () => toggleSkydive());
-      el('skydiveStopBtn').addEventListener('click', () => toggleSkydive(false));
+      skydiveBtn.addEventListener('click', () => toggleORBIT());
+      el('skydiveStopBtn').addEventListener('click', () => toggleORBIT(false));
       if (el('skydiveUsageClose')) {
         el('skydiveUsageClose').addEventListener('click', () => {
           el('skydiveUsagePill').hidden = true;
@@ -4921,13 +4938,13 @@
                 <span class="status-chip">Ready for review</span>
                 <div class="subview-card-title">feat: add dark settings modal</div>
                 <div class="subview-card-desc">replic-ai-web • #142 opened 2h ago</div>
-                <button class="connector-btn" style="margin-top:8px;width:fit-content;" type="button" data-review-pr="Review PR #142 in replic-ai-web">Review with Codex</button>
+                <button class="connector-btn" style="margin-top:8px;width:fit-content;" type="button" data-review-pr="Review PR #142 in replic-ai-web">Review with REPLIK</button>
               </div>
               <div class="subview-card">
                 <span class="status-chip">Checks passed</span>
                 <div class="subview-card-title">fix: RTL layout alignment in lobby</div>
                 <div class="subview-card-desc">luno-assistant • #89 opened yesterday</div>
-                <button class="connector-btn" style="margin-top:8px;width:fit-content;" type="button" data-review-pr="Review PR #89 in luno-assistant">Review with Codex</button>
+                <button class="connector-btn" style="margin-top:8px;width:fit-content;" type="button" data-review-pr="Review PR #89 in luno-assistant">Review with REPLIK</button>
               </div>
             </div>`;
           subviewPanel.querySelectorAll('[data-review-pr]').forEach((b) => {
@@ -4965,7 +4982,7 @@
           });
         } else if (nav === 'plugins') {
           const items = [
-            { key: 'codexSecurity', title: 'Codex Security', desc: 'Scan code for vulnerabilities and remediation evidence' },
+            { key: 'codexSecurity', title: 'REPLIK Security', desc: 'Scan code for vulnerabilities and remediation evidence' },
             { key: 'github', title: 'GitHub', desc: 'Triage PRs, review diffs, and run CI checks' },
             { key: 'linear', title: 'Linear', desc: 'Sync issues, summarize sprints, and link commits' },
             { key: 'drive', title: 'Google Drive', desc: 'Read architecture docs and product specs' }
@@ -4999,7 +5016,7 @@
           const templates = [
             { title: 'Full-stack Next.js starter', desc: 'Scaffold routes, auth, and Postgres schema', prompt: 'Scaffold a Next.js App Router starter with auth and database schema' },
             { title: 'Automated PR reviewer', desc: 'Inspect diffs for edge cases and tests', prompt: 'Review my latest pull request for edge cases and missing tests' },
-            { title: 'Codex Security scan', desc: 'Audit workspace for vulnerabilities', prompt: 'Run a read-only Codex Security scan on this project' },
+            { title: 'REPLIK Security scan', desc: 'Audit workspace for vulnerabilities', prompt: 'Run a read-only REPLIK Security scan on this project' },
             { title: 'Refactor & add tests', desc: 'Clean up modules and add unit coverage', prompt: 'Refactor core utilities and write unit tests' }
           ];
           subviewPanel.innerHTML = `
@@ -5735,8 +5752,8 @@
               ...(orbitBrowserMode ? { orbitBrowserMode: true } : {}),
               ...(orbitBrowserMode && orbitBrowserContext ? { orbitBrowserContext } : {}),
               persona: 'buddy',
-              model: 'gemini',
-              modelId: 'gemini-3.8-flash',
+              model: state.model,
+              modelId: state.modelId,
               localDate: new Date().toISOString().slice(0, 10),
               timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
             })
@@ -5823,7 +5840,7 @@
         const query = (q || '').toLowerCase().trim();
         const commands = [
           { label: 'New chat', sub: '⌘N', run: startNewChat },
-          { label: 'Toggle Skydive Live Mode', sub: '⌃Space', run: () => toggleSkydive() },
+          { label: 'Toggle ORBIT Live Mode', sub: '⌃Space', run: () => toggleORBIT() },
           { label: 'Toggle Plan mode', sub: '⇧Tab', run: togglePlanMode },
           { label: 'Toggle Sidebar', sub: '⌘B', run: toggleSidebar },
           { label: 'Open Settings', sub: '⌘,', run: () => openSettingsTab('general') },
@@ -5903,11 +5920,13 @@
       });
 
       // Preferences Persistence & Language Application
-      const PREFS_KEY = 'codex_workspace_prefs_v1';
+      const PREFS_KEY = 'replik_workspace_prefs_v2';
       function savePrefs() {
         try {
           localStorage.setItem(PREFS_KEY, JSON.stringify({
             model: state.model,
+            modelId: state.modelId,
+            modelLabel: state.modelLabel,
             effort: state.effort,
             approval: state.approval,
             settings: state.settings
@@ -5928,14 +5947,13 @@
           const raw = localStorage.getItem(PREFS_KEY);
           if (!raw) return;
           const parsed = JSON.parse(raw);
-          if (parsed.model) {
-            state.model = parsed.model;
-            el('modelName').textContent = state.model;
-          }
-          if (parsed.effort) {
-            state.effort = parsed.effort;
-            el('modelEffort').textContent = state.effort;
-          }
+          const savedProvider = modelCatalog[parsed.model] ? parsed.model : 'gemini';
+          state.model = savedProvider;
+          state.modelId = modelCatalog[savedProvider].id;
+          state.modelLabel = modelCatalog[savedProvider].label;
+          state.effort = modelCatalog[savedProvider].provider;
+          el('modelName').textContent = state.modelLabel;
+          el('modelEffort').textContent = state.effort;
           if (parsed.approval) {
             state.approval = parsed.approval;
             el('approvalLabel').textContent = state.approval;
@@ -5953,7 +5971,7 @@
       }
       loadPrefs();
 
-      // ChatGPT Codex 8-Tab Settings Modal
+      // REPLIK REPLIK 8-Tab Settings Modal
       const tabTitles = {
         general: 'General',
         appearance: 'Appearance',
@@ -5980,7 +5998,7 @@
               </select>
             </div>
             <div class="setting-row">
-              <div><div class="setting-label">Skydive Live Screen Vision</div><div class="setting-desc">Show live screen-watching indicator in Skydive HUD</div></div>
+              <div><div class="setting-label">ORBIT Live Screen Vision</div><div class="setting-desc">Show live screen-watching indicator in ORBIT HUD</div></div>
               <button class="toggle-switch ${s.skydiveVision ? 'on' : ''}" type="button" data-toggle="skydiveVision"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-row">
@@ -5988,7 +6006,7 @@
               <button class="toggle-switch ${s.soundEffects ? 'on' : ''}" type="button" data-toggle="soundEffects"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-row">
-              <div><div class="setting-label">Automatically check for updates</div><div class="setting-desc">Keep Codex desktop and CLI up to date</div></div>
+              <div><div class="setting-label">Automatically check for updates</div><div class="setting-desc">Keep REPLIK desktop and CLI up to date</div></div>
               <button class="toggle-switch ${s.autoUpdate ? 'on' : ''}" type="button" data-toggle="autoUpdate"><span class="toggle-knob"></span></button>
             </div>
             <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px;">
@@ -6057,7 +6075,7 @@
             <div class="setting-row" style="flex-direction:column;align-items:stretch;">
               <div>
                 <div class="setting-label">Custom Instructions (AGENTS.md)</div>
-                <div class="setting-desc">Global rules Codex follows across all projects and chats</div>
+                <div class="setting-desc">Global rules REPLIK follows across all projects and chats</div>
               </div>
               <textarea id="customInstInput" class="setting-textarea">${s.customInstructions}</textarea>
             </div>
@@ -6089,29 +6107,24 @@
         } else if (tab === 'models') {
           settingsBody.innerHTML = `
             <div class="setting-row">
-              <div><div class="setting-label">Default Model</div><div class="setting-desc">Model used for new local and cloud chats</div></div>
+              <div><div class="setting-label">Default AI provider</div><div class="setting-desc">The selected provider and model ID are sent to the REPLIK AI service.</div></div>
               <select class="setting-select" id="modalModelSelect">
-                <option ${state.model === 'GPT-6 Astra' ? 'selected' : ''}>GPT-6 Astra</option>
-                <option ${state.model === 'GPT-6.1 Sol' ? 'selected' : ''}>GPT-6.1 Sol</option>
-                <option ${state.model === 'Codex-1' ? 'selected' : ''}>Codex-1</option>
+                <option value="gemini" ${state.model === 'gemini' ? 'selected' : ''}>Google Gemini · 3.8 Flash</option>
+                <option value="groq" ${state.model === 'groq' ? 'selected' : ''}>Groq · GPT-OSS 120B</option>
+                <option value="openrouter" ${state.model === 'openrouter' ? 'selected' : ''}>OpenRouter · Nemotron 3 Ultra</option>
+                <option value="cloudflare" ${state.model === 'cloudflare' ? 'selected' : ''}>Cloudflare · GLM 4.7 Flash</option>
+                <option value="huggingface" ${state.model === 'huggingface' ? 'selected' : ''}>Hugging Face · Llama 3.3 70B</option>
+                <option value="coarena" ${state.model === 'coarena' ? 'selected' : ''}>CoArena · Gemini 3.8 Flash</option>
               </select>
             </div>
             <div class="setting-row">
-              <div><div class="setting-label">Reasoning Effort</div><div class="setting-desc">Controls planning depth before editing code</div></div>
-              <select class="setting-select" id="modalEffortSelect">
-                <option ${state.effort === 'Low' ? 'selected' : ''}>Low</option>
-                <option ${state.effort === 'Medium' ? 'selected' : ''}>Medium</option>
-                <option ${state.effort === 'High' ? 'selected' : ''}>High</option>
-              </select>
-            </div>
-            <div class="setting-row">
-              <div><div class="setting-label">Stream responses</div><div class="setting-desc">Show tokens and terminal output live</div></div>
-              <button class="toggle-switch ${s.streamResponses ? 'on' : ''}" type="button" data-toggle="streamResponses"><span class="toggle-knob"></span></button>
+              <div><div class="setting-label">Provider availability</div><div class="setting-desc">Availability depends on the API credentials configured on the server.</div></div>
+              <span class="status-chip">Server managed</span>
             </div>`;
         } else if (tab === 'approval') {
           settingsBody.innerHTML = `
             <div class="setting-row">
-              <div><div class="setting-label">Default Approval Policy</div><div class="setting-desc">When Codex should ask before running shell commands</div></div>
+              <div><div class="setting-label">Default Approval Policy</div><div class="setting-desc">When REPLIK should ask before running shell commands</div></div>
               <select class="setting-select" id="modalApprovalSelect">
                 <option ${state.approval === 'Ask for approval' ? 'selected' : ''}>Ask for approval</option>
                 <option ${state.approval === 'Auto-approve edits' ? 'selected' : ''}>Auto-approve edits</option>
@@ -6129,7 +6142,7 @@
         } else if (tab === 'connectors') {
           settingsBody.innerHTML = `
             <div class="setting-row">
-              <div><div class="setting-label">Codex Security Plugin</div><div class="setting-desc">Read-only vulnerability scanner & remediation</div></div>
+              <div><div class="setting-label">REPLIK Security Plugin</div><div class="setting-desc">Read-only vulnerability scanner & remediation</div></div>
               <button class="connector-btn ${s.connectors.codexSecurity ? 'connected' : ''}" type="button" data-conn="codexSecurity">${s.connectors.codexSecurity ? 'Enabled' : 'Enable'}</button>
             </div>
             <div class="setting-row">
@@ -6151,7 +6164,7 @@
         } else {
           settingsBody.innerHTML = `
             <div class="setting-row">
-              <div><div class="setting-label">Egop Gogo-job</div><div class="setting-desc">ChatGPT Codex Workspace • Free Plan</div></div>
+              <div><div class="setting-label">Egop Gogo-job</div><div class="setting-desc">REPLIK REPLIK Workspace • Free Plan</div></div>
               <span class="status-chip">Active</span>
             </div>
             <div class="setting-row">
@@ -6163,7 +6176,7 @@
               <button class="connector-btn" type="button" id="resetSettingsBtn">Reset</button>
             </div>
             <div class="setting-row">
-              <div><div class="setting-label">Skydive Shortcut</div><div class="setting-desc">Launch live voice + screen-vision HUD</div></div>
+              <div><div class="setting-label">ORBIT Shortcut</div><div class="setting-desc">Launch live voice + screen-vision HUD</div></div>
               <span class="popover-item-sub">⌃ Space</span>
             </div>
             <div class="setting-row">
@@ -6387,6 +6400,18 @@
           savePrefs();
         });
 
+        const mModel = el('modalModelSelect');
+        if (mModel) mModel.addEventListener('change', () => {
+          const provider = modelCatalog[mModel.value] ? mModel.value : 'gemini';
+          state.model = provider;
+          state.modelId = modelCatalog[provider].id;
+          state.modelLabel = modelCatalog[provider].label;
+          state.effort = modelCatalog[provider].provider;
+          el('modelName').textContent = state.modelLabel;
+          el('modelEffort').textContent = state.effort;
+          savePrefs();
+        });
+
         const mEffort = el('modalEffortSelect');
         if (mEffort) mEffort.addEventListener('change', () => {
           state.effort = mEffort.value;
@@ -6445,7 +6470,7 @@
         const mod = e.metaKey || e.ctrlKey;
         if (e.ctrlKey && e.code === 'Space') {
           e.preventDefault();
-          toggleSkydive();
+          toggleORBIT();
         } else if (mod && e.key.toLowerCase() === 'k') {
           e.preventDefault();
           openSearch();

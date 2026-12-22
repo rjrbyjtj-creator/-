@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const workspacePath = new URL("../desktop/workspace/codex_workspace_settings.html", import.meta.url);
+const workspacePath = new URL("../desktop/workspace/replik_workspace.html", import.meta.url);
 const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 
 test("Windows workspace main script is syntactically valid", async () => {
@@ -184,4 +184,37 @@ test("Chrome inspection exposes bounded visible page text and separate textbox/c
   assert.match(source, /item\.textbox_index=ti/);
   assert.match(source, /item\.click_index=bi/);
   assert.match(source, /safe_click_label/);
+});
+
+test("submitted REPLIK chat design is merged with the live authenticated workspace and ORBIT runtime", async () => {
+  const prepare = await readFile(preparePath, "utf8");
+  assert.match(prepare, /brotliDecompressSync/);
+  assert.match(prepare, /replik-chat-design/);
+  assert.match(prepare, /legacyInlineScript/);
+  assert.match(prepare, /\/js\/config\.js/);
+  assert.match(prepare, /windowsWorkspaceContent = injectDesktopScripts/);
+  const source = await readFile(workspacePath, "utf8");
+  assert.match(source, /api\.browserTabs\(\)/);
+  assert.match(source, /orbitActionProposal/);
+  assert.doesNotMatch(source, /buildSampleReply/);
+});
+
+test("model selector sends real backend provider and model identifiers", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  for (const provider of ["gemini", "groq", "openrouter", "cloudflare", "huggingface", "coarena"]) {
+    assert.match(html, new RegExp("data-model=\"" + provider + "\""));
+  }
+  assert.match(html, /model: state\.model,/);
+  assert.match(html, /modelId: state\.modelId,/);
+  assert.match(html, /const modelCatalog =/);
+  assert.doesNotMatch(html, /GPT-6 Astra|Codex-1|GPT-6\.1 Sol/);
+});
+
+test("REPLIK desktop metadata and preview installer workflow use the new product identity", async () => {
+  const tauri = await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../.github/workflows/build-windows.yml", import.meta.url), "utf8");
+  assert.match(tauri, /"productName": "REPLIK"/);
+  assert.match(tauri, /"version": "0\.3\.0"/);
+  assert.match(workflow, /build-preview:/);
+  assert.match(workflow, /replik-desktop-windows-preview/);
 });

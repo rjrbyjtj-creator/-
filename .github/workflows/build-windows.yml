@@ -1,5 +1,5 @@
 name: Build Windows installer
-# Release trigger: push a version tag such as v0.2.9
+# Release trigger: push a version tag such as v0.3.0
 
 on:
   workflow_dispatch:
@@ -40,13 +40,50 @@ jobs:
       - name: Prepare bundled frontend
         run: npm run prepare:frontend
       - name: Generate application icons required by tauri-build
-        run: node scripts/generate-app-icon.mjs && npm run tauri icon src-tauri/icons/codex-app-icon.png
+        run: node scripts/generate-app-icon.mjs && npm run tauri icon src-tauri/icons/replik-app-icon.png
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+
+  build-preview:
+    if: github.event_name == 'pull_request'
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout desktop application
+        uses: actions/checkout@v4
+      - name: Checkout latest REPLIK frontend
+        uses: actions/checkout@v4
+        with:
+          repository: rjrbyjtj-creator/Madar-F
+          ref: main
+          path: frontend-source
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build unsigned Windows preview installers
+        run: npm run build
+      - name: Upload preview installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: replik-desktop-windows-preview
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 30
 
   build:
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
@@ -112,7 +149,7 @@ jobs:
         run: npm run prepare:frontend
 
       - name: Generate application icons
-        run: node scripts/generate-app-icon.mjs && npm run tauri icon src-tauri/icons/codex-app-icon.png
+        run: node scripts/generate-app-icon.mjs && npm run tauri icon src-tauri/icons/replik-app-icon.png
 
       - name: Build standalone Windows installers
         run: npm run tauri build -- --config src-tauri/tauri.updater.conf.json --verbose
@@ -152,11 +189,11 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, 'Release REPLIK Desktop v0.2.9')
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, 'Release REPLIK Desktop v0.3.0')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.9
-          name: REPLIK Desktop v0.2.9
+          tag_name: v0.3.0
+          name: REPLIK Desktop v0.3.0
           files: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
