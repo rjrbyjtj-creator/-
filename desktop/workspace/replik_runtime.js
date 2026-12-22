@@ -1113,6 +1113,94 @@
         setOrbitLivePhase('idle');
         window.REPLIK_ORBIT_HUD?.('تماس زنده Gemini متوقف شد.');
       }
+      function shutdownOrbitPageResources() {
+        const sessionId = orbitLiveSessionId;
+        const liveSocket = orbitLiveSocket;
+
+        orbitLiveCallActive = false;
+        orbitWakeActive = false;
+        orbitLiveSetupReady = false;
+        orbitLiveGeneration += 1;
+        orbitWakeGeneration += 1;
+        orbitLiveHeartbeatRequestId += 1;
+        orbitLiveHeartbeatInFlight = false;
+        orbitLiveSessionId = null;
+        orbitLiveSocket = null;
+
+        if (orbitLiveConnectTimer) clearTimeout(orbitLiveConnectTimer);
+        orbitLiveConnectTimer = null;
+        if (orbitLiveHeartbeatTimer) clearInterval(orbitLiveHeartbeatTimer);
+        orbitLiveHeartbeatTimer = null;
+        stopOrbitLiveAudioFlush();
+        stopOrbitLiveScreenFrames();
+
+        if (liveSocket && (liveSocket.readyState === WebSocket.OPEN || liveSocket.readyState === WebSocket.CONNECTING)) {
+          if (liveSocket.readyState === WebSocket.OPEN) {
+            try { liveSocket.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); } catch (_) {}
+          }
+          try { liveSocket.close(1000, 'REPLIK application is closing'); } catch (_) {}
+        }
+
+        stopOrbitLiveMicrophone();
+        for (const stream of [orbitVoiceStream, orbitWakeStream, orbitScreenStream]) {
+          if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+        }
+        orbitVoiceStream = null;
+        orbitWakeStream = null;
+        orbitScreenStream = null;
+        orbitScreenCaptureSurface = null;
+        orbitMicPermissionGranted = false;
+        orbitVoiceDiscard = true;
+
+        for (const recorder of [orbitVoiceRecorder, orbitWakeRecorder]) {
+          if (recorder && recorder.state !== 'inactive') {
+            try { recorder.stop(); } catch (_) {}
+          }
+        }
+        orbitVoiceRecorder = null;
+        orbitWakeRecorder = null;
+        orbitVoiceChunks = [];
+        if (orbitWakeTimer) clearInterval(orbitWakeTimer);
+        orbitWakeTimer = null;
+
+        const previewVideo = el('orbitScreenPreviewVideo');
+        if (previewVideo) {
+          try { previewVideo.pause(); } catch (_) {}
+          previewVideo.srcObject = null;
+          previewVideo.hidden = true;
+        }
+
+        orbitLiveClearPlayback();
+        if (orbitLiveOutputContext) {
+          const outputContext = orbitLiveOutputContext;
+          orbitLiveOutputContext = null;
+          try { void outputContext.close().catch(() => {}); } catch (_) {}
+        }
+        if (window.speechSynthesis) {
+          try { window.speechSynthesis.cancel(); } catch (_) {}
+        }
+
+        if (sessionId && typeof API_BASE_URL !== 'undefined' && typeof Auth !== 'undefined' && Auth.get()) {
+          try {
+            const closeHeaders = { 'Content-Type': 'application/json', ...Auth.headers() };
+            void fetch(API_BASE_URL + '/ai/voice/session/close', {
+              method: 'POST',
+              headers: closeHeaders,
+              body: JSON.stringify({ sessionId }),
+              keepalive: true
+            }).catch(() => {});
+          } catch (_) {}
+        }
+
+        // Do not await this during pagehide. Rust owns the final guaranteed cleanup.
+        try {
+          const stopPromise = window.REPLIK_ORBIT?.stopAll();
+          if (stopPromise && typeof stopPromise.catch === 'function') void stopPromise.catch(() => {});
+        } catch (_) {}
+      }
+
+      window.addEventListener('pagehide', shutdownOrbitPageResources, { once: true });
+
       async function startOrbitWakeListening() {
         if (orbitLiveCallActive) return;
         if (orbitLivePhase === 'stopping') {
