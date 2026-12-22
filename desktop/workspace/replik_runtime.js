@@ -503,30 +503,56 @@
         applyTheme(state.settings.theme);
       }
 
-      // Profile Upward Curtain Drawer
-      el('openSettingsProfile').addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = profileDropdown.classList.contains('open');
-        closeAllDropdowns();
-        if (!isOpen) {
-          profileDropdown.classList.add('open');
-          profileDropdown.setAttribute('aria-hidden', 'false');
-          el('openSettingsProfile').setAttribute('aria-expanded', 'true');
-        }
-      });
+      // Profile menu: use delegated, guarded handlers so the menu remains
+      // operable in both the browser workspace and the packaged desktop WebView.
+      const profileTrigger = el('openSettingsProfile');
+      if (profileTrigger && profileDropdown) {
+        const setProfileMenuOpen = (open) => {
+          profileDropdown.classList.toggle('open', open);
+          profileDropdown.setAttribute('aria-hidden', open ? 'false' : 'true');
+          profileTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+          if (open) profileDropdown.style.pointerEvents = 'auto';
+          else profileDropdown.style.pointerEvents = '';
+        };
 
-      profileDropdown.querySelectorAll('[data-profile-act]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const act = btn.getAttribute('data-profile-act');
+        profileTrigger.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const shouldOpen = !profileDropdown.classList.contains('open');
           closeAllDropdowns();
+          setProfileMenuOpen(shouldOpen);
+        });
+
+        profileDropdown.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-profile-act]');
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const act = btn.getAttribute('data-profile-act');
+          setProfileMenuOpen(false);
           if (act === 'plus') showToast('Plus trial available — upgrade anytime');
           else if (act === 'personalization') openSettingsTab('personalization');
           else if (act === 'profile' || act === 'account') openSettingsTab('account');
           else if (act === 'settings') openSettingsTab('general');
           else if (act === 'help') showToast('Shortcuts: ⌘K Search • ⌘, Settings • ⌃Space ORBIT');
-          else if (act === 'logout') showToast('Signed out of Egop Gogo-job');
+          else if (act === 'logout') showToast('Sign-out is not connected to an account session yet.');
         });
-      });
+
+        profileTrigger.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            profileTrigger.click();
+          }
+          if (e.key === 'Escape') setProfileMenuOpen(false);
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && profileDropdown.classList.contains('open')) {
+            setProfileMenuOpen(false);
+            profileTrigger.focus();
+          }
+        });
+      }
 
       // REPLIK ORBIT uses the existing top-center HUD. No secondary panel is created.
       let orbitVoiceRecorder = null;
