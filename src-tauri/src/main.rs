@@ -50,6 +50,15 @@ struct OrbitStatus {
     pointer_resume_delay_ms: u64,
 }
 
+#[derive(Serialize, Clone)]
+struct OrbitScreenBounds {
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+    monitor_count: i32,
+}
+
 impl Default for OrbitState {
     fn default() -> Self {
         Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, app_control: false, browser_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
@@ -130,6 +139,20 @@ impl OrbitState {
 fn orbit_get_status(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
     Ok(state.status())
+}
+
+#[tauri::command]
+fn orbit_get_screen_bounds(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitScreenBounds, String> {
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.pointer_control || !state.screen_preview {
+        return Err("برای خواندن محدوده نمایشگر، نشست، پیش‌نمایش صفحه و مجوز موس باید فعال باشند.".into());
+    }
+    drop(state);
+    let (left, top, width, height) = orbit_pointer::virtual_screen_bounds();
+    if width <= 1 || height <= 1 {
+        return Err("ابعاد نمایشگر قابل خواندن نیست.".into());
+    }
+    Ok(OrbitScreenBounds { left, top, width, height, monitor_count: orbit_pointer::monitor_count() })
 }
 
 #[tauri::command]
@@ -307,6 +330,24 @@ fn orbit_pointer_move(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Ar
 }
 
 #[tauri::command]
+#[tauri::command]
+fn orbit_pointer_move_relative(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
+    if orbit_input::human_override_active() {
+        return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
+    }
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.pointer_control || !state.screen_preview || state.pointer_owner != "orbit" {
+        return Err("برای حرکت نسبی، نشست، پیش‌نمایش صفحه و مجوز موس باید فعال و کنترل در اختیار ORBIT باشد.".into());
+    }
+    if orbit_input::human_override_active() {
+        return Err("ورودی انسانی اولویت دارد؛ فرمان حرکت لغو شد.".into());
+    }
+    let (actual_x, actual_y) = orbit_pointer::move_pointer_relative(x, y)?;
+    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(actual_x, actual_y);
+    let _ = app.emit_to("orbit-overlay", "orbit-pointer-update", serde_json::json!({"x": overlay_x, "y": overlay_y}));
+    Ok(state.status())
+}
+
 fn orbit_pointer_click(app: tauri::AppHandle, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     if orbit_input::human_override_active() {
         return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
@@ -378,7 +419,7 @@ fn main() {
         .manage(Arc::new(Mutex::new(OrbitState::default())))
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | ORBIT")
