@@ -2144,13 +2144,13 @@
           'Show live screen-watching indicator in ORBIT HUD':'نمایش وضعیت مشاهده صفحه در پنل ORBIT',
           'Sound effects':'افکت‌های صوتی','Play subtle audio cues on task completion':'پخش صدای کوتاه پس از پایان کار',
           'Voice replies':'پاسخ صوتی','Let ORBIT read its replies aloud while voice activation is running':'هنگام فعال بودن شنود، پاسخ‌های ORBIT با صدا خوانده شوند',
-          'ORBIT voice activation':'فعال‌سازی صوتی ORBIT',
-          'Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.':'برای درخواست دسترسی میکروفون یک‌بار کلیک کن. هنگام فعال بودن، ORBIT منتظر شنیدن «اوربیت» می‌ماند و سپس فرمانت را دریافت می‌کند.',
-          'Enable microphone and listening':'اجازه میکروفون و شروع شنود',
-          'Stop microphone listening':'توقف شنود میکروفون',
-          'Microphone is off':'میکروفون خاموش است',
-          'Microphone active · waiting for “ORBIT”':'میکروفون فعال · در انتظار «اوربیت»',
-          'While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.':'هنگام روشن بودن شنود، قطعه‌های کوتاه صدا برای تشخیص کلمه بیدارباش به سرویس تبدیل گفتار ارسال می‌شوند. میکروفون تا زمان توقف دستی یا بستن برنامه فعال می‌ماند. هر زمان می‌توانی با دکمه توقف یا توقف اضطراری آن را قطع کنی.',
+          'ORBIT voice activation':'گفتگوی زنده Gemini برای ORBIT',
+          'Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.':'با یک‌بار کلیک تماس صوتی زنده Gemini شروع می‌شود؛ صدا مستقیم و پیوسته پردازش می‌شود و پاسخ را با صدا می‌شنوی.',
+          'Enable microphone and listening':'شروع گفتگوی زنده Gemini',
+          'Stop microphone listening':'پایان تماس زنده Gemini',
+          'Microphone is off':'تماس زنده خاموش است',
+          'Microphone active · waiting for “ORBIT”':'تماس زنده فعال است · آماده شنیدن',
+          'While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.':'در تماس زنده، صدا از مسیر Gemini Live پردازش می‌شود و از تبدیل قطعه‌ای صدا به متن استفاده نمی‌شود. با روشن‌کردن اشتراک صفحه ORBIT، تصویر نمایشگر هم در همان تماس ارسال می‌شود. هر زمان می‌توانی تماس را متوقف کنی.',
           'ORBIT Desktop Control':'کنترل دسکتاپ ORBIT',
           'Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.':'۱) نشست را شروع کن. ۲) مجوز موس را فعال کن. ۳) نمایشگر کامل را به اشتراک بگذار. همه مجوزها در آغاز خاموش هستند.',
           'Start session':'شروع نشست','Enable app launching':'فعال‌سازی اجرای برنامه‌ها',
@@ -2293,14 +2293,14 @@
             </div>
             <section id="orbitVoicePanel" class="orbit-settings-card">
               <div>
-                <div class="setting-label">ORBIT voice activation</div>
-                <div class="setting-desc">Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.</div>
+                <div class="setting-label">Gemini Live voice call</div>
+                <div class="setting-desc">Start a direct, full-duplex Gemini Live conversation. ORBIT can also send the selected screen preview to the same live session.</div>
               </div>
               <div class="orbit-settings-inline">
-                <button class="connector-btn" type="button" id="orbitVoiceWakeBtn">Enable microphone and listening</button>
-                <span class="status-chip" id="orbitVoiceStatus" role="status">Microphone is off</span>
+                <button class="connector-btn" type="button" id="orbitVoiceWakeBtn">Start Gemini Live voice</button>
+                <span class="status-chip" id="orbitVoiceStatus" role="status">Live voice is off</span>
               </div>
-              <div class="setting-desc">While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.</div>
+              <div class="setting-desc">The microphone streams directly to Gemini Live; no chunked speech-to-text request is used. Start “Share full monitor” to include live screen frames in the same call. Stop the call or use Emergency stop to revoke microphone access.</div>
             </section>
             <section class="orbit-settings-card">
               <div>
@@ -2741,26 +2741,26 @@
         const refreshOrbitVoiceControls = () => {
           if (orbitVoiceWakeButton) {
             orbitVoiceWakeButton.textContent = orbitWakeActive
-              ? (state.settings.language === 'Persian' ? 'توقف شنود میکروفون' : 'Stop microphone listening')
-              : (state.settings.language === 'Persian' ? 'اجازه میکروفون و شروع شنود' : 'Allow microphone and start listening');
+              ? (state.settings.language === 'Persian' ? 'پایان تماس زنده Gemini' : 'End Gemini Live voice')
+              : (state.settings.language === 'Persian' ? 'شروع گفتگوی زنده Gemini' : 'Start Gemini Live voice');
             orbitVoiceWakeButton.setAttribute('aria-pressed', orbitWakeActive ? 'true' : 'false');
           }
           if (orbitVoiceStatusLabel) {
             orbitVoiceStatusLabel.textContent = orbitWakeActive
-              ? (state.settings.language === 'Persian' ? 'میکروفون فعال · در انتظار «اوربیت»' : 'Microphone active · waiting for “ORBIT”')
-              : (state.settings.language === 'Persian' ? 'میکروفون خاموش است' : 'Microphone is off');
+              ? (state.settings.language === 'Persian' ? 'تماس زنده فعال است · آماده شنیدن' : 'Gemini Live connected')
+              : (state.settings.language === 'Persian' ? 'تماس زنده خاموش است' : 'Live voice is off');
           }
         };
         orbitVoiceWakeButton?.addEventListener('click', async () => {
           orbitVoiceWakeButton.disabled = true;
           try {
             if (orbitWakeActive) {
-              stopOrbitWakeListening();
+              await stopOrbitLiveCall();
             } else {
-              if (!Auth?.headers) throw new Error('ابتدا وارد حساب REPLIK شو تا سرویس تشخیص صدا در دسترس باشد.');
+              if (typeof Auth === 'undefined' || !Auth?.headers || !Auth.get()) throw new Error('ابتدا وارد حساب REPLIK شو تا تماس زنده Gemini فعال شود.');
               const consentMessage = state.settings.language === 'Persian'
-                ? 'اجازه می‌دهی ORBIT از میکروفون استفاده کند؟ هنگام شنود، بخش‌های کوتاه صدا برای تشخیص «اوربیت» به سرویس تبدیل گفتار REPLIK فرستاده می‌شوند. می‌توانی هر لحظه شنود را متوقف کنی.'
-                : 'Allow ORBIT to use your microphone? While listening, short audio segments are sent to REPLIK speech transcription to detect “ORBIT”. You can stop listening at any time.';
+                ? 'اجازه می‌دهی میکروفون برای تماس زنده با Gemini فعال شود؟ صدای ورودی و تصویر صفحه‌ای که خودت به اشتراک می‌گذاری برای پاسخ زنده پردازش می‌شوند. هر زمان می‌توانی تماس را متوقف کنی.'
+                : 'Allow microphone access for a Gemini Live call? Audio and any screen you choose to share are streamed for live processing. You can stop the call at any time.';
               if (!window.confirm(consentMessage)) return;
               await startOrbitWakeListening();
             }
