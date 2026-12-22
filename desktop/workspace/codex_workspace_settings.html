@@ -5554,7 +5554,7 @@
       }
 
       function renderOrbitActionProposal(proposal) {
-        if (!proposal || !['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox'].includes(proposal.action)) return;
+        if (!proposal || !['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) return;
         const card = document.createElement('section');
         card.className = 'msg-assistant';
         card.style.cssText = 'margin:12px 0;padding:14px;border:1px solid var(--border-color,rgba(255,255,255,.16));border-radius:12px;background:var(--surface-secondary,rgba(255,255,255,.04));';
@@ -5571,7 +5571,8 @@
           browser_list_tabs: 'دریافت فهرست تب‌های Chrome',
           browser_navigate: 'رفتن به نشانی در تب ' + proposal.target_id + ': ' + proposal.url,
           browser_inspect: 'بررسی عناصر قابل‌مشاهده تب ' + proposal.target_id,
-          browser_fill_textbox: 'واردکردن متن در کادر ' + proposal.index + ' از تب ' + proposal.target_id + ': ' + proposal.text
+          browser_fill_textbox: 'واردکردن متن در کادر ' + proposal.index + ' از تب ' + proposal.target_id + ': ' + proposal.text,
+          browser_click_control: 'کلیک روی دکمه «' + proposal.label + '» در تب ' + proposal.target_id
         };
         action.textContent = actionLabels[proposal.action];
         const target = document.createElement('p');
@@ -5583,7 +5584,9 @@
         note.style.opacity = '.75';
         card.append(title, action);
         if (target.textContent) card.appendChild(target);
-        card.append(reason, note);
+        card.append(reason);
+        if (confirmation.textContent) card.appendChild(confirmation);
+        card.append(note);
         if (['open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox'].includes(proposal.action)) {
           const controls = document.createElement('div');
           controls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
@@ -5603,7 +5606,8 @@
               const status = await api.getStatus();
               const isBrowserAction = proposal.action.startsWith('browser_');
               if (!status.session_active || (isBrowserAction ? !status.browser_control : !status.app_control)) throw new Error(isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
-              if (!window.confirm('این اقدام را اجرا کنم؟\n' + action.textContent)) throw new Error('اجرای پیشنهاد لغو شد.');
+              const approvalText = [action.textContent, reason.textContent, confirmation.textContent].filter(Boolean).join('\n');
+              if (!window.confirm('این اقدام را با جزئیات زیر اجرا کنم؟\n\n' + approvalText)) throw new Error('اجرای پیشنهاد لغو شد.');
               let result = null;
               if (proposal.action === 'open_app') await api.openApp(proposal.app_id);
               else if (proposal.action === 'google_search') await api.googleSearch(proposal.query);
@@ -5613,9 +5617,11 @@
               else if (proposal.action === 'browser_navigate') result = await api.browserNavigate(proposal.target_id, proposal.url);
               else if (proposal.action === 'browser_inspect') result = await api.browserInspect(proposal.target_id);
               else if (proposal.action === 'browser_fill_textbox') result = await api.browserFillTextbox(proposal.target_id, proposal.index, proposal.text);
+              else if (proposal.action === 'browser_click_control') result = await api.browserClickControl(proposal.target_id, proposal.index, proposal.label, proposal.confirmation);
               note.textContent = result === null ? 'درخواست اجرا به Chrome ارسال شد.' : 'نتیجه: ' + JSON.stringify(result);
               if (isBrowserAction) orbitBrowserContext = JSON.stringify({ action: proposal.action, result: result ?? { completed: true } }).slice(0, 24000);
               if (proposal.action === 'browser_fill_textbox' && result?.ok) note.textContent += ' (متن فقط وارد شد؛ ارسال نشد.)';
+              if (proposal.action === 'browser_click_control' && result?.send_button) note.textContent = 'دکمه ارسال کلیک شد؛ وضعیت ارسال را در خود صفحه بررسی کن.';
             } catch (error) {
               note.textContent = 'اجرا انجام نشد: ' + (error?.message || String(error));
               approve.disabled = false;
