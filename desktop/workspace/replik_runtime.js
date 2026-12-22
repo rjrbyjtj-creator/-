@@ -6,6 +6,7 @@
         approval: 'Ask for approval',
         model: 'gemini',
         modelId: 'gemini-3.8-flash',
+        customModelId: 'local-model',
         modelLabel: 'Gemini 3.8 Flash',
         effort: 'Google',
         planMode: false,
@@ -51,7 +52,8 @@
         openrouter: { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra', provider: 'OpenRouter' },
         cloudflare: { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash', provider: 'Cloudflare' },
         huggingface: { id: 'meta-llama/Llama-3.3-70B-Instruct', label: 'Llama 3.3 70B', provider: 'Hugging Face' },
-        coarena: { id: 'gemini-3-8-flash', label: 'Gemini 3.8 Flash', provider: 'CoArena' }
+        coarena: { id: 'gemini-3-8-flash', label: 'Gemini 3.8 Flash', provider: 'CoArena' },
+        custom: { id: 'local-model', label: 'Custom Model', provider: 'Custom API' }
       };
       const el = (id) => document.getElementById(id);
       const sidebar = el('sidebar');
@@ -461,7 +463,7 @@
           const provider = btn.getAttribute('data-model');
           if (!modelCatalog[provider]) return;
           state.model = provider;
-          state.modelId = btn.getAttribute('data-model-id') || modelCatalog[provider].id;
+          state.modelId = provider === 'custom' ? state.customModelId : (btn.getAttribute('data-model-id') || modelCatalog[provider].id);
           state.modelLabel = btn.getAttribute('data-model-label') || modelCatalog[provider].label;
           state.effort = btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -501,47 +503,122 @@
         applyTheme(state.settings.theme);
       }
 
-      // Profile Upward Curtain Drawer
-      el('openSettingsProfile').addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = profileDropdown.classList.contains('open');
-        closeAllDropdowns();
-        if (!isOpen) {
-          profileDropdown.classList.add('open');
-          profileDropdown.setAttribute('aria-hidden', 'false');
-          el('openSettingsProfile').setAttribute('aria-expanded', 'true');
-        }
-      });
+      // Profile menu: use delegated, guarded handlers so the menu remains
+      // operable in both the browser workspace and the packaged desktop WebView.
+      const profileTrigger = el('openSettingsProfile');
+      if (profileTrigger && profileDropdown) {
+        const setProfileMenuOpen = (open) => {
+          profileDropdown.classList.toggle('open', open);
+          profileDropdown.setAttribute('aria-hidden', open ? 'false' : 'true');
+          profileTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+          if (open) profileDropdown.style.pointerEvents = 'auto';
+          else profileDropdown.style.pointerEvents = '';
+        };
 
-      profileDropdown.querySelectorAll('[data-profile-act]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const act = btn.getAttribute('data-profile-act');
+        profileTrigger.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          const shouldOpen = !profileDropdown.classList.contains('open');
           closeAllDropdowns();
-          if (act === 'plus') showToast('Plus trial available — upgrade anytime');
+          setProfileMenuOpen(shouldOpen);
+        }, true);
+
+        profileDropdown.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-profile-act]');
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const act = btn.getAttribute('data-profile-act');
+          setProfileMenuOpen(false);
+          if (act === 'plus') openSettingsTab('account');
           else if (act === 'personalization') openSettingsTab('personalization');
           else if (act === 'profile' || act === 'account') openSettingsTab('account');
           else if (act === 'settings') openSettingsTab('general');
           else if (act === 'help') showToast('Shortcuts: ⌘K Search • ⌘, Settings • ⌃Space ORBIT');
-          else if (act === 'logout') showToast('Signed out of Egop Gogo-job');
+          else if (act === 'logout') { if (typeof Auth !== 'undefined' && typeof Auth.logout === 'function') Auth.logout(); else showToast('Sign-out is unavailable in this runtime.'); }
         });
-      });
 
-      // REPLIK ORBIT Mode (Compact Top-Center HUD)
-      function toggleORBIT(force) {
-        state.skydiveActive = typeof force === 'boolean' ? force : !state.skydiveActive;
-        skydiveHud.hidden = !state.skydiveActive;
-        skydiveBtn.classList.toggle('active', state.skydiveActive);
-        mainArea.classList.toggle('skydive-watching', state.skydiveActive && state.settings.skydiveVision);
-        if (state.skydiveActive) {
-          el('skydiveStatusText').textContent = 'Listening';
-          if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
-        } else {
+        profileTrigger.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            profileTrigger.click();
+          }
+          if (e.key === 'Escape') setProfileMenuOpen(false);
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && profileDropdown.classList.contains('open')) {
+            setProfileMenuOpen(false);
+            profileTrigger.focus();
+          }
+        });
+      }
+
+      // REPLIK ORBIT uses the existing top-center HUD. No secondary panel is created.
+      let orbitVoiceRecorder = null;
+      let orbitVoiceStream = null;
+      let orbitVoiceChunks = [];
+      let orbitVoiceBusy = false;
+      let orbitVoiceDiscard = false;
+
+      async function toggleORBIT(force) {
+        const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
+        if (!shouldEnable) {
+          if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
+            orbitVoiceDiscard = true;
+            try { orbitVoiceRecorder.stop(); } catch (_) {}
+          } else {
+            if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+            orbitVoiceStream = null;
+            orbitVoiceRecorder = null;
+            orbitVoiceChunks = [];
+          }
+          try {
+            if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
+            stopOrbitScreenPreview();
+          } catch (error) { showToast('توقف ORBIT ناموفق بود: ' + (error.message || error)); }
+          state.skydiveActive = false;
+          skydiveHud.hidden = true;
+          skydiveBtn.classList.remove('active');
+          mainArea.classList.remove('skydive-watching');
           skydivePointer.hidden = true;
+          return;
+        }
+
+        skydiveHud.hidden = false;
+        if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
+        el('skydiveStatusText').textContent = 'Connecting…';
+        try {
+          const api = window.REPLIK_ORBIT;
+          if (!api) throw new Error('پل native دسکتاپ بارگذاری نشده است.');
+          let status = await api.getStatus();
+          if (!status.session_active) status = await api.startSession();
+          if (!status.session_active) throw new Error('نشست native فعال نشد.');
+          state.skydiveActive = true;
+          skydiveBtn.classList.add('active');
+          mainArea.classList.toggle('skydive-watching', Boolean(state.settings.skydiveVision));
+          const granted = [];
+          if (status.app_control) granted.push('برنامه‌ها');
+          if (status.browser_control) granted.push('مرورگر');
+          if (status.pointer_control) granted.push('موس');
+          if (status.screen_preview) granted.push('نمایش صفحه');
+          el('skydiveStatusText').textContent = granted.length
+            ? 'Connected · ' + granted.join('، ')
+            : 'Session ready · permissions off';
+          showToast(granted.length
+            ? 'ORBIT متصل است؛ دسترسی‌های فعال: ' + granted.join('، ')
+            : 'نشست ORBIT آماده است. برای استفاده، مجوز هر قابلیت را از تنظیمات فعال کن.');
+        } catch (error) {
+          state.skydiveActive = false;
+          skydiveBtn.classList.remove('active');
+          mainArea.classList.remove('skydive-watching');
+          el('skydiveStatusText').textContent = 'Offline';
+          showToast('اتصال ORBIT برقرار نشد: ' + (error.message || error));
         }
       }
 
-      skydiveBtn.addEventListener('click', () => toggleORBIT());
-      el('skydiveStopBtn').addEventListener('click', () => toggleORBIT(false));
+      skydiveBtn.addEventListener('click', () => { void toggleORBIT(); });
+      el('skydiveStopBtn').addEventListener('click', () => { void toggleORBIT(false); });
       if (el('skydiveUsageClose')) {
         el('skydiveUsageClose').addEventListener('click', () => {
           el('skydiveUsagePill').hidden = true;
@@ -991,10 +1068,12 @@
       }
       // Screen sharing stays local until a chat message is sent. Only one still frame is uploaded per message.
       let orbitScreenStream = null;
+      let orbitScreenCaptureSurface = null;
       let orbitScreenStopping = false;
       function stopOrbitScreenPreview() {
         const stream = orbitScreenStream;
         orbitScreenStream = null;
+        orbitScreenCaptureSurface = null;
         const video = el('orbitScreenPreviewVideo');
         if (video) { video.pause(); video.srcObject = null; video.hidden = true; }
         const status = el('orbitScreenPreviewStatus');
@@ -1134,8 +1213,8 @@
         title.textContent = 'پیشنهاد اقدام ORBIT · نیازمند بررسی';
         const action = document.createElement('p');
         const actionLabels = {
-          move_pointer: 'حرکت نشانگر به مختصات نسبی تصویر: ' + proposal.x + '، ' + proposal.y,
-          click_primary: 'کلیک روی هدف دیداری: ' + proposal.target,
+          move_pointer: 'حرکت نشانگر به مختصات نسبی تصویر (۰ تا ۱۰۰۰): ' + proposal.x + '، ' + proposal.y,
+          click_primary: 'حرکت به هدف و کلیک اصلی: ' + proposal.target + ' · مختصات: ' + proposal.x + '، ' + proposal.y,
           open_app: 'بازکردن برنامه: ' + proposal.app_id,
           google_search: 'جست‌وجوی گوگل: ' + proposal.query,
           open_url: 'بازکردن نشانی: ' + proposal.url,
@@ -1162,7 +1241,7 @@
         card.append(reason);
         if (confirmation.textContent) card.appendChild(confirmation);
         card.append(note);
-        if (['open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) {
+        if (['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) {
           const controls = document.createElement('div');
           controls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
           const approve = document.createElement('button');
@@ -1180,11 +1259,31 @@
               const api = window.REPLIK_ORBIT;
               const status = await api.getStatus();
               const isBrowserAction = proposal.action.startsWith('browser_');
-              if (!status.session_active || (isBrowserAction ? !status.browser_control : !status.app_control)) throw new Error(isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
+              const isPointerAction = proposal.action === 'move_pointer' || proposal.action === 'click_primary';
+              if (!status.session_active || (isPointerAction ? (!status.pointer_control || status.pointer_owner !== 'orbit') : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست یا مجوز موس فعال نیست، یا کنترل در اختیار کاربر است.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
               const approvalText = [action.textContent, reason.textContent, confirmation.textContent].filter(Boolean).join('\n');
               if (!window.confirm('این اقدام را با جزئیات زیر اجرا کنم؟\n\n' + approvalText)) throw new Error('اجرای پیشنهاد لغو شد.');
               let result = null;
-              if (proposal.action === 'open_app') await api.openApp(proposal.app_id);
+              if (isPointerAction) {
+                if (!Number.isInteger(proposal.x) || !Number.isInteger(proposal.y) || proposal.x < 0 || proposal.x > 1000 || proposal.y < 0 || proposal.y > 1000) throw new Error('مختصات هدف معتبر نیست؛ مدل باید x و y عدد صحیح بین ۰ تا ۱۰۰۰ ارائه کند.');
+                if (!orbitScreenStream || orbitScreenCaptureSurface !== 'monitor') throw new Error('برای کنترل نشانگر، پیش‌نمایش یک نمایشگر کامل را از تنظیمات ORBIT فعال کن؛ ضبط پنجره یا تب پشتیبانی نمی‌شود.');
+                const video = el('orbitScreenPreviewVideo');
+                if (!video || !video.videoWidth || !video.videoHeight) throw new Error('فریم زنده نمایشگر آماده نیست.');
+                const bounds = await api.getScreenBounds();
+                if (bounds.monitor_count !== 1) throw new Error('حرکت نشانگر نسبی فعلاً فقط با یک نمایشگر فعال پشتیبانی می‌شود.');
+                const screenAspect = bounds.width / bounds.height;
+                const captureAspect = video.videoWidth / video.videoHeight;
+                if (!Number.isFinite(screenAspect) || Math.abs(screenAspect - captureAspect) > 0.02) throw new Error('ابعاد تصویر انتخاب‌شده با نمایشگر اصلی تطبیق ندارد؛ برای جلوگیری از کلیک اشتباه، عملیات متوقف شد.');
+                await api.movePointerRelative(proposal.x, proposal.y);
+                if (proposal.action === 'click_primary') {
+                  if (typeof proposal.target !== 'string' || !proposal.target.trim() || typeof proposal.confirmation !== 'string' || proposal.confirmation.trim().length < 8) throw new Error('کلیک بدون عنوان هدف و خلاصهٔ تأیید معتبر مجاز نیست.');
+                  const latest = await api.getStatus();
+                  if (!latest.session_active || !latest.pointer_control || latest.pointer_owner !== 'orbit') throw new Error('کنترل موس در حین آماده‌سازی به کاربر واگذار شد؛ کلیک لغو شد.');
+                  await api.clickPrimary();
+                  result = { moved_to: { x: proposal.x, y: proposal.y }, clicked: proposal.target, confirmation_required: proposal.confirmation };
+                } else result = { moved_to: { x: proposal.x, y: proposal.y } };
+              }
+              else if (proposal.action === 'open_app') await api.openApp(proposal.app_id);
               else if (proposal.action === 'google_search') await api.googleSearch(proposal.query);
               else if (proposal.action === 'open_url') await api.openUrl(proposal.url);
               else if (proposal.action === 'browser_start') await api.startBrowser();
@@ -1309,6 +1408,7 @@
               persona: 'buddy',
               model: state.model,
               modelId: state.modelId,
+            customModelId: state.customModelId,
               localDate: new Date().toISOString().slice(0, 10),
               timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
             })
@@ -1355,10 +1455,63 @@
       });
 
       // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // Mic toggle
-      el('micBtn').addEventListener('click', () => {
-        state.micListening = !state.micListening;
-        el('micBtn').classList.toggle('mic-listening', state.micListening);
-        showToast(state.micListening ? 'Listening for voice prompt...' : 'Microphone stopped');
+      el('micBtn').addEventListener('click', async () => {
+        if (orbitVoiceBusy) return;
+        if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
+          orbitVoiceRecorder.stop();
+          return;
+        }
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+          showToast('ضبط میکروفون در این محیط در دسترس نیست.');
+          return;
+        }
+        try {
+          orbitVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+          orbitVoiceChunks = [];
+          const mime = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
+          orbitVoiceRecorder = mime ? new MediaRecorder(orbitVoiceStream, { mimeType: mime }) : new MediaRecorder(orbitVoiceStream);
+          orbitVoiceRecorder.ondataavailable = event => { if (event.data?.size) orbitVoiceChunks.push(event.data); };
+          orbitVoiceRecorder.onerror = event => showToast('خطای ضبط میکروفون: ' + (event.error?.message || 'unknown'));
+          orbitVoiceRecorder.onstop = async () => {
+            const blob = new Blob(orbitVoiceChunks, { type: orbitVoiceRecorder?.mimeType || 'audio/webm' });
+            const discard = orbitVoiceDiscard;
+            orbitVoiceDiscard = false;
+            orbitVoiceRecorder = null;
+            if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+            orbitVoiceStream = null;
+            orbitVoiceChunks = [];
+            state.micListening = false;
+            el('micBtn').classList.remove('mic-listening');
+            if (state.skydiveActive) el('skydiveStatusText').textContent = 'Connected';
+            if (discard) return;
+            if (blob.size < 1024) { showToast('صدای ضبط‌شده خیلی کوتاه بود.'); return; }
+            orbitVoiceBusy = true;
+            try {
+              const response = await fetch(API_BASE_URL + '/ai/transcribe', {
+                method: 'POST',
+                headers: { ...Auth.headers(), 'Content-Type': (blob.type || 'audio/webm').split(';')[0] },
+                body: blob
+              });
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok || !data.ok || typeof data.text !== 'string' || !data.text.trim()) throw new Error(data.message || 'تبدیل گفتار به متن ناموفق بود.');
+              composerInput.value = data.text.trim();
+              composerInput.dispatchEvent(new Event('input', { bubbles: true }));
+              await sendMessage();
+            } catch (error) {
+              showToast('تبدیل گفتار به متن انجام نشد: ' + (error.message || error));
+            } finally { orbitVoiceBusy = false; }
+          };
+          orbitVoiceDiscard = false;
+          orbitVoiceRecorder.start(250);
+          state.micListening = true;
+          el('micBtn').classList.add('mic-listening');
+          if (state.skydiveActive) el('skydiveStatusText').textContent = 'Listening';
+          showToast('در حال ضبط صدا؛ برای پایان دوباره روی میکروفون بزن.');
+        } catch (error) {
+          if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+          orbitVoiceStream = null;
+          showToast('دسترسی به میکروفون ممکن نشد: ' + (error.message || error));
+        }
       });
 
       // Search Command Palette (Chats, Files, Settings Tabs, Projects, Commands)
@@ -1504,7 +1657,8 @@
           const parsed = JSON.parse(raw);
           const savedProvider = modelCatalog[parsed.model] ? parsed.model : 'gemini';
           state.model = savedProvider;
-          state.modelId = modelCatalog[savedProvider].id;
+          state.customModelId = typeof parsed.customModelId === 'string' && parsed.customModelId.trim() ? parsed.customModelId.trim().slice(0, 160) : modelCatalog.custom.id;
+          state.modelId = savedProvider === 'custom' ? state.customModelId : modelCatalog[savedProvider].id;
           state.modelLabel = modelCatalog[savedProvider].label;
           state.effort = modelCatalog[savedProvider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -1669,12 +1823,17 @@
                 <option value="openrouter" ${state.model === 'openrouter' ? 'selected' : ''}>OpenRouter · Nemotron 3 Ultra</option>
                 <option value="cloudflare" ${state.model === 'cloudflare' ? 'selected' : ''}>Cloudflare · GLM 4.7 Flash</option>
                 <option value="huggingface" ${state.model === 'huggingface' ? 'selected' : ''}>Hugging Face · Llama 3.3 70B</option>
+                <option value="custom" ${state.model === 'custom' ? 'selected' : ''}>Custom / Self-hosted API</option>
                 <option value="coarena" ${state.model === 'coarena' ? 'selected' : ''}>CoArena · Gemini 3.8 Flash</option>
               </select>
             </div>
+            <div class="setting-row" style="flex-direction:column;align-items:stretch;">
+              <div><div class="setting-label">Custom model ID</div><div class="setting-desc">نام دقیق مدل روی سرور سازگار با OpenAI API؛ آدرس و کلید دسترسی فقط در تنظیمات سرور قرار می‌گیرند.</div></div>
+              <input class="setting-select" id="customModelIdInput" type="text" maxlength="160" value="${state.customModelId.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="مثلاً Qwen3-235B-A22B-Instruct" />
+            </div>
             <div class="setting-row">
-              <div><div class="setting-label">Provider availability</div><div class="setting-desc">Availability depends on the API credentials configured on the server.</div></div>
-              <span class="status-chip">Server managed</span>
+              <div><div class="setting-label">Provider availability</div><div class="setting-desc">Test the server-configured API and the selected model ID. API credentials stay private on the backend.</div></div>
+              <button class="status-chip" id="testCustomModelBtn" type="button" style="cursor:pointer;">Test connection</button>
             </div>`;
         } else if (tab === 'approval') {
           settingsBody.innerHTML = `
@@ -1716,11 +1875,25 @@
               <div><div class="setting-label">MCP Servers</div><div class="setting-desc">Connect custom Model Context Protocol tools</div></div>
               <button class="connector-btn ${s.connectors.mcp ? 'connected' : ''}" type="button" data-conn="mcp">${s.connectors.mcp ? 'Configured' : 'Configure'}</button>
             </div>`;
-        } else {
+        } else if (tab === 'account') {
           settingsBody.innerHTML = `
             <div class="setting-row">
-              <div><div class="setting-label">Egop Gogo-job</div><div class="setting-desc">REPLIK REPLIK Workspace • Free Plan</div></div>
-              <span class="status-chip">Active</span>
+              <div><div class="setting-label">Account profile</div><div class="setting-desc" id="accountProfileStatus">Loading your profile…</div></div>
+              <span class="status-chip" id="accountRoleBadge">Checking</span>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Name</div><div class="setting-desc" id="accountUserName">—</div></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Email</div><div class="setting-desc" id="accountUserEmail">—</div></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Plan management</div><div class="setting-desc" id="accountPlanStatus">Subscription and billing management are not connected to this workspace yet.</div></div>
+              <span class="status-chip">Unavailable</span>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Refresh account</div><div class="setting-desc">Load the latest account details from REPLIK.</div></div>
+              <button class="connector-btn" type="button" id="accountRefreshBtn">Refresh</button>
             </div>
             <div class="setting-row">
               <div><div class="setting-label">Clear recent chats</div><div class="setting-desc">Remove conversation history from sidebar</div></div>
@@ -1729,6 +1902,10 @@
             <div class="setting-row">
               <div><div class="setting-label">Reset settings to defaults</div><div class="setting-desc">Restore default theme, model, and sandbox preferences</div></div>
               <button class="connector-btn" type="button" id="resetSettingsBtn">Reset</button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Sign out</div><div class="setting-desc">Sign out of this REPLIK desktop session.</div></div>
+              <button class="connector-btn" type="button" id="accountLogoutBtn">Sign out</button>
             </div>
             <div class="setting-row">
               <div><div class="setting-label">ORBIT Shortcut</div><div class="setting-desc">Launch live voice + screen-vision HUD</div></div>
@@ -1742,12 +1919,37 @@
               <div><div class="setting-label">Toggle Sidebar</div><div class="setting-desc">Collapse or expand navigation</div></div>
               <span class="popover-item-sub">⌘ B</span>
             </div>`;
-          el('clearRecentsBtn').addEventListener('click', () => {
+          const loadAccountProfile = async () => {
+            const status = el('accountProfileStatus');
+            const name = el('accountUserName');
+            const email = el('accountUserEmail');
+            const role = el('accountRoleBadge');
+            if (!status || !name || !email || !role) return;
+            status.textContent = 'Loading your profile…';
+            try {
+              if (typeof Auth === 'undefined' || typeof Auth.me !== 'function') throw new Error('Account service is unavailable.');
+              const user = await Auth.me();
+              if (!user) throw new Error('No active sign-in was found. Sign in again to load your profile.');
+              name.textContent = user.name || 'REPLIK user';
+              email.textContent = user.email || 'No email on file';
+              role.textContent = user.role || 'Account';
+              status.textContent = user.isEmailVerified ? 'Account connected · email verified' : 'Account connected';
+            } catch (error) {
+              status.textContent = error?.message || 'Could not load the account profile.';
+              role.textContent = 'Offline';
+            }
+          };
+          el('accountRefreshBtn')?.addEventListener('click', loadAccountProfile);
+          el('accountLogoutBtn')?.addEventListener('click', () => {
+            if (typeof Auth !== 'undefined' && typeof Auth.logout === 'function') Auth.logout();
+            else showToast('Sign-out is unavailable in this runtime.');
+          });
+          el('clearRecentsBtn')?.addEventListener('click', () => {
             state.recents = [];
             el('recentsList').innerHTML = '';
             showToast('Recent chats cleared');
           });
-          el('resetSettingsBtn').addEventListener('click', () => {
+          el('resetSettingsBtn')?.addEventListener('click', () => {
             try { localStorage.removeItem(PREFS_KEY); } catch (_) {}
             applyColorMode('Dark');
             applyTheme('Midnight');
@@ -1763,6 +1965,9 @@
             renderSettingsBody();
             showToast('Settings restored to defaults');
           });
+          loadAccountProfile();
+        } else {
+          settingsBody.innerHTML = '<div class="setting-desc">Choose a settings section from the sidebar.</div>';
         }
 
         // ORBIT native controls are available only in the signed desktop runtime.
@@ -1879,6 +2084,8 @@
                 }
                 await orbitApi.setPermission('screen_preview', true);
                 orbitScreenStream = stream;
+                const selectedTrack = stream.getVideoTracks()[0];
+                orbitScreenCaptureSurface = selectedTrack?.getSettings?.().displaySurface || null;
                 if (orbitScreenVideo) {
                   orbitScreenVideo.srcObject = stream;
                   orbitScreenVideo.hidden = false;
@@ -1954,12 +2161,46 @@
         if (mModel) mModel.addEventListener('change', () => {
           const provider = modelCatalog[mModel.value] ? mModel.value : 'gemini';
           state.model = provider;
-          state.modelId = modelCatalog[provider].id;
+          state.modelId = provider === 'custom' ? state.customModelId : modelCatalog[provider].id;
           state.modelLabel = modelCatalog[provider].label;
           state.effort = modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
           el('modelEffort').textContent = state.effort;
           savePrefs();
+        });
+
+        const customModelInput = el('customModelIdInput');
+        if (customModelInput) customModelInput.addEventListener('change', () => {
+          const modelId = customModelInput.value.trim().slice(0, 160);
+          if (!modelId || /[\r\n]/.test(modelId)) { showToast('Custom model ID is invalid'); return; }
+          state.customModelId = modelId;
+          if (state.model === 'custom') state.modelId = modelId;
+          savePrefs();
+        });
+
+        const testCustomModelBtn = el('testCustomModelBtn');
+        if (testCustomModelBtn) testCustomModelBtn.addEventListener('click', async () => {
+          if (testCustomModelBtn.disabled) return;
+          const modelId = (customModelInput ? customModelInput.value : state.customModelId).trim().slice(0, 160);
+          if (!modelId || /[\r\n]/.test(modelId)) { showToast('Custom model ID is invalid'); return; }
+          testCustomModelBtn.disabled = true;
+          testCustomModelBtn.textContent = 'Testing…';
+          try {
+            const response = await fetch(replikApi() + '/ai/custom-model/test', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...Auth.headers() },
+              body: JSON.stringify({ modelId })
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.ok) throw new Error(data.message || 'Custom model connection failed.');
+            showToast('Connected · ' + (data.model || modelId));
+            testCustomModelBtn.textContent = 'Connected';
+          } catch (error) {
+            showToast(error && error.message ? error.message : 'Custom model connection failed.');
+            testCustomModelBtn.textContent = 'Test connection';
+          } finally {
+            testCustomModelBtn.disabled = false;
+          }
         });
 
         const mEffort = el('modalEffortSelect');

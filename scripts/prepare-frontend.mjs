@@ -83,6 +83,28 @@ const designParts = await Promise.all(
 );
 const submittedDesign = brotliDecompressSync(Buffer.concat(designParts)).toString("utf8");
 let windowsWorkspaceContent = submittedDesign;
+// Keep the packaged desktop HTML in sync with the maintained workspace source.
+// The Windows build starts from the compressed submitted design, not the checked-in
+// replik_workspace.html, so apply the profile-menu visibility/accessibility fix here too.
+const profileMenuStyles = `<style id="replik-profile-menu-fix">
+.sidebar-bottom{position:relative!important;z-index:45!important}
+.profile-popover{z-index:90!important;overflow-y:auto;overscroll-behavior:contain}
+.profile-popover.open{max-height:min(520px,calc(100vh - 120px))!important;opacity:1!important;pointer-events:auto!important;transform:translateY(0)!important}
+#openSettingsProfile{position:relative;z-index:46;pointer-events:auto}
+</style>`;
+if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-profile-menu-fix')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, profileMenuStyles + "</head>");
+}
+windowsWorkspaceContent = windowsWorkspaceContent.replace(
+  /(<button\b[^>]*\bid=["']openSettingsProfile["'][^>]*)(>)/i,
+  (full, opening, close) => {
+    let updated = opening;
+    if (!/\baria-haspopup=/.test(updated)) updated += ' aria-haspopup="true"';
+    if (!/\baria-controls=/.test(updated)) updated += ' aria-controls="profileDropdown"';
+    if (!/\baria-expanded=/.test(updated)) updated += ' aria-expanded="false"';
+    return updated + close;
+  }
+);
 if (!windowsWorkspaceContent.includes("/js/config.js")) {
   windowsWorkspaceContent = windowsWorkspaceContent.replace(
     /<\/head>/i,
