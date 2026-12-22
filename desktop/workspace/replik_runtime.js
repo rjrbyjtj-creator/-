@@ -855,75 +855,7 @@
         sendIconArrow.hidden = !hasText;
       });
 
-      function buildSampleReply(text, attachments) {
-        const isPersian = /[\u0600-\u06FF]/.test(text);
-        const projName = state.selectedProject || 'workspace';
-        const files = [];
-
-        if (/طراحی|صفحه|داشبورد|ui|سایت|dashboard|build|page|html/i.test(text)) {
-          files.push(registerArtifactFile({
-            name: 'DashboardPreview.html',
-            icon: '✨',
-            kind: 'html',
-            badge: 'HTML',
-            meta: 'Interactive UI',
-            content: '<div style="min-height:100vh;background:#0f1013;color:#f4f4f6;font-family:Inter,sans-serif;padding:20px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><div><div style="font-size:11px;color:#60a5fa;font-weight:600;text-transform:uppercase;">' + projName + '</div><div style="font-size:18px;font-weight:600;margin-top:2px;">Overview Metrics</div></div><span style="padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.14);color:#34d399;font-size:11px;font-weight:600;">Live</span></div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;"><div style="background:#191a1f;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px;"><div style="font-size:11px;color:#8e909e;">Active Sessions</div><div style="font-size:22px;font-weight:700;margin-top:4px;">2,480</div></div><div style="background:#191a1f;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px;"><div style="font-size:11px;color:#8e909e;">Latency</div><div style="font-size:22px;font-weight:700;margin-top:4px;">42 ms</div></div></div></div>'
-          }));
-        } else if (/کد|باگ|خطا|بررسی|code|review|bug|fix/i.test(text)) {
-          files.push(registerArtifactFile({
-            name: 'workspace-patch.ts',
-            icon: '🧩',
-            kind: 'code',
-            badge: 'TS',
-            meta: '24 lines',
-            content: '// Patch for ' + projName + '\nexport function syncWorkspaceLayout(viewportHeight: number) {\n  const minShell = Math.max(540, viewportHeight);\n  return {\n    shellHeight: minShell,\n    sidebarPinned: true,\n    composerDockShrink: 0\n  };\n}\n'
-          }));
-        } else if (attachments.length > 0 || /فایل|سند|گزارش|file|doc|summary|report/i.test(text)) {
-          files.push(registerArtifactFile({
-            name: attachments.length ? 'AttachmentSummary.md' : 'WorkspaceBrief.md',
-            icon: '📄',
-            kind: 'markdown',
-            badge: 'MD',
-            meta: 'Generated note',
-            content: '# ' + (attachments.length ? 'Attachment Review' : 'Workspace Brief') + '\n\n## Context\n- Project: ' + projName + '\n- Model: ' + state.model + ' (' + state.effort + ')\n' + (attachments.length ? '- Attached files: ' + attachments.map((a) => a.name).join(', ') + '\n' : '') + '\n## Next Step\nClick the Preview or Code tabs above to inspect or copy this artifact.'
-          }));
-        }
-
-        if (isPersian) {
-          let body = 'سلام! من استیچ هستم و الان به این فضای گفت‌وگو وصلم. پیام شما با مدل <strong>' + state.model + '</strong> دریافت شد.';
-          if (/طراحی|صفحه|داشبورد|ui|سایت/i.test(text)) {
-            body = 'حتماً! پیش‌نمایش ساختار صفحه را در <strong>' + projName + '</strong> آماده کردم؛ روی فایل زیر کلیک کنید تا در پنل سمت راست باز شود.';
-          } else if (/کد|باگ|خطا|بررسی/i.test(text)) {
-            body = 'فایل‌های <strong>' + projName + '</strong> را بررسی کردم و پچ پیشنهادی را آماده کردم. برای مشاهده روی فایل کلیک کنید.';
-          }
-          if (attachments.length) {
-            body += ' <span style="color:var(--text-secondary)">(' + attachments.length + ' پیوست دریافت شد)</span>';
-          }
-          return { dir: 'rtl', text: body, files };
-        }
-
-        let body = 'Hi! I’m Stitch, connected to this workspace with <strong>' + state.model + ' (' + state.effort + ')</strong>. ';
-        if (/dashboard|build|ui|page/i.test(text)) {
-          body += 'I’ve generated a live layout preview in <strong>' + projName + '</strong> — click the file below to inspect it in the right panel.';
-        } else if (/review|bug|fix/i.test(text)) {
-          body += 'I’ve prepared a targeted patch for the layout. Click the file card below to review it.';
-        } else if (files.length) {
-          body += 'Click the file card below to open it in the side preview panel.';
-        } else {
-          body += 'Tell me what you’d like to build or refine next.';
-        }
-        if (attachments.length) {
-          body += ' <span style="color:var(--text-secondary)">(' + attachments.length + ' attached)</span>';
-        }
-        return { dir: 'ltr', text: body, files };
-      }
-
-      const codexAvatarSvg =
-        '<svg width="16" height="16" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-          '<path d="M24 6c2.8 0 5 1.8 5.8 4.2 2.5-.6 5.2.6 6.4 3 1.2 2.3.5 5.1-1.5 6.8 2 1.7 2.7 4.5 1.5 6.8-1.2 2.4-3.9 3.6-6.4 3-.8 2.4-3 4.2-5.8 4.2s-5-1.8-5.8-4.2c-2.5.6-5.2-.6-6.4-3-1.2-2.3-.5-5.1 1.5-6.8-2-1.7-2.7-4.5-1.5-6.8 1.2-2.4 3.9-3.6 6.4-3C19 7.8 21.2 6 24 6z"></path>' +
-          '<polyline points="19 18 22.5 21.5 19 25"></polyline>' +
-          '<line x1="25" y1="25" x2="29" y2="25"></line>' +
-        '</svg>';
+      const replikAvatarHtml = '<img src="./skydive-logo.png" alt="REPLIK" width="18" height="18" style="object-fit:contain;">';
 
       const msgActionsHtml =
         '<div class="msg-actions" dir="ltr">' +
@@ -995,7 +927,7 @@
           node.className = 'msg-assistant';
           const avatar = document.createElement('div');
           avatar.className = 'msg-avatar';
-          avatar.innerHTML = codexAvatarSvg;
+          avatar.innerHTML = replikAvatarHtml;
           const body = document.createElement('div');
           body.className = 'msg-body';
           body.dir = /[\\u0600-\\u06FF]/.test(text) ? 'rtl' : 'auto';

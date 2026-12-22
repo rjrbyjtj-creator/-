@@ -201,7 +201,8 @@ test("submitted REPLIK chat design is merged with the live authenticated workspa
   const source = await readFile(workspacePath, "utf8");
   assert.match(source, /api\.browserTabs\(\)/);
   assert.match(source, /orbitActionProposal/);
-  assert.doesNotMatch(source, /buildSampleReply/);
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.doesNotMatch(runtime, /buildSampleReply|GPT-6 Astra|Codex-1/);
 });
 
 test("model selector sends real backend provider and model identifiers", async () => {
