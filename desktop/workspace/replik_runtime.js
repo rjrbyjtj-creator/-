@@ -567,6 +567,7 @@
       let orbitWakeTimer = null;
       let orbitWakeArmedUntil = 0;
       let orbitWakeBusy = false;
+      let orbitWakeGeneration = 0;
       let orbitMicPermissionGranted = false;
 
       async function enableOrbitMicrophonePermission() {
@@ -592,6 +593,7 @@
         try {
           window.speechSynthesis.cancel();
           const utterance = new SpeechSynthesisUtterance(clean);
+          utterance.onerror = event => window.REPLIK_ORBIT_HUD?.('پخش پاسخ صوتی در دسترس نیست: ' + (event?.error || 'خطای گفتار'));
           const isFa = state.settings.language === 'Persian';
           utterance.lang = isFa ? 'fa-IR' : 'en-US';
           utterance.rate = 1;
@@ -658,6 +660,7 @@
         try {
           const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
           const recorder = mime ? new MediaRecorder(orbitWakeStream, { mimeType: mime }) : new MediaRecorder(orbitWakeStream);
+          const generation = orbitWakeGeneration;
           orbitWakeRecorder = recorder;
           const chunks = [];
           recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
@@ -678,7 +681,7 @@
                 orbitWakeBusy = false;
               }
             }
-            if (orbitWakeActive) orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 120);
+            if (orbitWakeActive && generation === orbitWakeGeneration) orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 120);
           };
           recorder.start();
           orbitWakeTimer = window.setTimeout(() => {
@@ -711,6 +714,7 @@
           throw error;
         }
         orbitWakeStream = stream;
+        orbitWakeGeneration += 1;
         orbitWakeActive = true;
         orbitWakeArmedUntil = 0;
         stream.getAudioTracks().forEach(track => track.addEventListener('ended', stopOrbitWakeListening, { once: true }));
@@ -720,6 +724,7 @@
 
       function stopOrbitWakeListening() {
         orbitWakeActive = false;
+        orbitWakeGeneration += 1;
         orbitWakeArmedUntil = 0;
         if (orbitWakeTimer) window.clearTimeout(orbitWakeTimer);
         orbitWakeTimer = null;
