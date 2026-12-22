@@ -14,12 +14,12 @@
 
 ## Findings in the current ORBIT implementation
 1. The app already has a native Tauri permission authority and separate capability flags. Keep this; do not replace it with UI-only permissions.
-2. Gemini Live currently receives a JPEG still frame about every 1.4 seconds, capped to a 720px longest edge. This is not a continuous video stream and will feel unlike Skydive. It also means the model can miss fast UI changes.
-3. The microphone path uses Web Audio `ScriptProcessorNode` and manually resamples PCM. This is a legacy/deprecated browser API and should be replaced with AudioWorklet plus explicit frame pacing/backpressure.
-4. The desktop workspace has two overlapping voice implementations: the full Gemini Live path in `desktop/workspace/replik_runtime.js` and a separate recorder/transcription implementation in `desktop/orbit-live.js`. This creates conflicting entry points and makes it hard to know which voice stack is active. The workspace file is the active HUD path; the older panel should be retired or explicitly isolated.
+2. The desktop path now sends JPEG frames once per second with a 768px longest edge and drops frames under WebSocket backpressure. This matches the documented Gemini Live video sampling rate; it is still discrete 1 FPS input, not Skydive's continuous desktop video feed.
+3. The microphone path now prefers AudioWorklet, resamples off the UI thread to 16 kHz mono PCM16, and emits bounded 20 ms frames. A ScriptProcessor compatibility fallback remains for older WebView2 builds.
+4. `desktop/orbit-live.js` is a legacy panel file that is not included by the desktop packaging script. The active packaged HUD/runtime is `desktop/workspace/replik_runtime.js`, embedded by `scripts/prepare-frontend.mjs`. Keep the legacy file out of the package and remove it only after a repository-wide dependency scan.
 5. Live connection state is spread across many booleans and timers. A single explicit state machine (idle → requesting_permissions → connecting → ready → listening/responding → recovering → stopped) is needed to prevent stale callbacks and duplicate starts/stops.
 6. Current pointer control is intentionally limited to one monitor and full-monitor capture. Preserve this constraint until multi-monitor coordinate mapping is implemented and tested.
-7. Existing tests validate the JS bridge contract and Rust state, but do not exercise the Gemini Live protocol, audio packet framing, screenshot frame pacing, or the full start/stop/reconnect lifecycle.
+7. Existing tests now also exercise AudioWorklet PCM16 framing at 48 kHz input. Gemini Live WebSocket setup/teardown, real microphone devices, video-frame delivery, and the full start/stop/reconnect lifecycle still need integration coverage.
 8. CI test workflow should parse-check the large runtime and bridge scripts before running unit tests, so syntax regressions fail early.
 
 ## Recommended target architecture
@@ -34,14 +34,13 @@
 - Diagnostics: one redacted session trace showing permission, capture, microphone, websocket, model setup, action, and stop transitions. Never log auth tokens or raw private audio/video.
 
 ## Immediate work order
-1. Add parse checks to the desktop test command (implemented on this branch).
-2. Remove/disable the duplicate legacy voice panel so only one voice transport owns the microphone.
-3. Replace ScriptProcessorNode with AudioWorklet and add tests for PCM format/resampling/backpressure.
-4. Add explicit live-session state machine and deterministic teardown/reconnect.
-5. Add end-to-end protocol tests with a mocked WebSocket and a mocked native bridge.
-6. Upgrade screen transport from periodic stills toward bounded low-latency video streaming, preserving explicit screen-share consent.
-7. Add a visible action timeline and a persistent emergency-stop control.
-8. Build the Windows installer in CI, then require a real Windows laptop acceptance test for microphone, screen capture, pointer visibility, and action feedback.
+1. Add packaging/runtime parse checks and PCM AudioWorklet tests (implemented on this branch).
+2. Keep `desktop/orbit-live.js` excluded from the package until a repository-wide dependency scan confirms it can be removed.
+3. Add a single explicit live-session state machine and deterministic teardown/reconnect.
+4. Add end-to-end protocol tests with a mocked WebSocket and a mocked native bridge.
+5. Keep the Gemini Live screen feed at its supported 1 FPS cadence with bounded backpressure and explicit screen-share consent.
+6. Add a structured visible action timeline with step/confirm/done/failed events; preserve the always-available Stop button.
+7. Build the Windows installer in CI, then require a real Windows laptop acceptance test for microphone, screen capture, pointer visibility, and action feedback.
 
 ## Important validation boundary
 A successful GitHub Actions build can verify compilation and automated tests only. It cannot prove the physical Windows microphone, display picker, pointer overlay, GPU/audio devices, or installed permissions work on the user's laptop. Those require an actual device acceptance test.
