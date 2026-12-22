@@ -2323,6 +2323,47 @@
           refreshOrbitStatus();
         }
 
+        const orbitVoiceWakeButton = el('orbitVoiceWakeBtn');
+        const orbitVoiceStatusLabel = el('orbitVoiceStatus');
+        const refreshOrbitVoiceControls = () => {
+          if (orbitVoiceWakeButton) {
+            orbitVoiceWakeButton.textContent = orbitWakeActive
+              ? (state.settings.language === 'Persian' ? 'توقف شنود میکروفون' : 'Stop microphone listening')
+              : (state.settings.language === 'Persian' ? 'اجازه میکروفون و شروع شنود' : 'Allow microphone and start listening');
+            orbitVoiceWakeButton.setAttribute('aria-pressed', orbitWakeActive ? 'true' : 'false');
+          }
+          if (orbitVoiceStatusLabel) {
+            orbitVoiceStatusLabel.textContent = orbitWakeActive
+              ? (state.settings.language === 'Persian' ? 'میکروفون فعال · در انتظار «اوربیت»' : 'Microphone active · waiting for “ORBIT”')
+              : (state.settings.language === 'Persian' ? 'میکروفون خاموش است' : 'Microphone is off');
+          }
+        };
+        orbitVoiceWakeButton?.addEventListener('click', async () => {
+          orbitVoiceWakeButton.disabled = true;
+          try {
+            if (orbitWakeActive) {
+              stopOrbitWakeListening();
+            } else {
+              if (!Auth?.headers) throw new Error('ابتدا وارد حساب REPLIK شو تا سرویس تشخیص صدا در دسترس باشد.');
+              await startOrbitWakeListening();
+            }
+          } catch (error) {
+            const reason = error?.name === 'NotAllowedError'
+              ? 'اجازه میکروفون رد شد. مجوز Microphone را در تنظیمات حریم خصوصی ویندوز و برنامه بررسی کن.'
+              : error?.name === 'NotFoundError'
+                ? 'هیچ میکروفونی در ویندوز پیدا نشد.'
+                : error?.name === 'NotReadableError'
+                  ? 'میکروفون مشغول برنامه دیگری است یا ویندوز دسترسی را مسدود کرده است.'
+                  : (error?.message || String(error));
+            if (orbitVoiceStatusLabel) orbitVoiceStatusLabel.textContent = reason;
+            window.REPLIK_ORBIT_HUD?.(reason);
+          } finally {
+            orbitVoiceWakeButton.disabled = false;
+            refreshOrbitVoiceControls();
+          }
+        });
+        refreshOrbitVoiceControls();
+
         // Bind dynamic controls inside modal
         settingsBody.querySelectorAll('[data-color-mode]').forEach((btn) => {
           btn.addEventListener('click', () => {
