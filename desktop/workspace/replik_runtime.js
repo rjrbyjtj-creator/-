@@ -1870,7 +1870,7 @@
         if (heroHeading) heroHeading.textContent = isFa ? 'امروز چه چیزی بسازیم؟' : 'What should we build?';
         composerInput.placeholder = isFa ? 'هر دستوری بنویسید...' : 'Do anything';
         const translations = {
-          'General':'عمومی','Appearance':'ظاهر','Personalization':'شخصی‌سازی',
+          'Settings':'تنظیمات','General':'عمومی','Appearance':'ظاهر','Personalization':'شخصی‌سازی',
           'Local Environments':'محیط‌های محلی','Models & Reasoning':'مدل‌ها و استدلال',
           'Approval & Sandbox':'تأیید و محیط ایزوله','Plugins & Connectors':'افزونه‌ها و اتصال‌ها',
           'Data & Account':'داده‌ها و حساب','Language':'زبان',
@@ -1911,7 +1911,7 @@
         const reverseTranslations = Object.fromEntries(Object.entries(translations).map(([english, persian]) => [persian, english]));
         const translateSettings = () => {
           const persian = state.settings.language === 'Persian';
-          document.querySelectorAll('#settingsBody .setting-label, #settingsBody .setting-desc, #settingsBody button, #settingsBody .status-chip, #settingsModalTitle').forEach(node => {
+          document.querySelectorAll('.settings-nav-title, .settings-tab-btn span, #settingsBody .setting-label, #settingsBody .setting-desc, #settingsBody button, #settingsBody .status-chip, #settingsModalTitle').forEach(node => {
             const current = (node.textContent || '').trim();
             const next = persian ? translations[current] : reverseTranslations[current];
             if (next) node.textContent = next;
