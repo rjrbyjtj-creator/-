@@ -2143,11 +2143,28 @@
         const note = document.createElement('p');
         note.textContent = 'این فقط پیشنهاد است و هنوز اجرا نشده. برای اجرای آن باید خودت تأیید کنی.';
         note.style.opacity = '.75';
+        const timeline = document.createElement('ol');
+        timeline.setAttribute('aria-label', 'گزارش مراحل اجرای ORBIT');
+        timeline.style.cssText = 'display:grid;gap:6px;margin:10px 0 0;padding:0;list-style:none;font-size:12px;line-height:1.6;';
+        function recordActionEvent(kind, detail) {
+          const labels = { step: 'مرحله', confirm: 'تأیید', done: 'تکمیل', failed: 'ناموفق', cancelled: 'لغو' };
+          const marks = { step: '•', confirm: '✓', done: '✓', failed: '!', cancelled: '–' };
+          const item = document.createElement('li');
+          item.dataset.event = kind;
+          item.style.cssText = 'padding:5px 8px;border-radius:7px;background:var(--surface-primary,rgba(255,255,255,.035));overflow-wrap:anywhere;';
+          const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          item.textContent = marks[kind] + ' ' + time + ' · ' + labels[kind] + ': ' + detail;
+          if (kind === 'done' || kind === 'confirm') item.style.color = 'var(--success,#34d399)';
+          else if (kind === 'failed') item.style.color = 'var(--danger,#f87171)';
+          timeline.appendChild(item);
+          timeline.scrollTop = timeline.scrollHeight;
+        }
+        recordActionEvent('step', 'پیشنهاد از مدل دریافت شد؛ منتظر تأیید صریح کاربر است.');
         card.append(title, action);
         if (target.textContent) card.appendChild(target);
         card.append(reason);
         if (confirmation.textContent) card.appendChild(confirmation);
-        card.append(note);
+        card.append(note, timeline);
         if (['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) {
           const controls = document.createElement('div');
           controls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
@@ -2162,6 +2179,7 @@
           approve.addEventListener('click', async () => {
             approve.disabled = true;
             reject.disabled = true;
+            recordActionEvent('step', 'کاربر اجرای پیشنهاد را انتخاب کرد؛ دسترسی‌ها در حال بررسی هستند.');
             try {
               const api = window.REPLIK_ORBIT;
               const status = await api.getStatus();
@@ -2170,6 +2188,7 @@
               if (!status.session_active || (isPointerAction ? (!status.pointer_control || !status.screen_preview) : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست، مجوز موس یا پیش‌نمایش صفحه فعال نیست. ابتدا صفحه کامل نمایشگر را به اشتراک بگذار.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
               const approvalText = [action.textContent, reason.textContent, confirmation.textContent].filter(Boolean).join('\n');
               if (!window.confirm('این اقدام را با جزئیات زیر اجرا کنم؟\n\n' + approvalText)) throw new Error('اجرای پیشنهاد لغو شد.');
+              recordActionEvent('confirm', 'تأیید نهایی کاربر ثبت شد.');
               let result = null;
               if (isPointerAction) {
                 // The approval button and confirmation dialog are physical user
@@ -2177,6 +2196,7 @@
                 // the user. Wait for the configured idle hand-back instead of
                 // rejecting every approved pointer action immediately.
                 const handBackDeadline = Date.now() + 7000;
+                recordActionEvent('step', 'در انتظار واگذاری دوباره کنترل موس؛ حرکت و کلیدهای کاربر اولویت دارند.');
                 window.REPLIK_ORBIT_HUD?.('پس از تأیید، موس را رها کن تا کنترل به ORBIT برگردد.');
                 let pointerStatus = await api.getStatus();
                 while (pointerStatus.session_active && pointerStatus.pointer_control && pointerStatus.pointer_owner !== 'orbit' && Date.now() < handBackDeadline) {
@@ -2186,6 +2206,7 @@
                 if (!pointerStatus.session_active || !pointerStatus.pointer_control || pointerStatus.pointer_owner !== 'orbit') {
                   throw new Error('کنترل موس هنوز در اختیار کاربر است. پس از تأیید، موس و صفحه‌کلید را حدود دو ثانیه رها کن و دوباره تلاش کن.');
                 }
+                recordActionEvent('step', 'کنترل موس با رعایت اولویت ورودی کاربر به ORBIT برگشت.');
                 if (!Number.isInteger(proposal.x) || !Number.isInteger(proposal.y) || proposal.x < 0 || proposal.x > 1000 || proposal.y < 0 || proposal.y > 1000) throw new Error('مختصات هدف معتبر نیست؛ مدل باید x و y عدد صحیح بین ۰ تا ۱۰۰۰ ارائه کند.');
                 if (!orbitScreenStream || orbitScreenCaptureSurface !== 'monitor') throw new Error('برای کنترل نشانگر، پیش‌نمایش یک نمایشگر کامل را از تنظیمات ORBIT فعال کن؛ ضبط پنجره یا تب پشتیبانی نمی‌شود.');
                 const video = el('orbitScreenPreviewVideo');
@@ -2195,13 +2216,17 @@
                 const screenAspect = bounds.width / bounds.height;
                 const captureAspect = video.videoWidth / video.videoHeight;
                 if (!Number.isFinite(screenAspect) || Math.abs(screenAspect - captureAspect) > 0.02) throw new Error('ابعاد تصویر انتخاب‌شده با نمایشگر اصلی تطبیق ندارد؛ برای جلوگیری از کلیک اشتباه، عملیات متوقف شد.');
+                recordActionEvent('step', 'نشانگر در حال حرکت به مختصات هدف است.');
                 await api.movePointerRelative(proposal.x, proposal.y);
+                recordActionEvent('step', 'نشانگر به مختصات هدف رسید.');
                 if (proposal.action === 'click_primary') {
                   if (typeof proposal.target !== 'string' || !proposal.target.trim() || typeof proposal.confirmation !== 'string' || proposal.confirmation.trim().length < 8) throw new Error('کلیک بدون عنوان هدف و خلاصهٔ تأیید معتبر مجاز نیست.');
                   const latest = await api.getStatus();
                   if (!latest.session_active || !latest.pointer_control || latest.pointer_owner !== 'orbit') throw new Error('کنترل موس در حین آماده‌سازی به کاربر واگذار شد؛ کلیک لغو شد.');
+                  recordActionEvent('step', 'در حال ارسال کلیک اصلی روی هدف تأییدشده است.');
                   await api.clickPrimary();
                   result = { moved_to: { x: proposal.x, y: proposal.y }, clicked: proposal.target, confirmation_required: proposal.confirmation };
+                  recordActionEvent('step', 'کلیک اصلی ارسال شد.');
                 } else result = { moved_to: { x: proposal.x, y: proposal.y } };
               }
               else if (proposal.action === 'open_app') await api.openApp(proposal.app_id);
@@ -2213,17 +2238,23 @@
               else if (proposal.action === 'browser_inspect') result = await api.browserInspect(proposal.target_id);
               else if (proposal.action === 'browser_fill_textbox') result = await api.browserFillTextbox(proposal.target_id, proposal.index, proposal.text);
               else if (proposal.action === 'browser_click_control') result = await api.browserClickControl(proposal.target_id, proposal.index, proposal.label, proposal.confirmation);
+              if (!isPointerAction) recordActionEvent('step', 'درخواست اقدام به برنامهٔ مجاز ارسال شد.');
+              recordActionEvent('done', 'اقدام مورد تأیید تکمیل شد.');
               note.textContent = result === null ? 'درخواست اجرا به Chrome ارسال شد.' : 'نتیجه: ' + JSON.stringify(result);
               if (isBrowserAction) orbitBrowserContext = JSON.stringify({ action: proposal.action, result: result ?? { completed: true } }).slice(0, 24000);
               if (proposal.action === 'browser_fill_textbox' && result?.ok) note.textContent += ' (متن فقط وارد شد؛ ارسال نشد.)';
             } catch (error) {
-              note.textContent = 'اجرا انجام نشد: ' + (error?.message || String(error));
+              const message = error?.message || String(error);
+              if (/لغو شد|لغو/i.test(message)) recordActionEvent('cancelled', message);
+              else recordActionEvent('failed', message);
+              note.textContent = 'اجرا انجام نشد: ' + message;
               approve.disabled = false;
             }
           });
           reject.addEventListener('click', () => {
             approve.disabled = true;
             reject.disabled = true;
+            recordActionEvent('cancelled', 'پیشنهاد توسط کاربر رد شد؛ هیچ اقدامی اجرا نشد.');
             note.textContent = 'پیشنهاد توسط کاربر رد شد؛ هیچ اقدامی اجرا نشد.';
           });
           controls.append(approve, reject);
