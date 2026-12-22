@@ -79,6 +79,6 @@ mod tests {
     }
     #[test] fn search_query_is_percent_encoded() {
         assert_eq!(encode_query("hello world"), "hello%20world");
-        assert_eq!(encode_query("تلگرام"), "%D8%AA%D9%84%D8%DA%AF%D8%B1%D8%A7%D9%85");
+        assert_eq!(encode_query("تلگرام"), "%D8%AA%D9%84%DA%AF%D8%B1%D8%A7%D9%85");
     }
 }
