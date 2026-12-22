@@ -98,3 +98,13 @@ test("Windows workspace exposes explicit app-control permission and allowlisted 
   assert.match(html, /command\.startsWith\('url '/);
   assert.match(html, /api\.googleSearch\(query\)/);
 });
+
+test("Windows chat supports app-control mode without requiring a screen capture", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /let orbitAppMode = false/);
+  assert.match(html, /orbitAppMode = Boolean\(orbitStatus\.session_active && orbitStatus\.app_control\)/);
+  assert.match(html, /orbitAppMode: true/);
+  assert.match(html, /تأیید و اجرا/);
+  assert.match(html, /api\.openApp\(proposal\.app_id\)/);
+  assert.match(html, /api\.googleSearch\(proposal\.query\)/);
+});
