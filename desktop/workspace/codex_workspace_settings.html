@@ -5624,7 +5624,6 @@
               note.textContent = result === null ? 'درخواست اجرا به Chrome ارسال شد.' : 'نتیجه: ' + JSON.stringify(result);
               if (isBrowserAction) orbitBrowserContext = JSON.stringify({ action: proposal.action, result: result ?? { completed: true } }).slice(0, 24000);
               if (proposal.action === 'browser_fill_textbox' && result?.ok) note.textContent += ' (متن فقط وارد شد؛ ارسال نشد.)';
-              if (proposal.action === 'browser_click_control' && result?.send_button) note.textContent = 'دکمه ارسال کلیک شد؛ وضعیت ارسال را در خود صفحه بررسی کن.';
             } catch (error) {
               note.textContent = 'اجرا انجام نشد: ' + (error?.message || String(error));
               approve.disabled = false;
