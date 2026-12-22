@@ -841,6 +841,18 @@
         renderReplikMessage('assistant', modelText);
         void loadReplikHistory();
       }
+      async function submitOrbitVoiceCommand(rawCommand) {
+        const command = String(rawCommand || '').trim().slice(0, 2500);
+        if (!command) return;
+        if (replikBusy) {
+          window.REPLIK_ORBIT_HUD?.('یک پاسخ قبلی هنوز در حال تکمیل است؛ فرمان صوتی ارسال نشد. دوباره پس از پایان پاسخ بگو.');
+          throw new Error('پاسخ قبلی هنوز کامل نشده است؛ فرمان صوتی را دوباره تکرار کن.');
+        }
+        composerInput.value = command;
+        composerInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await sendMessage();
+      }
+
       async function finishOrbitLiveTurn() {
         const userText = orbitLiveUserTranscript.trim();
         const modelText = orbitLiveModelTranscript.trim();
