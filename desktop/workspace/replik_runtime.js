@@ -695,7 +695,7 @@
       function orbitLiveSendAudio(pcm) {
         const socket = orbitLiveSocket;
         if (!orbitLiveCallActive || !orbitLiveSetupReady || !socket || socket.readyState !== WebSocket.OPEN) return;
-        if (socket.bufferedAmount > 512000) return;
+        if (socket.bufferedAmount > 96000) return;
         try {
           socket.send(JSON.stringify({ realtimeInput: { audio: { data: orbitLiveBytesToBase64(pcm.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
         } catch (error) { console.warn('ORBIT Gemini Live audio send failed:', error); }
@@ -829,18 +829,19 @@
               socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 160000 ||
               !video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
           try {
-            const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+            // Gemini Live samples visual input at 1 FPS; 768px is the recommended frame edge.
+            const scale = Math.min(1, 768 / Math.max(video.videoWidth, video.videoHeight));
             const canvas = document.createElement('canvas');
             canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
             canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
             const context = canvas.getContext('2d', { alpha: false });
             if (!context) return;
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const data = canvas.toDataURL('image/jpeg', 0.38).split(',')[1];
+            const data = canvas.toDataURL('image/jpeg', 0.5).split(',')[1];
             if (!data || data.length > 180000) return;
             socket.send(JSON.stringify({ realtimeInput: { video: { mimeType: 'image/jpeg', data } } }));
           } catch (error) { console.warn('ORBIT Gemini Live screen frame failed:', error); }
-        }, 1400);
+        }, 1000);
       }
       function stopOrbitLiveScreenFrames() {
         if (orbitLiveScreenTimer) clearInterval(orbitLiveScreenTimer);
