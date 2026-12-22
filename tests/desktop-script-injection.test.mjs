@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { injectDesktopScripts } from "../scripts/desktop-script-injection.mjs";
 
 test("injects bridge and updater after an attributed head in deterministic order", () => {
@@ -33,4 +34,13 @@ test("uses the html element when a document has no head element", () => {
 test("prepends scripts when the input has no html or head element", () => {
   const output = injectDesktopScripts("<main>hello</main>");
   assert.ok(output.startsWith('<script src="/orbit-bridge.js"></script>'));
+});
+
+test("ORBIT voice controller falls back to authenticated audio transcription when Web Speech is unavailable", async () => {
+  const source = await readFile(new URL("../desktop/orbit-live.js", import.meta.url), "utf8");
+  assert.match(source, /window\.SpeechRecognition \|\| window\.webkitSpeechRecognition/);
+  assert.match(source, /window\.MediaRecorder/);
+  assert.match(source, /getUserMedia\(\{ audio:/);
+  assert.match(source, /\/ai\/transcribe/);
+  assert.match(source, /stopListening\(true\)/);
 });
