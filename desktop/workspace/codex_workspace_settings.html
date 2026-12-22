@@ -5544,6 +5544,7 @@
           return 'مجوز کنترل موس فعال شد. هر زمان موس را حرکت بدهی، کنترل فوراً به تو واگذار می‌شود.';
         }
         if (command === 'stop') {
+          orbitBrowserContext = '';
           stopOrbitScreenPreview();
           await api.stopAll();
           return 'توقف اضطراری انجام شد؛ نشست و همه مجوزهای ORBIT خاموش شدند.';
@@ -5795,6 +5796,7 @@
 
       function startNewChat() {
         replikConversationId = null;
+        orbitBrowserContext = "";
         state.messages = [];
         chatThread.innerHTML = '';
         closeArtifactPanel();
@@ -6257,6 +6259,7 @@
               if (!status.browser_control && !window.confirm('اجازه می‌دهی ORBIT در Chrome اختصاصی خود تب‌ها و عناصر قابل‌مشاهده را بررسی کند و در کادرهای متنی تایپ کند؟ ORBIT بدون تأیید جداگانه هیچ پیامی ارسال یا فرمی را ثبت نمی‌کند.')) {
                 orbitMessage.textContent = 'فعال‌سازی کنترل مرورگر لغو شد.';
               } else {
+                if (status.browser_control) orbitBrowserContext = '';
                 await orbitApi.setPermission('browser_control', !status.browser_control);
                 orbitMessage.textContent = status.browser_control ? 'مجوز کنترل مرورگر لغو شد.' : 'مجوز کنترل مرورگر فعال شد.';
               }
