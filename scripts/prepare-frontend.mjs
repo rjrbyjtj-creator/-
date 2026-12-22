@@ -150,9 +150,9 @@ if (!windowsWorkspaceContent.includes('data-stab="updates"')) {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"></path><path d="M4 17v-5h5"></path><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"></path></svg>
           <span>Version &amp; Updates</span>
         </button>`;
-  const accountButton = /(<button\\b(?=[^>]*data-stab=["']account["'])[\\s\\S]*?<\\/button>)/i;
+  const accountButton = /(<button\b(?=[^>]*data-stab=["']account["'])[\s\S]*?<\/button>)/i;
   if (!accountButton.test(windowsWorkspaceContent)) throw new Error("Could not find settings navigation to add Version & Updates.");
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(accountButton, `$1\\n${updatesNavButton}`);
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(accountButton, "$1\n" + updatesNavButton);
 }
 const modelDropdownMarkup = `<div id="modelDropdown" class="popover-menu right-aligned" hidden>
   <button class="popover-item" type="button" data-model="gemini" data-model-id="gemini-3.8-flash" data-model-label="Gemini 3.8 Flash" data-provider-label="Google">
