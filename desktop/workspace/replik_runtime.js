@@ -1854,7 +1854,12 @@
             environments:'محیط‌های محلی', models:'مدل‌ها و استدلال',
             approval:'تأیید و محیط ایزوله', connectors:'افزونه‌ها و اتصال‌ها', account:'داده‌ها و حساب'
           };
-          if (settingsModalTitle) settingsModalTitle.textContent = persian ? (titles[state.settingsTab] || 'تنظیمات') : (tabTitles[state.settingsTab] || 'Settings');
+          const englishTitles = {
+            general:'General', appearance:'Appearance', personalization:'Personalization',
+            environments:'Local Environments', models:'Models & Reasoning',
+            approval:'Approval & Sandbox', connectors:'Plugins & Connectors', account:'Data & Account'
+          };
+          if (settingsModalTitle) settingsModalTitle.textContent = persian ? (titles[state.settingsTab] || 'تنظیمات') : (englishTitles[state.settingsTab] || 'Settings');
         };
         translateSettings();
         if (window.MutationObserver && settingsBody && !window.__replikOrbitLanguageObserver) {
