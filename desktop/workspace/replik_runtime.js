@@ -560,6 +560,149 @@
       let orbitVoiceChunks = [];
       let orbitVoiceBusy = false;
       let orbitVoiceDiscard = false;
+      let orbitWakeActive = false;
+      let orbitWakeStream = null;
+      let orbitWakeRecorder = null;
+      let orbitWakeTimer = null;
+      let orbitWakeArmedUntil = 0;
+      let orbitWakeBusy = false;
+
+      function speakOrbitReply(text) {
+        if (!orbitWakeActive || !state.settings.voiceReplies || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return false;
+        const clean = String(text || '').replace(/<[^>]*>/g, ' ').replace(/[*_#>]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 900);
+        if (!clean) return false;
+        try {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(clean);
+          const isFa = state.settings.language === 'Persian';
+          utterance.lang = isFa ? 'fa-IR' : 'en-US';
+          utterance.rate = 1;
+          const voices = window.speechSynthesis.getVoices?.() || [];
+          const preferred = voices.find(voice => voice.lang?.toLowerCase().startsWith(isFa ? 'fa' : 'en'));
+          if (preferred) utterance.voice = preferred;
+          window.speechSynthesis.speak(utterance);
+          return true;
+        } catch (error) {
+          window.REPLIK_ORBIT_HUD?.('پخش پاسخ صوتی ناموفق بود: ' + (error?.message || error));
+          return false;
+        }
+      }
+
+      async function transcribeOrbitWakeChunk(blob) {
+        const response = await fetch(API_BASE_URL + '/ai/transcribe', {
+          method: 'POST',
+          headers: { ...Auth.headers(), 'Content-Type': (blob.type || 'audio/webm').split(';')[0] },
+          body: blob
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.ok || typeof data.text !== 'string') {
+          throw new Error(data.message || 'تبدیل گفتار به متن ناموفق بود.');
+        }
+        return data.text.trim();
+      }
+
+      async function acceptOrbitWakeText(rawText) {
+        const text = String(rawText || '').replace(/[ي]/g, 'ی').replace(/[ك]/g, 'ک').trim();
+        if (!text) return;
+        window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'تشخیص صدا: ' : 'Recognized: ') + text.slice(0, 150));
+        const normalized = text.toLocaleLowerCase();
+        const wakeMatch = /اوربیت|اُربیت|\borbit\b/i.exec(normalized);
+        if (wakeMatch) {
+          const command = text.slice(wakeMatch.index + wakeMatch[0].length).replace(/^[\s،,:;.!؟-]+/, '').trim();
+          if (command) {
+            await submitOrbitVoiceCommand(command);
+          } else {
+            orbitWakeArmedUntil = Date.now() + 12000;
+            window.REPLIK_ORBIT_HUD?.(state.settings.language === 'Persian' ? 'جانم؟ بگو چه کاری انجام بدهم.' : 'I am listening. What should I do?');
+            speakOrbitReply('جانم؟ بگو چه کاری انجام بدهم.');
+          }
+          return;
+        }
+        if (Date.now() < orbitWakeArmedUntil) await submitOrbitVoiceCommand(text);
+      }
+
+      async function submitOrbitVoiceCommand(command) {
+        const clean = String(command || '').trim();
+        if (!clean || replikBusy) return;
+        orbitWakeArmedUntil = 0;
+        window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'در حال انجام درخواست: ' : 'Working on: ') + clean.slice(0, 140));
+        composerInput.value = clean;
+        composerInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await sendMessage();
+      }
+
+      function startOrbitWakeChunk() {
+        if (!orbitWakeActive || !orbitWakeStream || orbitWakeBusy) return;
+        try {
+          const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
+          const recorder = mime ? new MediaRecorder(orbitWakeStream, { mimeType: mime }) : new MediaRecorder(orbitWakeStream);
+          orbitWakeRecorder = recorder;
+          const chunks = [];
+          recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+          recorder.onerror = event => {
+            window.REPLIK_ORBIT_HUD?.('خطای ضبط میکروفون: ' + (event.error?.message || 'unknown'));
+          };
+          recorder.onstop = async () => {
+            if (orbitWakeRecorder === recorder) orbitWakeRecorder = null;
+            const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+            if (orbitWakeActive && blob.size >= 1200) {
+              orbitWakeBusy = true;
+              try {
+                const spoken = await transcribeOrbitWakeChunk(blob);
+                if (spoken) await acceptOrbitWakeText(spoken);
+              } catch (error) {
+                window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'خطای تشخیص صدا: ' : 'Voice recognition error: ') + (error?.message || error));
+              } finally {
+                orbitWakeBusy = false;
+              }
+            }
+            if (orbitWakeActive) orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 120);
+          };
+          recorder.start();
+          orbitWakeTimer = window.setTimeout(() => {
+            if (recorder.state !== 'inactive') {
+              try { recorder.stop(); } catch (_) {}
+            }
+          }, 3400);
+        } catch (error) {
+          stopOrbitWakeListening();
+          window.REPLIK_ORBIT_HUD?.('ضبط میکروفون شروع نشد: ' + (error?.message || error));
+        }
+      }
+
+      async function startOrbitWakeListening() {
+        if (orbitWakeActive) return;
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+          throw new Error('ضبط میکروفون در این نسخه دسکتاپ پشتیبانی نمی‌شود.');
+        }
+        // This explicit button click triggers the Windows/WebView microphone permission request.
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false
+        });
+        orbitWakeStream = stream;
+        orbitWakeActive = true;
+        orbitWakeArmedUntil = 0;
+        stream.getAudioTracks().forEach(track => track.addEventListener('ended', stopOrbitWakeListening, { once: true }));
+        window.REPLIK_ORBIT_HUD?.('میکروفون فعال است؛ بگو «اوربیت» تا پاسخ بدهم.');
+        startOrbitWakeChunk();
+      }
+
+      function stopOrbitWakeListening() {
+        orbitWakeActive = false;
+        orbitWakeArmedUntil = 0;
+        if (orbitWakeTimer) window.clearTimeout(orbitWakeTimer);
+        orbitWakeTimer = null;
+        const recorder = orbitWakeRecorder;
+        orbitWakeRecorder = null;
+        if (recorder && recorder.state !== 'inactive') {
+          try { recorder.stop(); } catch (_) {}
+        }
+        if (orbitWakeStream) orbitWakeStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+        orbitWakeStream = null;
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        window.REPLIK_ORBIT_HUD?.('شنود ORBIT خاموش شد.');
+      }
 
       async function toggleORBIT(force) {
         const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
