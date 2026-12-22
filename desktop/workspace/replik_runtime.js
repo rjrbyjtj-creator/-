@@ -1150,6 +1150,7 @@
           const finish = value => {
             if (settled) return;
             settled = true;
+            document.removeEventListener('keydown', onEscape);
             backdrop.remove();
             resolve(value);
           };
