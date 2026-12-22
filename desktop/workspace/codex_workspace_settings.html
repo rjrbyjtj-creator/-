@@ -5454,7 +5454,7 @@
         const command = (match[1] || 'help').trim().toLowerCase();
         const api = window.REPLIK_ORBIT;
         if (!api) return 'فرمان‌های ORBIT فقط در نسخه دسکتاپ REPLIK در دسترس هستند.';
-        if (command === 'help') return 'فرمان‌های ORBIT: /orbit status ، /orbit start ، /orbit apps on ، /orbit apps off ، /orbit open chrome|telegram|notepad|calculator|explorer|paint ، /orbit search عبارت ، /orbit url https://… ، /orbit pointer on/off ، /orbit stop';
+        if (command === 'help') return 'فرمان‌های ORBIT: /orbit status ، /orbit start ، /orbit apps on ، /orbit apps off ، /orbit open chrome|telegram|notepad|calculator|explorer|paint ، /orbit search عبارت ، /orbit url https://… ، /orbit browser start ، /orbit browser tabs ، /orbit browser inspect <tabId> ، /orbit browser go <tabId> <url> ، /orbit browser fill <tabId> <index> <text> ، /orbit pointer on/off ، /orbit stop';
         if (command === 'status') {
           const s = await api.getStatus();
           return [
@@ -5497,6 +5497,37 @@
           const url = rawCommand.trim().replace(/^\/orbit\\s+/i, '').slice(4).trim();
           await api.openUrl(url);
           return 'درخواست بازکردن نشانی ارسال شد.';
+        }
+        if (command === 'browser start') {
+          const s = await api.getStatus();
+          if (!s.session_active || !s.app_control) return 'ابتدا نشست را فعال و مجوز برنامه‌ها را از تنظیمات ORBIT روشن کن.';
+          await api.startBrowser();
+          return 'Chrome اختصاصی ORBIT آماده شد. این مرورگر از پروفایل جداگانه استفاده می‌کند.';
+        }
+        if (command === 'browser tabs') {
+          const tabs = await api.browserTabs();
+          return 'تب‌های Chrome:\\n' + JSON.stringify(tabs, null, 2);
+        }
+        if (command.startsWith('browser inspect ')) {
+          const tabId = rawCommand.trim().split(/\\s+/)[3];
+          if (!tabId) return 'شناسه تب را وارد کن: /orbit browser inspect <tabId>';
+          const controls = await api.browserInspect(tabId);
+          return 'عناصر قابل‌مشاهده صفحه (حداکثر ۶۰ مورد):\\n' + JSON.stringify(controls, null, 2);
+        }
+        if (command.startsWith('browser go ')) {
+          const parts = rawCommand.trim().split(/\\s+/);
+          if (parts.length < 5) return 'نشانی را کامل وارد کن: /orbit browser go <tabId> <https://...>';
+          await api.browserNavigate(parts[3], parts.slice(4).join(' '));
+          return 'درخواست جابه‌جایی تب به نشانی داده شد.';
+        }
+        if (command.startsWith('browser fill ')) {
+          const parts = rawCommand.trim().split(/\\s+/);
+          if (parts.length < 6) return 'متن را کامل وارد کن: /orbit browser fill <tabId> <index> <text>';
+          const index = Number(parts[4]);
+          if (!Number.isInteger(index)) return 'شماره کادر باید عدد صحیح باشد.';
+          const result = await api.browserFillTextbox(parts[3], index, parts.slice(5).join(' '));
+          if (!result?.ok) return 'کادر متنی پیدا نشد یا قابل ویرایش نبود: ' + JSON.stringify(result);
+          return 'متن در کادر وارد شد؛ هیچ دکمه‌ای فشرده و هیچ پیامی ارسال نشد.';
         }
         if (command === 'pointer off') {
           await api.setPermission('pointer_control', false);
