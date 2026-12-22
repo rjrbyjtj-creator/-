@@ -571,8 +571,17 @@
           state.skydiveActive = true;
           skydiveBtn.classList.add('active');
           mainArea.classList.toggle('skydive-watching', Boolean(state.settings.skydiveVision));
-          el('skydiveStatusText').textContent = 'Connected';
-          showToast('اتصال موتور دسکتاپ ORBIT برقرار شد.');
+          const granted = [];
+          if (status.app_control) granted.push('برنامه‌ها');
+          if (status.browser_control) granted.push('مرورگر');
+          if (status.pointer_control) granted.push('موس');
+          if (status.screen_preview) granted.push('نمایش صفحه');
+          el('skydiveStatusText').textContent = granted.length
+            ? 'Connected · ' + granted.join('، ')
+            : 'Session ready · permissions off';
+          showToast(granted.length
+            ? 'ORBIT متصل است؛ دسترسی‌های فعال: ' + granted.join('، ')
+            : 'نشست ORBIT آماده است. برای استفاده، مجوز هر قابلیت را از تنظیمات فعال کن.');
         } catch (error) {
           state.skydiveActive = false;
           skydiveBtn.classList.remove('active');
