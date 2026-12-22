@@ -1,5 +1,5 @@
-//! Windows-only physical mouse activity monitor for ORBIT.
-//! The hook exists only while the user has explicitly enabled pointer_control.
+//! Windows-only physical input monitor for ORBIT.
+//! Mouse and keyboard hooks exist only while the user has explicitly enabled pointer_control.
 
 use std::{
     sync::{mpsc::{sync_channel, SyncSender, TryRecvError}, Arc, Mutex, OnceLock, atomic::{AtomicBool, AtomicU64, Ordering}},
@@ -11,9 +11,10 @@ use windows_sys::Win32::{
     System::LibraryLoader::GetModuleHandleW,
     UI::WindowsAndMessaging::{
         CallNextHookEx, DispatchMessageW, PeekMessageW, SetWindowsHookExW,
-        TranslateMessage, UnhookWindowsHookEx, HHOOK, MSLLHOOKSTRUCT,
-        LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED, PM_REMOVE, WH_MOUSE_LL,
-        WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+        TranslateMessage, UnhookWindowsHookEx, HHOOK, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT,
+        LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED, LLKHF_INJECTED, LLKHF_LOWER_IL_INJECTED,
+        PM_REMOVE, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN,
+        WM_SYSKEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
         WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
         WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, MSG,
     },
@@ -56,19 +57,42 @@ fn is_human_mouse_activity(message: u32, flags: u32) -> bool {
     is_mouse_activity(message) && flags & injected == 0
 }
 
+fn is_keyboard_activity(message: u32) -> bool {
+    matches!(message, WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP)
+}
+
+fn is_human_keyboard_activity(message: u32, flags: u32) -> bool {
+    let injected = LLKHF_INJECTED | LLKHF_LOWER_IL_INJECTED;
+    is_keyboard_activity(message) && flags & injected == 0
+}
+
+fn note_physical_input() {
+    // Set the lock-free action gate before notifying the state worker.
+    HUMAN_INPUT_EPOCH.fetch_add(1, Ordering::AcqRel);
+    HUMAN_OVERRIDE_ACTIVE.store(true, Ordering::Release);
+    if let Ok(slot) = sender_slot().lock() {
+        if let Some(sender) = slot.as_ref() {
+            // Coalesce bursts: one pending event is enough to yield ownership.
+            let _ = sender.try_send(());
+        }
+    }
+}
+
 unsafe extern "system" fn low_level_mouse_proc(code: i32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
     if code >= 0 {
         let event = &*(l_param as *const MSLLHOOKSTRUCT);
         if is_human_mouse_activity(w_param as u32, event.flags) {
-            // Set the lock-free action gate before notifying the state worker.
-            HUMAN_INPUT_EPOCH.fetch_add(1, Ordering::AcqRel);
-            HUMAN_OVERRIDE_ACTIVE.store(true, Ordering::Release);
-            if let Ok(slot) = sender_slot().lock() {
-                if let Some(sender) = slot.as_ref() {
-                    // Coalesce bursts: one pending event is enough to yield ownership.
-                    let _ = sender.try_send(());
-                }
-            }
+            note_physical_input();
+        }
+    }
+    CallNextHookEx(std::ptr::null_mut(), code, w_param, l_param)
+}
+
+unsafe extern "system" fn low_level_keyboard_proc(code: i32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
+    if code >= 0 {
+        let event = &*(l_param as *const KBDLLHOOKSTRUCT);
+        if is_human_keyboard_activity(w_param as u32, event.flags) {
+            note_physical_input();
         }
     }
     CallNextHookEx(std::ptr::null_mut(), code, w_param, l_param)
@@ -111,8 +135,16 @@ impl MouseHookHandle {
                     let _ = ready_tx.send(Err(format!("نصب پایشگر ورودی موس ویندوز ناموفق بود (کد {code}).")));
                     return;
                 }
+                let keyboard_hook: HHOOK = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(low_level_keyboard_proc), module, 0) };
+                if keyboard_hook.is_null() {
+                    unsafe { UnhookWindowsHookEx(hook); }
+                    if let Ok(mut slot) = sender_slot().lock() { *slot = None; }
+                    let code = unsafe { GetLastError() };
+                    let _ = ready_tx.send(Err(format!("نصب پایشگر ورودی صفحه‌کلید ویندوز ناموفق بود (کد {code}).")));
+                    return;
+                }
 
-                // A message queue must exist on this thread for WH_MOUSE_LL callbacks.
+                // A message queue must exist on this thread for both low-level hooks.
                 let mut message: MSG = unsafe { std::mem::zeroed() };
                 unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE); }
                 let _ = ready_tx.send(Ok(()));
@@ -162,7 +194,10 @@ impl MouseHookHandle {
                 }
 
                 if let Ok(mut slot) = sender_slot().lock() { *slot = None; }
-                unsafe { UnhookWindowsHookEx(hook); }
+                unsafe {
+                    UnhookWindowsHookEx(keyboard_hook);
+                    UnhookWindowsHookEx(hook);
+                }
             })
             .map_err(|error| format!("ساخت نخ پایشگر موس ناموفق بود: {error}"))?;
 
@@ -184,9 +219,9 @@ impl Drop for MouseHookHandle {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_human_mouse_activity, is_mouse_activity};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_MOUSEWHEEL};
+    use super::{is_human_keyboard_activity, is_human_mouse_activity, is_keyboard_activity, is_mouse_activity};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{LLKHF_INJECTED, LLKHF_LOWER_IL_INJECTED, LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_MOUSEWHEEL};
 
     #[test]
     fn unprocessed_human_input_epoch_keeps_action_gate_closed() {
@@ -210,5 +245,18 @@ mod tests {
         assert!(!is_human_mouse_activity(WM_MOUSEMOVE, LLMHF_INJECTED));
         assert!(!is_human_mouse_activity(WM_MOUSEMOVE, LLMHF_LOWER_IL_INJECTED));
         assert!(!is_human_mouse_activity(0x0100, 0));
+    }
+
+    #[test]
+    fn physical_keyboard_input_also_yields_pointer_control() {
+        assert!(is_keyboard_activity(WM_KEYDOWN));
+        assert!(is_keyboard_activity(WM_KEYUP));
+        assert!(is_keyboard_activity(WM_SYSKEYDOWN));
+        assert!(is_keyboard_activity(WM_SYSKEYUP));
+        assert!(is_human_keyboard_activity(WM_KEYDOWN, 0));
+        assert!(is_human_keyboard_activity(WM_SYSKEYDOWN, 0));
+        assert!(!is_human_keyboard_activity(WM_KEYDOWN, LLKHF_INJECTED));
+        assert!(!is_human_keyboard_activity(WM_KEYDOWN, LLKHF_LOWER_IL_INJECTED));
+        assert!(!is_human_keyboard_activity(0x0100, 0));
     }
 }
