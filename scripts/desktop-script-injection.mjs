@@ -14,9 +14,6 @@ export function injectDesktopScripts(content) {
   if (!content.includes("/desktop-updater.js")) {
     tags.push('<script defer src="/desktop-updater.js"></script>');
   }
-  if (!content.includes("/orbit-live.js")) {
-    tags.push('<script defer src="/orbit-live.js"></script>');
-  }
   if (!tags.length) return content;
 
   return content.slice(0, insertionPoint) +
