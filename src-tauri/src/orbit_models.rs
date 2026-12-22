@@ -47,7 +47,7 @@ fn validate_loopback_url(value: &str) -> Result<String, String> {
     }
     let authority = rest.split('/').next().unwrap_or_default();
     let host = authority.split(':').next().unwrap_or_default();
-    let allowed = host == "localhost" || host == "127.0.0.1" || authority.starts_with("[::1]");
+    let allowed = host == "localhost" || host == "127.0.0.1" || authority == "[::1]" || authority.starts_with("[::1]:");
     if !allowed {
         return Err("برای امنیت، موتور محلی فقط به localhost و loopback متصل می‌شود.".into());
     }
