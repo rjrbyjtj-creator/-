@@ -569,6 +569,27 @@
       let orbitWakeBusy = false;
       let orbitWakeGeneration = 0;
       let orbitMicPermissionGranted = false;
+      let orbitLiveCallActive = false;
+      let orbitLiveSocket = null;
+      let orbitLiveSessionId = null;
+      let orbitLiveSetupReady = false;
+      let orbitLiveInputContext = null;
+      let orbitLiveMicStream = null;
+      let orbitLiveMicSource = null;
+      let orbitLiveProcessor = null;
+      let orbitLiveSilentGain = null;
+      let orbitLiveOutputContext = null;
+      let orbitLiveNextAudioTime = 0;
+      let orbitLiveAudioSources = [];
+      let orbitLiveScreenTimer = null;
+      let orbitLiveHeartbeatTimer = null;
+      let orbitLiveHeartbeatInFlight = false;
+      let orbitLiveHeartbeatFailures = 0;
+      let orbitLiveUserTranscript = '';
+      let orbitLiveModelTranscript = '';
+      let orbitLiveSaving = false;
+      let orbitLiveSuppressOutput = false;
+      let orbitLiveGeneration = 0;
 
       async function enableOrbitMicrophonePermission() {
         const api = window.REPLIK_ORBIT;
@@ -587,7 +608,7 @@
       }
 
       function speakOrbitReply(text) {
-        if (!orbitWakeActive || !state.settings.voiceReplies || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return false;
+        if (orbitLiveCallActive || !orbitWakeActive || !state.settings.voiceReplies || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return false;
         const clean = String(text || '').replace(/<[^>]*>/g, ' ').replace(/[*_#>]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 900);
         if (!clean) return false;
         try {
@@ -608,161 +629,630 @@
         }
       }
 
-      async function transcribeOrbitWakeChunk(blob) {
-        const response = await fetch(API_BASE_URL + '/ai/transcribe', {
-          method: 'POST',
-          headers: { ...Auth.headers(), 'Content-Type': (blob.type || 'audio/webm').split(';')[0] },
-          body: blob
+      async function closeLiveSessionById(sessionId) {
+        if (!sessionId || typeof API_BASE_URL === 'undefined' || typeof Auth === 'undefined' || !Auth.get()) return;
+        try {
+          await fetch(API_BASE_URL + '/ai/voice/session/close', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...Auth.headers() },
+            body: JSON.stringify({ sessionId }),
+            keepalive: true
+          });
+        } catch (_) {}
+      }
+      function orbitLiveAppendTranscript(current, chunk) {
+        const nextText = String(chunk || '').trim();
+        if (!nextText) return current;
+        if (!current) return nextText;
+        if (nextText === current || current.endsWith(nextText)) return current;
+        if (nextText.startsWith(current)) return nextText;
+        if (current.startsWith(nextText)) return current;
+        return current + ' ' + nextText;
+      }
+      function orbitLiveExtractCommand(text) {
+        const source = String(text || '').replace(/[ي]/g, 'ی').replace(/[ك]/g, 'ک').trim();
+        const match = /اوربیت|اُربیت|orbit/i.exec(source);
+        return match ? source.slice(match.index + match[0].length).replace(/^[\s،,:;.!؟-]+/, '').trim() : '';
+      }
+      function orbitLiveFloatToPcm16(input) {
+        const output = new Int16Array(input.length);
+        for (let i = 0; i < input.length; i += 1) {
+          const sample = Math.max(-1, Math.min(1, input[i]));
+          output[i] = sample < 0 ? sample * 32768 : sample * 32767;
+        }
+        return output;
+      }
+      function orbitLiveResample(input, sourceRate, targetRate) {
+        if (sourceRate === targetRate) return input;
+        const ratio = sourceRate / targetRate;
+        const output = new Float32Array(Math.max(1, Math.round(input.length / ratio)));
+        for (let i = 0; i < output.length; i += 1) {
+          const position = i * ratio;
+          const index = Math.floor(position);
+          const fraction = position - index;
+          const left = input[index] || 0;
+          const right = input[index + 1] === undefined ? left : input[index + 1];
+          output[i] = left + (right - left) * fraction;
+        }
+        return output;
+      }
+      function orbitLiveBytesToBase64(buffer) {
+        const bytes = new Uint8Array(buffer);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        }
+        return btoa(binary);
+      }
+      function orbitLiveBase64ToPcm16(encoded) {
+        const binary = atob(encoded);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        const aligned = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        return new Int16Array(aligned);
+      }
+      function orbitLiveSendAudio(pcm) {
+        const socket = orbitLiveSocket;
+        if (!orbitLiveCallActive || !orbitLiveSetupReady || !socket || socket.readyState !== WebSocket.OPEN) return;
+        if (socket.bufferedAmount > 512000) return;
+        try {
+          socket.send(JSON.stringify({ realtimeInput: { audio: { data: orbitLiveBytesToBase64(pcm.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
+        } catch (error) { console.warn('ORBIT Gemini Live audio send failed:', error); }
+      }
+      function orbitLiveClearPlayback() {
+        orbitLiveAudioSources.forEach(source => { try { source.stop(); } catch (_) {} });
+        orbitLiveAudioSources = [];
+        orbitLiveNextAudioTime = orbitLiveOutputContext ? orbitLiveOutputContext.currentTime : 0;
+      }
+      function orbitLivePlayAudio(encoded, mimeType) {
+        if (orbitLiveSuppressOutput || !orbitLiveCallActive || !orbitLiveOutputContext) return;
+        try {
+          const context = orbitLiveOutputContext;
+          if (context.state !== 'running') void context.resume();
+          const pcm = orbitLiveBase64ToPcm16(encoded);
+          if (!pcm.length) return;
+          const rateMatch = String(mimeType || '').match(/rate=(\d+)/i);
+          const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+          const buffer = context.createBuffer(1, pcm.length, sampleRate);
+          const channel = buffer.getChannelData(0);
+          for (let i = 0; i < pcm.length; i += 1) channel[i] = pcm[i] / 32768;
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.connect(context.destination);
+          const now = context.currentTime;
+          if (orbitLiveNextAudioTime < now - 0.08) orbitLiveNextAudioTime = now + 0.03;
+          source.start(orbitLiveNextAudioTime);
+          orbitLiveNextAudioTime += buffer.duration;
+          orbitLiveAudioSources.push(source);
+          source.onended = () => { orbitLiveAudioSources = orbitLiveAudioSources.filter(item => item !== source); };
+        } catch (error) {
+          console.error('ORBIT Gemini Live audio playback failed:', error);
+          window.REPLIK_ORBIT_HUD?.('پخش صدای Gemini ناموفق بود: ' + (error?.message || error));
+        }
+      }
+      function stopOrbitLiveMicrophone() {
+        if (orbitLiveProcessor) { orbitLiveProcessor.disconnect(); orbitLiveProcessor.onaudioprocess = null; orbitLiveProcessor = null; }
+        if (orbitLiveMicSource) { orbitLiveMicSource.disconnect(); orbitLiveMicSource = null; }
+        if (orbitLiveSilentGain) { orbitLiveSilentGain.disconnect(); orbitLiveSilentGain = null; }
+        if (orbitLiveMicStream) { orbitLiveMicStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} }); orbitLiveMicStream = null; }
+        if (orbitLiveInputContext) { orbitLiveInputContext.close().catch(() => {}); orbitLiveInputContext = null; }
+      }
+      async function startOrbitLiveMicrophone() {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('دسترسی به میکروفون در این محیط دسکتاپ در دسترس نیست.');
+        orbitLiveMicStream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, latency: 0.02 },
+          video: false
         });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.ok || typeof data.text !== 'string') {
-          throw new Error(data.message || 'تبدیل گفتار به متن ناموفق بود.');
-        }
-        return data.text.trim();
+        orbitLiveInputContext = new (window.AudioContext || window.webkitAudioContext)();
+        await orbitLiveInputContext.resume();
+        if (orbitLiveInputContext.state !== 'running') throw new Error('میکروفون آماده نشد؛ مجوز ورودی صدا را بررسی کن.');
+        orbitLiveMicSource = orbitLiveInputContext.createMediaStreamSource(orbitLiveMicStream);
+        orbitLiveProcessor = orbitLiveInputContext.createScriptProcessor(4096, 1, 1);
+        orbitLiveSilentGain = orbitLiveInputContext.createGain();
+        orbitLiveSilentGain.gain.value = 0;
+        orbitLiveProcessor.onaudioprocess = event => {
+          if (!orbitLiveCallActive || !orbitLiveSetupReady) return;
+          const sampled = orbitLiveResample(event.inputBuffer.getChannelData(0), orbitLiveInputContext.sampleRate, 16000);
+          orbitLiveSendAudio(orbitLiveFloatToPcm16(sampled));
+        };
+        orbitLiveMicSource.connect(orbitLiveProcessor);
+        orbitLiveProcessor.connect(orbitLiveSilentGain);
+        orbitLiveSilentGain.connect(orbitLiveInputContext.destination);
+        orbitLiveMicStream.getAudioTracks().forEach(track => track.addEventListener('ended', () => {
+          if (orbitLiveCallActive) { window.REPLIK_ORBIT_HUD?.('اتصال میکروفون قطع شد.'); void stopOrbitLiveCall(); }
+        }, { once: true }));
       }
-
-      async function acceptOrbitWakeText(rawText) {
-        const text = String(rawText || '').replace(/[ي]/g, 'ی').replace(/[ك]/g, 'ک').trim();
-        if (!text) return;
-        window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'تشخیص صدا: ' : 'Recognized: ') + text.slice(0, 150));
-        const normalized = text.toLocaleLowerCase();
-        const wakeMatch = /اوربیت|اُربیت|\borbit\b/i.exec(normalized);
-        if (wakeMatch) {
-          const command = text.slice(wakeMatch.index + wakeMatch[0].length).replace(/^[\s،,:;.!؟-]+/, '').trim();
-          if (command) {
-            await submitOrbitVoiceCommand(command);
-          } else {
-            orbitWakeArmedUntil = Date.now() + 12000;
-            window.REPLIK_ORBIT_HUD?.(state.settings.language === 'Persian' ? 'جانم؟ بگو چه کاری انجام بدهم.' : 'I am listening. What should I do?');
-            speakOrbitReply('جانم؟ بگو چه کاری انجام بدهم.');
+      function startOrbitLiveScreenFrames() {
+        if (orbitLiveScreenTimer) clearInterval(orbitLiveScreenTimer);
+        orbitLiveScreenTimer = setInterval(() => {
+          const socket = orbitLiveSocket;
+          const video = el('orbitScreenPreviewVideo');
+          if (!orbitLiveCallActive || !orbitLiveSetupReady || !orbitScreenStream || !socket ||
+              socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 160000 ||
+              !video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+          try {
+            const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+            canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+            const context = canvas.getContext('2d', { alpha: false });
+            if (!context) return;
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const data = canvas.toDataURL('image/jpeg', 0.38).split(',')[1];
+            if (!data || data.length > 180000) return;
+            socket.send(JSON.stringify({ realtimeInput: { video: { mimeType: 'image/jpeg', data } } }));
+          } catch (error) { console.warn('ORBIT Gemini Live screen frame failed:', error); }
+        }, 1400);
+      }
+      function stopOrbitLiveScreenFrames() {
+        if (orbitLiveScreenTimer) clearInterval(orbitLiveScreenTimer);
+        orbitLiveScreenTimer = null;
+      }
+      async function orbitLiveHeartbeat() {
+        if (!orbitLiveSessionId || !orbitLiveCallActive || orbitLiveHeartbeatInFlight) return false;
+        orbitLiveHeartbeatInFlight = true;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        try {
+          const response = await fetch(API_BASE_URL + '/ai/voice/session/heartbeat', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', ...Auth.headers() },
+            body: JSON.stringify({ sessionId: orbitLiveSessionId }), signal: controller.signal, cache: 'no-store'
+          });
+          const data = await response.json().catch(() => ({}));
+          if (response.status === 429 && data.code === 'LIVE_DAILY_QUOTA_EXCEEDED') throw new Error(data.message || 'سهمیه روزانه تماس زنده به پایان رسیده است.');
+          if (!response.ok || !data.success) throw new Error(data.message || 'ثبت اتصال Gemini Live ناموفق بود.');
+          orbitLiveHeartbeatFailures = 0;
+          return true;
+        } catch (error) {
+          orbitLiveHeartbeatFailures += 1;
+          console.warn('ORBIT Gemini Live heartbeat failed:', error);
+          if (orbitLiveHeartbeatFailures >= 2 && orbitLiveCallActive) {
+            window.REPLIK_ORBIT_HUD?.('ارتباط با سرویس صوتی ناپایدار است؛ تماس متوقف می‌شود.');
+            void stopOrbitLiveCall();
           }
-          return;
+          return false;
+        } finally {
+          clearTimeout(timeout);
+          orbitLiveHeartbeatInFlight = false;
         }
-        if (Date.now() < orbitWakeArmedUntil) await submitOrbitVoiceCommand(text);
       }
-
-      async function submitOrbitVoiceCommand(command) {
-        const clean = String(command || '').trim();
-        if (!clean || replikBusy) return;
-        orbitWakeArmedUntil = 0;
-        window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'در حال انجام درخواست: ' : 'Working on: ') + clean.slice(0, 140));
-        composerInput.value = clean;
+      async function saveOrbitLiveTurn(userText, modelText, sessionId) {
+        if (!userText || !modelText || !sessionId || orbitLiveSaving) return;
+        orbitLiveSaving = true;
+        try {
+          const response = await fetch(API_BASE_URL + '/ai/voice/turn', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', ...Auth.headers() },
+            body: JSON.stringify({ conversationId: replikConversationId || undefined, sessionId, userText, modelText })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.success) throw new Error(data.message || 'ذخیره مکالمه صوتی انجام نشد.');
+          replikConversationId = data.conversationId || replikConversationId;
+        } catch (error) {
+          console.warn('ORBIT Gemini Live turn save failed:', error);
+          showToast(error.message || 'ذخیره مکالمه زنده ناموفق بود.');
+        } finally {
+          orbitLiveSaving = false;
+        }
+        state.messages.push({ role: 'user', text: userText }, { role: 'assistant', text: modelText });
+        mainArea.classList.remove('is-empty-chat');
+        emptyHero.hidden = true;
+        chatThread.hidden = false;
+        renderReplikMessage('user', userText);
+        renderReplikMessage('assistant', modelText);
+        void loadReplikHistory();
+      }
+      async function submitOrbitVoiceCommand(rawCommand) {
+        const command = String(rawCommand || '').trim().slice(0, 2500);
+        if (!command) return;
+        if (replikBusy) {
+          window.REPLIK_ORBIT_HUD?.('یک پاسخ قبلی هنوز در حال تکمیل است؛ فرمان صوتی ارسال نشد. دوباره پس از پایان پاسخ بگو.');
+          throw new Error('پاسخ قبلی هنوز کامل نشده است؛ فرمان صوتی را دوباره تکرار کن.');
+        }
+        composerInput.value = command;
         composerInput.dispatchEvent(new Event('input', { bubbles: true }));
         await sendMessage();
       }
 
-      function startOrbitWakeChunk() {
-        if (!orbitWakeActive || !orbitWakeStream || orbitWakeBusy) return;
-        if (window.speechSynthesis?.speaking) {
-          orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 350);
+      async function finishOrbitLiveTurn() {
+        const userText = orbitLiveUserTranscript.trim();
+        const modelText = orbitLiveModelTranscript.trim();
+        orbitLiveUserTranscript = '';
+        orbitLiveModelTranscript = '';
+        if (!userText) { orbitLiveSuppressOutput = false; return; }
+        const command = orbitLiveExtractCommand(userText);
+        if (command) {
+          orbitLiveSuppressOutput = false;
+          window.REPLIK_ORBIT_HUD?.('فرمان صوتی دریافت شد؛ ORBIT در حال بررسی و اجرای آن است.');
+          await submitOrbitVoiceCommand(command);
           return;
         }
-        try {
-          const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
-          const recorder = mime ? new MediaRecorder(orbitWakeStream, { mimeType: mime }) : new MediaRecorder(orbitWakeStream);
-          const generation = orbitWakeGeneration;
-          orbitWakeRecorder = recorder;
-          const chunks = [];
-          recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
-          recorder.onerror = event => {
-            window.REPLIK_ORBIT_HUD?.('خطای ضبط میکروفون: ' + (event.error?.message || 'unknown'));
-          };
-          recorder.onstop = async () => {
-            if (orbitWakeRecorder === recorder) orbitWakeRecorder = null;
-            const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-            if (orbitWakeActive && !window.speechSynthesis?.speaking && blob.size >= 1200) {
-              orbitWakeBusy = true;
-              try {
-                const spoken = await transcribeOrbitWakeChunk(blob);
-                if (spoken) await acceptOrbitWakeText(spoken);
-              } catch (error) {
-                window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'خطای تشخیص صدا: ' : 'Voice recognition error: ') + (error?.message || error));
-              } finally {
-                orbitWakeBusy = false;
-              }
-            }
-            // If listening was stopped and quickly re-enabled while an older
-            // transcription request was still finishing, let that request's
-            // completion restart the new generation instead of leaving the mic idle.
-            if (orbitWakeActive) orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 120);
-          };
-          recorder.start();
-          orbitWakeTimer = window.setTimeout(() => {
-            if (recorder.state !== 'inactive') {
-              try { recorder.stop(); } catch (_) {}
-            }
-          }, 3400);
-        } catch (error) {
-          stopOrbitWakeListening();
-          window.REPLIK_ORBIT_HUD?.('ضبط میکروفون شروع نشد: ' + (error?.message || error));
+        orbitLiveSuppressOutput = false;
+        if (modelText) {
+          await saveOrbitLiveTurn(userText, modelText, orbitLiveSessionId);
+        } else {
+          state.messages.push({ role: 'user', text: userText });
+          mainArea.classList.remove('is-empty-chat');
+          emptyHero.hidden = true;
+          chatThread.hidden = false;
+          renderReplikMessage('user', userText);
         }
+        window.REPLIK_ORBIT_HUD?.('گفتگوی زنده Gemini آماده است؛ می‌توانی ادامه بدهی.');
       }
-
-      async function startOrbitWakeListening() {
-        if (orbitWakeActive) return;
-        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-          throw new Error('ضبط میکروفون در این نسخه دسکتاپ پشتیبانی نمی‌شود.');
-        }
-        // The user explicitly opts in first; then the native Tauri permission gate
-        // allows WebView2 microphone access only while this capability is enabled.
-        await enableOrbitMicrophonePermission();
-        let stream;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-            video: false
-          });
-        } catch (error) {
-          await disableOrbitMicrophonePermission();
-          throw error;
-        }
-        orbitWakeStream = stream;
-        orbitWakeGeneration += 1;
-        orbitWakeActive = true;
-        orbitWakeArmedUntil = 0;
-        stream.getAudioTracks().forEach(track => track.addEventListener('ended', stopOrbitWakeListening, { once: true }));
-        window.REPLIK_ORBIT_HUD?.('میکروفون فعال است؛ بگو «اوربیت» تا پاسخ بدهم.');
-        startOrbitWakeChunk();
-      }
-
-      function stopOrbitWakeListening() {
+      async function stopOrbitLiveCall() {
+        const sessionId = orbitLiveSessionId;
+        const socket = orbitLiveSocket;
+        orbitLiveCallActive = false;
         orbitWakeActive = false;
-        orbitWakeGeneration += 1;
-        orbitWakeArmedUntil = 0;
-        if (orbitWakeTimer) window.clearTimeout(orbitWakeTimer);
-        orbitWakeTimer = null;
-        const recorder = orbitWakeRecorder;
-        orbitWakeRecorder = null;
-        if (recorder && recorder.state !== 'inactive') {
-          try { recorder.stop(); } catch (_) {}
+        orbitLiveSetupReady = false;
+        orbitLiveGeneration += 1;
+        orbitLiveSessionId = null;
+        orbitLiveSocket = null;
+        if (orbitLiveHeartbeatTimer) clearInterval(orbitLiveHeartbeatTimer);
+        orbitLiveHeartbeatTimer = null;
+        stopOrbitLiveScreenFrames();
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          try { socket.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); } catch (_) {}
+          try { socket.close(1000, 'User ended ORBIT Gemini Live call'); } catch (_) {}
+        } else if (socket && socket.readyState === WebSocket.CONNECTING) {
+          try { socket.close(); } catch (_) {}
         }
-        if (orbitWakeStream) orbitWakeStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
-        orbitWakeStream = null;
-        void disableOrbitMicrophonePermission();
+        stopOrbitLiveMicrophone();
+        orbitLiveClearPlayback();
+        if (orbitLiveOutputContext) { orbitLiveOutputContext.close().catch(() => {}); orbitLiveOutputContext = null; }
+        await disableOrbitMicrophonePermission();
+        if (sessionId && typeof API_BASE_URL !== 'undefined' && typeof Auth !== 'undefined' && Auth.get()) {
+          try {
+            await fetch(API_BASE_URL + '/ai/voice/session/close', {
+              method: 'POST', headers: { 'Content-Type': 'application/json', ...Auth.headers() },
+              body: JSON.stringify({ sessionId }), keepalive: true
+            });
+          } catch (_) {}
+        }
         if (window.speechSynthesis) window.speechSynthesis.cancel();
-        window.REPLIK_ORBIT_HUD?.('شنود ORBIT خاموش شد.');
         const button = document.getElementById('orbitVoiceWakeBtn');
         const status = document.getElementById('orbitVoiceStatus');
-        if (button) button.textContent = state.settings.language === 'Persian' ? 'اجازه میکروفون و شروع شنود' : 'Allow microphone and start listening';
-        if (status) status.textContent = state.settings.language === 'Persian' ? 'میکروفون خاموش است' : 'Microphone is off';
+        if (button) button.textContent = state.settings.language === 'Persian' ? 'شروع گفتگوی زنده Gemini' : 'Start Gemini Live voice';
+        el('micBtn')?.classList.remove('mic-listening');
+        if (el('micBtn')) el('micBtn').title = 'Gemini Live voice call';
+        state.micListening = false;
+        if (status) status.textContent = state.settings.language === 'Persian' ? 'تماس زنده خاموش است' : 'Live voice is off';
+        window.REPLIK_ORBIT_HUD?.('تماس زنده Gemini متوقف شد.');
+      }
+      async function startOrbitWakeListening() {
+        if (orbitLiveCallActive) return;
+        if (typeof API_BASE_URL === 'undefined' || typeof Auth === 'undefined' || !Auth.get()) {
+          throw new Error('ابتدا وارد حساب REPLIK شو تا تماس زنده Gemini فعال شود.');
+        }
+        if (!window.WebSocket || !navigator.mediaDevices?.getUserMedia) throw new Error('تماس صوتی زنده در این نسخه دسکتاپ پشتیبانی نمی‌شود.');
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) throw new Error('خروجی صوتی در این محیط پشتیبانی نمی‌شود.');
+        orbitLiveCallActive = true;
+        orbitWakeActive = true;
+        orbitLiveSetupReady = false;
+        orbitLiveUserTranscript = '';
+        orbitLiveModelTranscript = '';
+        orbitLiveSuppressOutput = false;
+        orbitLiveHeartbeatFailures = 0;
+        orbitLiveGeneration += 1;
+        const generation = orbitLiveGeneration;
+        const voiceButton = document.getElementById('orbitVoiceWakeBtn');
+        const voiceStatus = document.getElementById('orbitVoiceStatus');
+        if (voiceButton) voiceButton.textContent = state.settings.language === 'Persian' ? 'در حال اتصال…' : 'Connecting…';
+        el('micBtn')?.classList.add('mic-listening');
+        if (el('micBtn')) el('micBtn').title = 'Gemini Live voice call · Connecting';
+        if (voiceStatus) voiceStatus.textContent = state.settings.language === 'Persian' ? 'در حال اتصال به Gemini Live' : 'Connecting to Gemini Live';
+        try {
+          // Resume output directly from the user's click before network work starts.
+          orbitLiveOutputContext = new AudioContextClass({ sampleRate: 24000 });
+          await orbitLiveOutputContext.resume();
+          if (orbitLiveOutputContext.state !== 'running') throw new Error('خروجی صوتی آماده نشد؛ یک‌بار دیگر تماس را شروع کن.');
+          await enableOrbitMicrophonePermission();
+          const tokenController = new AbortController();
+          const tokenTimeout = setTimeout(() => tokenController.abort(), 15000);
+          let tokenResponse;
+          try {
+            tokenResponse = await fetch(API_BASE_URL + '/ai/voice/token', {
+              method: 'POST', headers: { 'Content-Type': 'application/json', ...Auth.headers() },
+              body: JSON.stringify({ persona: 'buddy', voiceName: 'Algieba' }),
+              signal: tokenController.signal, cache: 'no-store'
+            });
+          } finally { clearTimeout(tokenTimeout); }
+          const tokenData = await tokenResponse.json().catch(() => ({}));
+          if (!tokenResponse.ok || !tokenData.success || !tokenData.token || !tokenData.sessionId || !tokenData.model) {
+            throw new Error(tokenData.message || 'گرفتن مجوز تماس زنده Gemini ناموفق بود.');
+          }
+          if (!orbitLiveCallActive || generation !== orbitLiveGeneration) {
+            await closeLiveSessionById(tokenData.sessionId);
+            return;
+          }
+          orbitLiveSessionId = tokenData.sessionId;
+          const socketUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(tokenData.token);
+          const socket = new WebSocket(socketUrl);
+          orbitLiveSocket = socket;
+          const connectTimer = setTimeout(() => {
+            if (orbitLiveCallActive && orbitLiveSocket === socket && !orbitLiveSetupReady) {
+              window.REPLIK_ORBIT_HUD?.('Gemini Live پاسخ نداد؛ اتصال به‌موقع برقرار نشد.');
+              void stopOrbitLiveCall();
+            }
+          }, 20000);
+          socket.onopen = () => {
+            if (!orbitLiveCallActive || orbitLiveSocket !== socket) return;
+            socket.send(JSON.stringify({
+              setup: {
+                model: 'models/' + tokenData.model,
+                generationConfig: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Algieba' } } }
+                },
+                historyConfig: { initialHistoryInClientContent: true },
+                inputAudioTranscription: {},
+                outputAudioTranscription: {}
+              }
+            }));
+          };
+          socket.onmessage = async event => {
+            if (!orbitLiveCallActive || orbitLiveSocket !== socket) return;
+            try {
+              const raw = typeof event.data === 'string' ? event.data :
+                typeof event.data?.text === 'function' ? await event.data.text() : new TextDecoder().decode(event.data);
+              const packet = JSON.parse(raw);
+              if (packet.error) throw new Error(packet.error.message || 'Gemini Live خطا برگرداند.');
+              if (packet.goAway) window.REPLIK_ORBIT_HUD?.('اتصال Gemini Live به‌زودی نوسازی می‌شود؛ در صورت قطع، تماس را دوباره شروع کن.');
+              if (packet.setupComplete) {
+                clearTimeout(connectTimer);
+                orbitLiveSetupReady = true;
+                const prior = (state.messages || []).slice(-16).filter(item => item && item.text && ['user', 'assistant'].includes(item.role));
+                if (prior.length) {
+                  socket.send(JSON.stringify({
+                    clientContent: {
+                      turns: prior.map(item => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.text }] })),
+                      turnComplete: false
+                    }
+                  }));
+                }
+                await startOrbitLiveMicrophone();
+                if (!orbitLiveCallActive || orbitLiveSocket !== socket) return;
+                if (!await orbitLiveHeartbeat()) throw new Error('ثبت اتصال تماس زنده ناموفق بود؛ دوباره تلاش کن.');
+                // Persist the user's microphone choice, not the current in-memory grant.
+                saveOrbitPermissionPrefs({ microphone_control: true });
+                if (orbitLiveHeartbeatTimer) clearInterval(orbitLiveHeartbeatTimer);
+                orbitLiveHeartbeatTimer = setInterval(() => { void orbitLiveHeartbeat(); }, 20000);
+                startOrbitLiveScreenFrames();
+                if (voiceButton) voiceButton.textContent = state.settings.language === 'Persian' ? 'پایان تماس زنده Gemini' : 'End Gemini Live voice';
+                if (voiceStatus) voiceStatus.textContent = state.settings.language === 'Persian' ? 'تماس زنده فعال است؛ صحبت کن.' : 'Live call connected';
+                window.REPLIK_ORBIT_HUD?.(orbitScreenStream ? 'تماس زنده Gemini متصل شد؛ صحبت کن. اشتراک صفحه هم فعّال است.' : 'تماس زنده Gemini متصل شد؛ صحبت کن.');
+                return;
+              }
+              const content = packet.serverContent;
+              if (!content) return;
+              if (content.interrupted) orbitLiveClearPlayback();
+              if (content.inputTranscription?.text) {
+                orbitLiveUserTranscript = orbitLiveAppendTranscript(orbitLiveUserTranscript, content.inputTranscription.text);
+                if (orbitLiveExtractCommand(orbitLiveUserTranscript)) {
+                  orbitLiveSuppressOutput = true;
+                  orbitLiveClearPlayback();
+                }
+                window.REPLIK_ORBIT_HUD?.('صدایت دریافت شد؛ در حال پردازش…');
+              }
+              if (content.outputTranscription?.text) {
+                orbitLiveModelTranscript = orbitLiveAppendTranscript(orbitLiveModelTranscript, content.outputTranscription.text);
+              }
+              const parts = content.modelTurn && content.modelTurn.parts;
+              if (Array.isArray(parts)) {
+                for (const part of parts) {
+                  if (part.inlineData?.data && !orbitLiveSuppressOutput) orbitLivePlayAudio(part.inlineData.data, part.inlineData.mimeType);
+                }
+              }
+              if (content.turnComplete) {
+                await finishOrbitLiveTurn();
+                if (orbitLiveCallActive && voiceStatus) voiceStatus.textContent = state.settings.language === 'Persian' ? 'تماس زنده فعال است؛ ادامه بده.' : 'Live call connected';
+                if (orbitLiveCallActive) window.REPLIK_ORBIT_HUD?.('Gemini Live آماده دریافت فرمان بعدی است.');
+              }
+            } catch (error) {
+              console.error('ORBIT Gemini Live message failed:', error);
+              window.REPLIK_ORBIT_HUD?.('خطای تماس زنده: ' + (error?.message || error));
+              void stopOrbitLiveCall();
+            }
+          };
+          socket.onerror = () => {
+            if (orbitLiveCallActive && orbitLiveSocket === socket) window.REPLIK_ORBIT_HUD?.('ارتباط WebSocket با Gemini Live برقرار نشد.');
+          };
+          socket.onclose = () => {
+            clearTimeout(connectTimer);
+            if (orbitLiveSocket === socket) orbitLiveSocket = null;
+            if (orbitLiveCallActive && generation === orbitLiveGeneration) {
+              window.REPLIK_ORBIT_HUD?.('تماس Gemini Live قطع شد. برای اتصال دوباره تماس را شروع کن.');
+              void stopOrbitLiveCall();
+            }
+          };
+        } catch (error) {
+          console.error('ORBIT Gemini Live startup failed:', error);
+          await stopOrbitLiveCall();
+          throw error;
+        }
+      }
+      function stopOrbitWakeListening() {
+        void stopOrbitLiveCall();
+      }
+      const ORBIT_PERMISSION_PREFS_KEY = 'replik-orbit-permission-consents-v1';
+      const ORBIT_PERMISSION_DEFINITIONS = [
+        { key: 'microphone_control', title: 'میکروفون و گفتگوی زنده Gemini', detail: 'صدای تو به Gemini Live ارسال می‌شود تا مکالمه صوتی زنده برقرار شود.' },
+        { key: 'screen_preview', title: 'اشتراک‌گذاری نمایشگر', detail: 'نمایشگر کاملی که از پنجره انتخاب می‌کنی به ORBIT نشان داده می‌شود.' },
+        { key: 'pointer_control', title: 'کنترل نشانگر موس', detail: 'ORBIT می‌تواند نشانگر را جابه‌جا کند؛ حرکت فیزیکی موس تو فوراً کنترل را پس می‌گیرد.' },
+        { key: 'app_control', title: 'اجرای برنامه‌های مجاز', detail: 'ORBIT می‌تواند برنامه‌های از پیش مجاز ویندوز و نشانی‌های وب را باز کند.' },
+        { key: 'browser_control', title: 'کنترل Chrome اختصاصی ORBIT', detail: 'ORBIT می‌تواند تب‌ها را بررسی و در کادرها متن وارد کند؛ کلیک‌های حساس همچنان نیاز به تأیید دارند.' }
+      ];
+
+      function readOrbitPermissionPrefs() {
+        try {
+          const raw = localStorage.getItem(ORBIT_PERMISSION_PREFS_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || parsed.version !== 1 || typeof parsed.permissions !== 'object') return null;
+          return parsed.permissions;
+        } catch (_) { return null; }
+      }
+
+      function saveOrbitPermissionPrefs(permissions) {
+        try {
+          const previous = readOrbitPermissionPrefs() || {};
+          const next = { ...previous, ...permissions };
+          localStorage.setItem(ORBIT_PERMISSION_PREFS_KEY, JSON.stringify({
+            version: 1,
+            savedAt: new Date().toISOString(),
+            permissions: next
+          }));
+          return next;
+        } catch (error) {
+          console.warn('ORBIT permission preferences could not be saved:', error);
+          return null;
+        }
+      }
+
+      function requestOrbitPermissionSelection() {
+        return new Promise(resolve => {
+          const previous = readOrbitPermissionPrefs();
+          const firstRun = !previous;
+          const backdrop = document.createElement('div');
+          backdrop.className = 'orbit-permission-backdrop';
+          backdrop.style.cssText = 'position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:18px;background:rgba(8,12,20,.62);backdrop-filter:blur(8px);';
+          const card = document.createElement('section');
+          card.setAttribute('role', 'dialog');
+          card.setAttribute('aria-modal', 'true');
+          card.setAttribute('aria-labelledby', 'orbitPermissionTitle');
+          card.dir = 'rtl';
+          card.style.cssText = 'width:min(540px,100%);max-height:min(88vh,760px);overflow:auto;border:1px solid var(--border-subtle,rgba(140,150,170,.24));border-radius:20px;padding:22px;background:var(--bg-surface,#fff);color:var(--text-primary,#20242c);box-shadow:0 24px 80px rgba(0,0,0,.3);font-family:inherit;';
+          const intro = firstRun
+            ? 'انتخاب کن ORBIT در این نشست به کدام قابلیت‌ها دسترسی داشته باشد. انتخاب‌ها روی همین دستگاه ذخیره می‌شوند؛ مجوزهای واقعی هر بار با شروع نشست دوباره فعال می‌شوند.'
+            : 'مجوزهای انتخاب‌شده قبلی روی این دستگاه ذخیره شده‌اند. می‌توانی آن‌ها را تغییر بدهی؛ دسترسی‌های واقعی فقط برای نشست فعلی فعال می‌شوند.';
+          const defaults = { microphone_control: true, screen_preview: true, pointer_control: true, app_control: true, browser_control: true };
+          const selected = key => previous && typeof previous[key] === 'boolean' ? previous[key] : defaults[key];
+          card.innerHTML =
+            '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">' +
+              '<span style="display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:color-mix(in srgb,var(--accent,#7c83ff) 13%,transparent);color:var(--accent,#646cff);font-size:19px">◈</span>' +
+              '<div><h2 id="orbitPermissionTitle" style="font-size:18px;font-weight:750;margin:0">دسترسی‌های ORBIT</h2>' +
+              '<div style="font-size:12px;opacity:.7;margin-top:3px">انتخاب مجوزها پیش از فعال‌سازی</div></div></div>' +
+            '<p style="font-size:13px;line-height:1.9;opacity:.82;margin:12px 0 15px"></p>' +
+            '<div id="orbitPermissionChoices" style="display:grid;gap:9px"></div>' +
+            '<p style="font-size:11px;line-height:1.8;opacity:.65;margin:14px 0 0">اشتراک نمایشگر فقط پس از انتخاب دستی نمایشگر در پنجره ویندوز شروع می‌شود. میکروفون و تصویر در تماس زنده استفاده می‌شوند. با توقف اضطراری، همه مجوزهای نشست لغو می‌شوند.</p>' +
+            '<div style="display:flex;justify-content:flex-start;gap:9px;margin-top:18px">' +
+              '<button type="button" id="orbitPermissionCancel" class="connector-btn">انصراف</button>' +
+              '<button type="button" id="orbitPermissionApply" class="connector-btn connected" style="font-weight:750">ذخیره و فعال‌سازی ORBIT</button></div>';
+          card.querySelector('p').textContent = intro;
+          const host = card.querySelector('#orbitPermissionChoices');
+          ORBIT_PERMISSION_DEFINITIONS.forEach(item => {
+            const row = document.createElement('label');
+            row.style.cssText = 'display:flex;align-items:flex-start;gap:11px;padding:11px 12px;border:1px solid var(--border-subtle,rgba(120,130,150,.22));border-radius:13px;cursor:pointer;';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.name = item.key;
+            checkbox.checked = selected(item.key);
+            checkbox.style.cssText = 'width:17px;height:17px;flex:0 0 17px;margin:3px 0 0;accent-color:var(--accent,#646cff);';
+            const textWrap = document.createElement('span');
+            textWrap.style.cssText = 'display:grid;gap:3px;min-width:0;';
+            const title = document.createElement('span');
+            title.textContent = item.title;
+            title.style.cssText = 'font-size:13px;font-weight:700;';
+            const detail = document.createElement('span');
+            detail.textContent = item.detail;
+            detail.style.cssText = 'font-size:11px;line-height:1.7;opacity:.72;';
+            textWrap.append(title, detail);
+            row.append(checkbox, textWrap);
+            host.appendChild(row);
+          });
+          let settled = false;
+          const finish = value => {
+            if (settled) return;
+            settled = true;
+            document.removeEventListener('keydown', onEscape);
+            backdrop.remove();
+            resolve(value);
+          };
+          card.querySelector('#orbitPermissionCancel').addEventListener('click', () => finish(null));
+          card.querySelector('#orbitPermissionApply').addEventListener('click', () => {
+            const permissions = {};
+            ORBIT_PERMISSION_DEFINITIONS.forEach(item => {
+              permissions[item.key] = !!card.querySelector('input[name="' + item.key + '"]')?.checked;
+            });
+            // Launch the display picker during this click gesture; await it after
+            // the Tauri session has been started and its capability is enabled.
+            let screenPickerPromise = null;
+            if (permissions.screen_preview && !orbitScreenStream) {
+              if (!navigator.mediaDevices?.getDisplayMedia) {
+                permissions.screen_preview = false;
+                permissions.pointer_control = false;
+                showToast('اشتراک نمایشگر در این نسخه در دسترس نیست؛ مجوز موس هم فعال نشد.');
+              } else {
+                try {
+                  screenPickerPromise = navigator.mediaDevices.getDisplayMedia({
+                    video: { frameRate: { ideal: 12, max: 15 } },
+                    audio: false
+                  }).then(stream => ({ stream }), error => ({ error }));
+                } catch (error) {
+                  permissions.screen_preview = false;
+                  permissions.pointer_control = false;
+                  showToast('درخواست اشتراک نمایشگر شروع نشد: ' + (error?.message || error));
+                }
+              }
+            }
+            if (!permissions.screen_preview) permissions.pointer_control = false;
+            finish({ permissions, screenPickerPromise });
+          });
+          backdrop.addEventListener('click', event => {
+            if (event.target === backdrop) finish(null);
+          });
+          const onEscape = event => {
+            if (event.key === 'Escape' && backdrop.isConnected) {
+              document.removeEventListener('keydown', onEscape);
+              finish(null);
+            }
+          };
+          document.addEventListener('keydown', onEscape);
+          backdrop.appendChild(card);
+          document.body.appendChild(backdrop);
+          card.querySelector('#orbitPermissionApply').focus();
+        });
+      }
+
+      async function applyOrbitPermission(api, capability, enabled) {
+        const current = await api.getStatus();
+        if (!!current[capability] !== !!enabled) await api.setPermission(capability, !!enabled);
+      }
+
+      async function attachOrbitScreenStream(stream) {
+        orbitScreenStream = stream;
+        const track = stream.getVideoTracks()[0];
+        orbitScreenCaptureSurface = track?.getSettings?.().displaySurface || null;
+        const video = el('orbitScreenPreviewVideo');
+        if (video) {
+          video.srcObject = stream;
+          video.hidden = false;
+          await video.play().catch(() => {});
+        }
+        const status = el('orbitScreenPreviewStatus');
+        if (status) status.textContent = 'Screen preview active · live frames sent during Gemini Live';
+        const button = el('orbitScreenPreviewBtn');
+        if (button) button.textContent = 'Stop screen preview';
+        if (track) track.addEventListener('ended', stopOrbitScreenPreview, { once: true });
+        if (orbitLiveCallActive && orbitLiveSetupReady) startOrbitLiveScreenFrames();
       }
 
       async function toggleORBIT(force) {
         const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
         if (!shouldEnable) {
-          stopOrbitWakeListening();
-          if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
-            orbitVoiceDiscard = true;
-            try { orbitVoiceRecorder.stop(); } catch (_) {}
-          } else {
-            if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
-            orbitVoiceStream = null;
-            orbitVoiceRecorder = null;
-            orbitVoiceChunks = [];
-          }
           try {
-            if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
+            await stopOrbitLiveCall();
+            if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
+              orbitVoiceDiscard = true;
+              try { orbitVoiceRecorder.stop(); } catch (_) {}
+            } else {
+              if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+              orbitVoiceStream = null;
+              orbitVoiceRecorder = null;
+              orbitVoiceChunks = [];
+            }
             stopOrbitScreenPreview();
+            if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
           } catch (error) { showToast('توقف ORBIT ناموفق بود: ' + (error.message || error)); }
           state.skydiveActive = false;
           skydiveHud.hidden = true;
@@ -772,35 +1262,113 @@
           return;
         }
 
+        if (state.skydiveActive || orbitLiveCallActive) return;
+        const selection = await requestOrbitPermissionSelection();
+        if (!selection) return;
+        const permissions = selection.permissions;
+        const api = window.REPLIK_ORBIT;
+        if (!api) {
+          showToast('پل native دسکتاپ بارگذاری نشده است.');
+          if (selection.screenPickerPromise) selection.screenPickerPromise.then(result => result?.stream?.getTracks().forEach(track => track.stop())).catch(() => {});
+          return;
+        }
+
         skydiveHud.hidden = false;
         if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
-        el('skydiveStatusText').textContent = 'Connecting…';
+        el('skydiveStatusText').textContent = 'در حال دریافت مجوزها…';
         try {
-          const api = window.REPLIK_ORBIT;
-          if (!api) throw new Error('پل native دسکتاپ بارگذاری نشده است.');
           let status = await api.getStatus();
           if (!status.session_active) status = await api.startSession();
-          if (!status.session_active) throw new Error('نشست native فعال نشد.');
+          if (!status.session_active) throw new Error('نشست native ORBIT فعال نشد.');
+
+          // Save choices, not active OS grants: permissions are re-applied only
+          // after the user presses ORBIT and confirms this dialog.
+          await applyOrbitPermission(api, 'app_control', permissions.app_control);
+          await applyOrbitPermission(api, 'browser_control', permissions.browser_control);
+          await applyOrbitPermission(api, 'microphone_control', permissions.microphone_control);
+
+          let screenReady = !!orbitScreenStream;
+          if (permissions.screen_preview && selection.screenPickerPromise) {
+            try {
+              const pickerResult = await selection.screenPickerPromise;
+              if (pickerResult?.error) throw pickerResult.error;
+              const stream = pickerResult?.stream;
+              if (!stream || !stream.getVideoTracks().length) throw new Error('نمایشگری انتخاب نشد.');
+              await api.setPermission('screen_preview', true);
+              await attachOrbitScreenStream(stream);
+              screenReady = true;
+            } catch (error) {
+              permissions.screen_preview = false;
+              permissions.pointer_control = false;
+              await applyOrbitPermission(api, 'screen_preview', false);
+              showToast(error?.name === 'NotAllowedError' ? 'اشتراک نمایشگر لغو شد؛ بقیه قابلیت‌های انتخاب‌شده فعال می‌مانند.' : ('اشتراک نمایشگر فعال نشد: ' + (error?.message || error)));
+              screenReady = false;
+            }
+          } else if (!permissions.screen_preview) {
+            await stopOrbitScreenPreview();
+            await applyOrbitPermission(api, 'screen_preview', false);
+            screenReady = false;
+          }
+
+          const fullMonitorReady = screenReady && orbitScreenCaptureSurface === 'monitor';
+          let pointerEnabled = permissions.pointer_control && fullMonitorReady;
+          if (pointerEnabled) {
+            // Enable briefly so the native read-only bounds query can verify that
+            // relative pointer mapping is unambiguous on this one-monitor capture.
+            await applyOrbitPermission(api, 'pointer_control', true);
+            try {
+              const bounds = await api.getScreenBounds();
+              const video = el('orbitScreenPreviewVideo');
+              const aspectMatches = !!video?.videoWidth && !!video?.videoHeight &&
+                Math.abs((bounds.width / bounds.height) - (video.videoWidth / video.videoHeight)) <= 0.02;
+              pointerEnabled = bounds.monitor_count === 1 && aspectMatches;
+            } catch (error) {
+              pointerEnabled = false;
+              console.warn('ORBIT pointer bounds validation failed:', error);
+            }
+          }
+          await applyOrbitPermission(api, 'pointer_control', pointerEnabled);
+          if (permissions.pointer_control && !pointerEnabled) {
+            permissions.pointer_control = false;
+            showToast(fullMonitorReady
+              ? 'کنترل موس در این نسخه فقط با یک نمایشگر و نسبت تصویر منطبق فعال می‌شود.'
+              : 'برای کنترل موس باید گزینه Entire screen / نمایشگر کامل را انتخاب کنی؛ انتخاب پنجره یا تب فقط برای دیدن صفحه در Gemini Live است.');
+          }
+
+          if (!permissions.microphone_control) {
+            await stopOrbitLiveCall();
+          } else {
+            try {
+              await startOrbitWakeListening();
+            } catch (error) {
+              permissions.microphone_control = false;
+              await applyOrbitPermission(api, 'microphone_control', false);
+              showToast('تماس زنده Gemini شروع نشد: ' + (error?.message || error));
+            }
+          }
+
+          saveOrbitPermissionPrefs(permissions);
+          status = await api.getStatus();
           state.skydiveActive = true;
           skydiveBtn.classList.add('active');
-          mainArea.classList.toggle('skydive-watching', Boolean(state.settings.skydiveVision));
+          mainArea.classList.toggle('skydive-watching', Boolean(state.settings.skydiveVision && screenReady));
           const granted = [];
-          if (status.app_control) granted.push('برنامه‌ها');
-          if (status.browser_control) granted.push('مرورگر');
+          if (status.microphone_control && orbitLiveCallActive) granted.push('میکروفون و Gemini Live');
+          if (status.screen_preview && screenReady) granted.push('نمایشگر');
           if (status.pointer_control) granted.push('موس');
-          if (status.screen_preview) granted.push('نمایش صفحه');
-          el('skydiveStatusText').textContent = granted.length
-            ? 'Connected · ' + granted.join('، ')
-            : 'Session ready · permissions off';
-          showToast(granted.length
-            ? 'ORBIT متصل است؛ دسترسی‌های فعال: ' + granted.join('، ')
-            : 'نشست ORBIT آماده است. برای استفاده، مجوز هر قابلیت را از تنظیمات فعال کن.');
+          if (status.app_control) granted.push('برنامه‌ها');
+          if (status.browser_control) granted.push('Chrome');
+          el('skydiveStatusText').textContent = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
+          window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ مجوزهای انتخاب‌شده آماده‌اند.' : 'نشست ORBIT فعال شد؛ مجوزها خاموش هستند.');
+          showToast(granted.length ? 'ORBIT فعال شد و انتخاب‌ها ذخیره شدند.' : 'نشست ORBIT فعال شد؛ انتخاب مجوزها ذخیره شد.');
         } catch (error) {
+          try { await stopOrbitLiveCall(); stopOrbitScreenPreview(); await api.stopAll(); } catch (_) {}
           state.skydiveActive = false;
           skydiveBtn.classList.remove('active');
           mainArea.classList.remove('skydive-watching');
+          skydiveHud.hidden = true;
           el('skydiveStatusText').textContent = 'Offline';
-          showToast('اتصال ORBIT برقرار نشد: ' + (error.message || error));
+          showToast('فعال‌سازی ORBIT ناموفق بود: ' + (error?.message || error));
         }
       }
 
@@ -1269,12 +1837,19 @@
         if (button) button.textContent = 'Share full monitor';
         const pointerTest = el('orbitTestPointerBtn');
         if (pointerTest) pointerTest.disabled = true;
+        stopOrbitLiveScreenFrames();
         if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
         const api = window.REPLIK_ORBIT;
         if (api && !orbitScreenStopping) {
           orbitScreenStopping = true;
-          Promise.resolve(api.setPermission('screen_preview', false)).catch(() => {}).finally(() => { orbitScreenStopping = false; });
+          return Promise.resolve()
+            .then(() => api.setPermission('pointer_control', false))
+            .catch(error => { console.warn('ORBIT pointer permission revoke after screen-share stop failed:', error); })
+            .then(() => api.setPermission('screen_preview', false))
+            .catch(error => { console.warn('ORBIT screen-preview permission revoke failed:', error); })
+            .finally(() => { orbitScreenStopping = false; });
         }
+        return Promise.resolve();
       }
       async function captureOrbitScreenFrame() {
         const video = el('orbitScreenPreviewVideo');
@@ -1659,77 +2234,28 @@
         }
       });
 
-      // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // Mic toggle
+      // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // The composer microphone button starts the same Gemini Live call as ORBIT settings.
       el('micBtn').addEventListener('click', async () => {
-        if (orbitWakeActive) {
-          showToast('شنود ORBIT فعال است؛ برای ضبط جداگانه ابتدا آن را از تنظیمات متوقف کن.');
+        const button = el('micBtn');
+        if (orbitLiveCallActive) {
+          await stopOrbitLiveCall();
           return;
         }
-        if (orbitVoiceBusy) return;
-        if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
-          orbitVoiceRecorder.stop();
+        if (replikBusy) {
+          showToast('ابتدا صبر کن پاسخ فعلی کامل شود.');
           return;
         }
-        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-          showToast('ضبط میکروفون در این محیط در دسترس نیست.');
-          return;
-        }
-        const pushToTalkConsent = state.settings.language === 'Persian'
-          ? 'اجازه می‌دهی میکروفون برای ضبط همین پیام صوتی فعال شود؟ صدای ضبط‌شده برای تبدیل به متن به سرویس REPLIK فرستاده می‌شود.'
-          : 'Allow microphone access to record this voice message? The recording will be sent to REPLIK transcription.';
-        if (!window.confirm(pushToTalkConsent)) return;
+        const consent = state.settings.language === 'Persian'
+          ? 'اجازه می‌دهی میکروفون برای تماس صوتی زنده Gemini فعال شود؟ صدایت مستقیماً به Gemini Live می‌رود و فقط در صورت روشن‌کردن اشتراک صفحه، تصویر نمایشگر هم ارسال می‌شود. هر زمان می‌توانی تماس را متوقف کنی.'
+          : 'Allow microphone access for a Gemini Live call? Audio is streamed directly to Gemini Live. Your screen is only shared when you explicitly turn on screen sharing. You can stop the call at any time.';
+        if (!window.confirm(consent)) return;
+        button.disabled = true;
         try {
-          await enableOrbitMicrophonePermission();
-          orbitVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-          orbitVoiceChunks = [];
-          const mime = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
-          orbitVoiceRecorder = mime ? new MediaRecorder(orbitVoiceStream, { mimeType: mime }) : new MediaRecorder(orbitVoiceStream);
-          orbitVoiceRecorder.ondataavailable = event => { if (event.data?.size) orbitVoiceChunks.push(event.data); };
-          orbitVoiceRecorder.onerror = event => showToast('خطای ضبط میکروفون: ' + (event.error?.message || 'unknown'));
-          orbitVoiceRecorder.onstop = async () => {
-            const blob = new Blob(orbitVoiceChunks, { type: orbitVoiceRecorder?.mimeType || 'audio/webm' });
-            const discard = orbitVoiceDiscard;
-            orbitVoiceDiscard = false;
-            orbitVoiceRecorder = null;
-            if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
-            orbitVoiceStream = null;
-            orbitVoiceChunks = [];
-            state.micListening = false;
-            el('micBtn').classList.remove('mic-listening');
-            if (state.skydiveActive) el('skydiveStatusText').textContent = 'Connected';
-            await disableOrbitMicrophonePermission();
-            if (discard) return;
-            if (blob.size < 1024) { showToast('صدای ضبط‌شده خیلی کوتاه بود.'); return; }
-            orbitVoiceBusy = true;
-            try {
-              const response = await fetch(API_BASE_URL + '/ai/transcribe', {
-                method: 'POST',
-                headers: { ...Auth.headers(), 'Content-Type': (blob.type || 'audio/webm').split(';')[0] },
-                body: blob
-              });
-              const data = await response.json().catch(() => ({}));
-              if (!response.ok || !data.ok || typeof data.text !== 'string' || !data.text.trim()) throw new Error(data.message || 'تبدیل گفتار به متن ناموفق بود.');
-              window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'شنیدم: ' : 'Heard: ') + data.text.trim().slice(0, 180));
-              composerInput.value = data.text.trim();
-              composerInput.dispatchEvent(new Event('input', { bubbles: true }));
-              await sendMessage();
-            } catch (error) {
-              showToast('تبدیل گفتار به متن انجام نشد: ' + (error.message || error));
-            } finally { orbitVoiceBusy = false; }
-          };
-          orbitVoiceDiscard = false;
-          orbitVoiceRecorder.start(250);
-          state.micListening = true;
-          el('micBtn').classList.add('mic-listening');
-          if (state.skydiveActive) el('skydiveStatusText').textContent = 'Listening';
-          showToast('در حال ضبط صدا؛ برای پایان دوباره روی میکروفون بزن.');
-          window.REPLIK_ORBIT_HUD?.(state.settings.language === 'Persian' ? 'در حال شنیدن صدای تو…' : 'Listening to your voice…');
+          await startOrbitWakeListening();
         } catch (error) {
-          if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
-          orbitVoiceStream = null;
-          await disableOrbitMicrophonePermission();
-          window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'دسترسی میکروفون برقرار نشد: ' : 'Microphone access failed: ') + (error.message || error));
-          showToast('دسترسی به میکروفون ممکن نشد: ' + (error.message || error));
+          showToast('شروع تماس زنده Gemini ناموفق بود: ' + (error?.message || error));
+        } finally {
+          button.disabled = false;
         }
       });
 
@@ -1880,13 +2406,13 @@
           'Show live screen-watching indicator in ORBIT HUD':'نمایش وضعیت مشاهده صفحه در پنل ORBIT',
           'Sound effects':'افکت‌های صوتی','Play subtle audio cues on task completion':'پخش صدای کوتاه پس از پایان کار',
           'Voice replies':'پاسخ صوتی','Let ORBIT read its replies aloud while voice activation is running':'هنگام فعال بودن شنود، پاسخ‌های ORBIT با صدا خوانده شوند',
-          'ORBIT voice activation':'فعال‌سازی صوتی ORBIT',
-          'Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.':'برای درخواست دسترسی میکروفون یک‌بار کلیک کن. هنگام فعال بودن، ORBIT منتظر شنیدن «اوربیت» می‌ماند و سپس فرمانت را دریافت می‌کند.',
-          'Enable microphone and listening':'اجازه میکروفون و شروع شنود',
-          'Stop microphone listening':'توقف شنود میکروفون',
-          'Microphone is off':'میکروفون خاموش است',
-          'Microphone active · waiting for “ORBIT”':'میکروفون فعال · در انتظار «اوربیت»',
-          'While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.':'هنگام روشن بودن شنود، قطعه‌های کوتاه صدا برای تشخیص کلمه بیدارباش به سرویس تبدیل گفتار ارسال می‌شوند. میکروفون تا زمان توقف دستی یا بستن برنامه فعال می‌ماند. هر زمان می‌توانی با دکمه توقف یا توقف اضطراری آن را قطع کنی.',
+          'ORBIT voice activation':'گفتگوی زنده Gemini برای ORBIT',
+          'Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.':'با یک‌بار کلیک تماس صوتی زنده Gemini شروع می‌شود؛ صدا مستقیم و پیوسته پردازش می‌شود و پاسخ را با صدا می‌شنوی.',
+          'Enable microphone and listening':'شروع گفتگوی زنده Gemini',
+          'Stop microphone listening':'پایان تماس زنده Gemini',
+          'Microphone is off':'تماس زنده خاموش است',
+          'Microphone active · waiting for “ORBIT”':'تماس زنده فعال است · آماده شنیدن',
+          'While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.':'در تماس زنده، صدا از مسیر Gemini Live پردازش می‌شود و از تبدیل قطعه‌ای صدا به متن استفاده نمی‌شود. با روشن‌کردن اشتراک صفحه ORBIT، تصویر نمایشگر هم در همان تماس ارسال می‌شود. هر زمان می‌توانی تماس را متوقف کنی.',
           'ORBIT Desktop Control':'کنترل دسکتاپ ORBIT',
           'Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.':'۱) نشست را شروع کن. ۲) مجوز موس را فعال کن. ۳) نمایشگر کامل را به اشتراک بگذار. همه مجوزها در آغاز خاموش هستند.',
           'Start session':'شروع نشست','Enable app launching':'فعال‌سازی اجرای برنامه‌ها',
@@ -2029,14 +2555,14 @@
             </div>
             <section id="orbitVoicePanel" class="orbit-settings-card">
               <div>
-                <div class="setting-label">ORBIT voice activation</div>
-                <div class="setting-desc">Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.</div>
+                <div class="setting-label">Gemini Live voice call</div>
+                <div class="setting-desc">Start a direct, full-duplex Gemini Live conversation. ORBIT can also send the selected screen preview to the same live session.</div>
               </div>
               <div class="orbit-settings-inline">
-                <button class="connector-btn" type="button" id="orbitVoiceWakeBtn">Enable microphone and listening</button>
-                <span class="status-chip" id="orbitVoiceStatus" role="status">Microphone is off</span>
+                <button class="connector-btn" type="button" id="orbitVoiceWakeBtn">Start Gemini Live voice</button>
+                <span class="status-chip" id="orbitVoiceStatus" role="status">Live voice is off</span>
               </div>
-              <div class="setting-desc">While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.</div>
+              <div class="setting-desc">The microphone streams directly to Gemini Live; no chunked speech-to-text request is used. Start “Share full monitor” to include live screen frames in the same call. Stop the call or use Emergency stop to revoke microphone access.</div>
             </section>
             <section class="orbit-settings-card">
               <div>
@@ -2359,6 +2885,7 @@
                 orbitMessage.textContent = 'فعال‌سازی اجرای برنامه‌ها لغو شد.';
               } else {
                 await orbitApi.setPermission('app_control', !status.app_control);
+                saveOrbitPermissionPrefs({ app_control: !status.app_control });
                 orbitMessage.textContent = status.app_control ? 'مجوز اجرای برنامه‌ها لغو شد.' : 'مجوز اجرای برنامه‌ها فعال شد؛ فقط برنامه‌های مجاز قابل اجرا هستند.';
               }
             } catch (error) { showOrbitError(error); }
@@ -2373,6 +2900,7 @@
               } else {
                 if (status.browser_control) orbitBrowserContext = '';
                 await orbitApi.setPermission('browser_control', !status.browser_control);
+                saveOrbitPermissionPrefs({ browser_control: !status.browser_control });
                 orbitMessage.textContent = status.browser_control ? 'مجوز کنترل مرورگر لغو شد.' : 'مجوز کنترل مرورگر فعال شد.';
               }
             } catch (error) { showOrbitError(error); }
@@ -2383,6 +2911,7 @@
             try {
               const status = await orbitApi.getStatus();
               await orbitApi.setPermission('pointer_control', !status.pointer_control);
+              saveOrbitPermissionPrefs({ pointer_control: !status.pointer_control });
               orbitMessage.textContent = status.pointer_control ? 'Mouse control permission revoked.' : 'Mouse control explicitly enabled. Move your mouse at any time to take control back.';
             } catch (error) { showOrbitError(error); }
             await refreshOrbitStatus();
@@ -2394,7 +2923,11 @@
             await refreshOrbitStatus();
           });
           orbitScreenButton?.addEventListener('click', () => {
-            if (orbitScreenStream) { stopOrbitScreenPreview(); return; }
+            if (orbitScreenStream) {
+              stopOrbitScreenPreview();
+              saveOrbitPermissionPrefs({ screen_preview: false, pointer_control: false });
+              return;
+            }
             if (!navigator.mediaDevices?.getDisplayMedia) {
               if (orbitScreenStatus) orbitScreenStatus.textContent = 'Screen capture is unavailable in this runtime.';
               return;
@@ -2410,6 +2943,7 @@
                   return;
                 }
                 await orbitApi.setPermission('screen_preview', true);
+                saveOrbitPermissionPrefs({ screen_preview: true });
                 orbitScreenStream = stream;
                 const selectedTrack = stream.getVideoTracks()[0];
                 orbitScreenCaptureSurface = selectedTrack?.getSettings?.().displaySurface || null;
@@ -2477,31 +3011,33 @@
         const refreshOrbitVoiceControls = () => {
           if (orbitVoiceWakeButton) {
             orbitVoiceWakeButton.textContent = orbitWakeActive
-              ? (state.settings.language === 'Persian' ? 'توقف شنود میکروفون' : 'Stop microphone listening')
-              : (state.settings.language === 'Persian' ? 'اجازه میکروفون و شروع شنود' : 'Allow microphone and start listening');
+              ? (state.settings.language === 'Persian' ? 'پایان تماس زنده Gemini' : 'End Gemini Live voice')
+              : (state.settings.language === 'Persian' ? 'شروع گفتگوی زنده Gemini' : 'Start Gemini Live voice');
             orbitVoiceWakeButton.setAttribute('aria-pressed', orbitWakeActive ? 'true' : 'false');
           }
           if (orbitVoiceStatusLabel) {
             orbitVoiceStatusLabel.textContent = orbitWakeActive
-              ? (state.settings.language === 'Persian' ? 'میکروفون فعال · در انتظار «اوربیت»' : 'Microphone active · waiting for “ORBIT”')
-              : (state.settings.language === 'Persian' ? 'میکروفون خاموش است' : 'Microphone is off');
+              ? (state.settings.language === 'Persian' ? 'تماس زنده فعال است · آماده شنیدن' : 'Gemini Live connected')
+              : (state.settings.language === 'Persian' ? 'تماس زنده خاموش است' : 'Live voice is off');
           }
         };
         orbitVoiceWakeButton?.addEventListener('click', async () => {
           orbitVoiceWakeButton.disabled = true;
           try {
             if (orbitWakeActive) {
-              stopOrbitWakeListening();
+              await stopOrbitLiveCall();
             } else {
-              if (!Auth?.headers) throw new Error('ابتدا وارد حساب REPLIK شو تا سرویس تشخیص صدا در دسترس باشد.');
+              if (typeof Auth === 'undefined' || !Auth?.headers || !Auth.get()) throw new Error('ابتدا وارد حساب REPLIK شو تا تماس زنده Gemini فعال شود.');
               const consentMessage = state.settings.language === 'Persian'
-                ? 'اجازه می‌دهی ORBIT از میکروفون استفاده کند؟ هنگام شنود، بخش‌های کوتاه صدا برای تشخیص «اوربیت» به سرویس تبدیل گفتار REPLIK فرستاده می‌شوند. می‌توانی هر لحظه شنود را متوقف کنی.'
-                : 'Allow ORBIT to use your microphone? While listening, short audio segments are sent to REPLIK speech transcription to detect “ORBIT”. You can stop listening at any time.';
+                ? 'اجازه می‌دهی میکروفون برای تماس زنده با Gemini فعال شود؟ صدای ورودی و تصویر صفحه‌ای که خودت به اشتراک می‌گذاری برای پاسخ زنده پردازش می‌شوند. هر زمان می‌توانی تماس را متوقف کنی.'
+                : 'Allow microphone access for a Gemini Live call? Audio and any screen you choose to share are streamed for live processing. You can stop the call at any time.';
               if (!window.confirm(consentMessage)) return;
               await startOrbitWakeListening();
             }
+            saveOrbitPermissionPrefs({ microphone_control: !!orbitLiveCallActive });
             el('orbitRefreshBtn')?.click();
           } catch (error) {
+            saveOrbitPermissionPrefs({ microphone_control: false });
             const reason = error?.name === 'NotAllowedError'
               ? 'اجازه میکروفون رد شد. مجوز Microphone را در تنظیمات حریم خصوصی ویندوز و برنامه بررسی کن.'
               : error?.name === 'NotFoundError'

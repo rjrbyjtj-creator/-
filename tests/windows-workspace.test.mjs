@@ -72,42 +72,67 @@ test("Windows desktop build installs the supplied design and local Skydive image
   assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.png"\)/);
 });
 
-test("existing ORBIT HUD connects to the native session and existing microphone sends audio to authenticated transcription", async () => {
+test("ORBIT voice uses the authenticated Gemini Live websocket instead of chunked transcription", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
-  assert.match(runtime, /window\.REPLIK_ORBIT/);
-  assert.match(runtime, /await api\.getStatus\(\)/);
-  assert.match(runtime, /await api\.startSession\(\)/);
-  assert.match(runtime, /Connected/);
-  assert.match(runtime, /Offline/);
-  assert.match(runtime, /navigator\.mediaDevices\?\.getUserMedia/);
-  assert.match(runtime, /new MediaRecorder/);
-  assert.match(runtime, /\/ai\/transcribe/);
-  assert.match(runtime, /Auth\.headers\(\)/);
-  assert.match(runtime, /await sendMessage\(\)/);
-  assert.doesNotMatch(runtime, /orbitLivePanel|orbitLiveStart/);
+  for (const marker of [
+    "window.REPLIK_ORBIT", "await api.getStatus()", "await api.startSession()",
+    "navigator.mediaDevices?.getUserMedia", "BidiGenerateContentConstrained",
+    "inputAudioTranscription", "outputAudioTranscription", "audio/pcm;rate=16000",
+    "google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained",
+    "/ai/voice/token", "/ai/voice/turn", "Auth.headers()"
+  ]) assert.ok(runtime.includes(marker), "runtime should include " + marker);
+  assert.ok(!runtime.includes("/ai/transcribe"));
+  assert.ok(!runtime.includes("new MediaRecorder(orbitWakeStream"));
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
-test("ORBIT microphone capture requires explicit UI consent and native microphone capability", async () => {
+test("Gemini Live voice commands are sent through the normal authenticated ORBIT-aware chat flow", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  const start = runtime.indexOf("async function submitOrbitVoiceCommand(rawCommand)");
+  const end = runtime.indexOf("async function finishOrbitLiveTurn()", start);
+  assert.ok(start >= 0 && end > start, "voice command dispatcher should exist");
+  const dispatcher = runtime.slice(start, end);
+  assert.ok(dispatcher.includes("composerInput.value = command"));
+  assert.ok(dispatcher.includes("composerInput.dispatchEvent(new Event('input'"));
+  assert.ok(dispatcher.includes("await sendMessage()"));
+  assert.ok(runtime.includes("await submitOrbitVoiceCommand(command)"));
+  new vm.Script(runtime, { filename: "replik_runtime.js" });
+});
+
+test("ORBIT activation presents capability consent, persists selections, and gates the microphone natively", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
   const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
   const bridge = await readFile(new URL("../desktop/orbit-bridge.js", import.meta.url), "utf8");
-  assert.match(runtime, /microphone_control/);
-  assert.match(runtime, /enableOrbitMicrophonePermission/);
-  assert.match(runtime, /disableOrbitMicrophonePermission/);
-  assert.match(runtime, /window\.confirm\(consentMessage\)/);
-  assert.match(runtime, /navigator\.mediaDevices\?\.getUserMedia/);
-  assert.match(runtime, /setPermission\('microphone_control', true\)/);
-  assert.match(runtime, /setPermission\('microphone_control', false\)/);
-  assert.match(runtime, /orbitVoiceWakeBtn/);
-  assert.match(runtime, /speechSynthesis\.speak/);
-  assert.match(bridge, /"microphone_control"/);
-  assert.match(native, /on_permission_request/);
-  assert.match(native, /PermissionKind::Microphone/);
-  assert.match(native, /state\.microphone_control/);
-  assert.match(native, /PermissionResponse::Allow/);
-  assert.match(native, /PermissionResponse::Deny/);
+  for (const marker of [
+    "ORBIT_PERMISSION_PREFS_KEY", "requestOrbitPermissionSelection()",
+    "saveOrbitPermissionPrefs(permissions)", "replik-orbit-permission-consents-v1",
+    "ذخیره و فعال‌سازی ORBIT", "ORBIT_PERMISSION_DEFINITIONS",
+    "microphone_control", "enableOrbitMicrophonePermission",
+    "disableOrbitMicrophonePermission", "navigator.mediaDevices?.getUserMedia",
+    "setPermission('microphone_control', true)", "setPermission('microphone_control', false)",
+    "orbitVoiceWakeBtn", "startOrbitWakeListening()"
+  ]) assert.ok(runtime.includes(marker), "runtime should include " + marker);
+  assert.ok(bridge.includes('"microphone_control"'));
+  for (const marker of ["on_permission_request", "PermissionKind::Microphone", "state.microphone_control", "PermissionResponse::Allow", "PermissionResponse::Deny"]) {
+    assert.ok(native.includes(marker), "native host should include " + marker);
+  }
   new vm.Script(runtime, { filename: "replik_runtime.js" });
+});
+
+test("ORBIT activation enables selected grants only after the user confirms its permission dialog", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  const toggle = runtime.slice(runtime.indexOf("async function toggleORBIT(force)"), runtime.indexOf("skydiveBtn.addEventListener('click'"));
+  assert.ok(toggle.includes("requestOrbitPermissionSelection()"));
+  assert.ok(toggle.includes("api.startSession()"));
+  for (const capability of ["app_control", "browser_control", "microphone_control", "screen_preview", "pointer_control"]) {
+    assert.ok(toggle.includes("applyOrbitPermission(api, '" + capability + "'"), "missing apply for " + capability);
+  }
+  assert.ok(toggle.includes("saveOrbitPermissionPrefs(permissions)"));
+  assert.ok(toggle.includes("bounds.monitor_count === 1"));
+  assert.ok(toggle.includes("aspectMatches"));
+  assert.ok(toggle.includes("startOrbitWakeListening()"));
+  assert.ok(toggle.includes("stopOrbitLiveCall()"));
+  assert.ok(toggle.includes("api.stopAll()"));
 });
 
 test("Windows workspace exposes explicit ORBIT session, mouse permission, and emergency stop controls", async () => {
@@ -336,4 +361,31 @@ test("custom model settings can run an authenticated backend connection check", 
   assert.match(runtime, /Auth\.headers\(\)/);
   assert.match(runtime, /JSON\.stringify\(\{ modelId \}\)/);
   assert.match(runtime, /id="testCustomModelBtn"/);
+});
+
+test("ORBIT streams the selected screen feed into Gemini Live only while the user has an active call", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  for (const marker of [
+    "function startOrbitLiveScreenFrames()", "orbitScreenStream",
+    "realtimeInput: { video: { mimeType: 'image/jpeg'", "stopOrbitLiveScreenFrames()",
+    "orbitLiveCallActive", "screen_preview"
+  ]) assert.ok(runtime.includes(marker), "runtime should include " + marker);
+  const stopScreen = runtime.slice(runtime.indexOf("function stopOrbitScreenPreview()"), runtime.indexOf("async function captureOrbitScreenFrame()"));
+  assert.ok(stopScreen.includes("stopOrbitLiveScreenFrames()"));
+  assert.ok(stopScreen.includes("api.setPermission('pointer_control', false)"));
+  assert.ok(stopScreen.includes("api.setPermission('screen_preview', false)"));
+  const attachScreen = runtime.slice(runtime.indexOf("async function attachOrbitScreenStream("), runtime.indexOf("async function toggleORBIT(force)"));
+  assert.ok(attachScreen.includes("orbitLiveCallActive && orbitLiveSetupReady"));
+  new vm.Script(runtime, { filename: "replik_runtime.js" });
+});
+
+test("ORBIT pointer overlay uses a compact native-looking Windows arrow", async () => {
+  const overlay = await readFile(new URL("../desktop/orbit-overlay.html", import.meta.url), "utf8");
+  const prepare = await readFile(preparePath, "utf8");
+  assert.ok(overlay.includes("width:16px;height:22px"));
+  assert.ok(overlay.includes('<svg viewBox="0 0 16 22" width="16" height="22"'));
+  assert.ok(overlay.includes('<path d="M1 1 L1 19 L5.7 14.4'));
+  assert.ok(!overlay.includes("mouse-cursor.png"));
+  assert.ok(!overlay.includes("width:24px;height:24px"));
+  assert.ok(!prepare.includes("mouse-cursor.png"));
 });

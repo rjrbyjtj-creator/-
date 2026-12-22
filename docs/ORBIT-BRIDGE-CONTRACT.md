@@ -73,16 +73,16 @@ Immediately ends the session and resets every registered ORBIT permission to dis
 
 ## First-connection consent flow
 
-The desktop chat frontend presents a consent card in the welcome view and moves it into the chat timeline when a conversation starts.
+When the user presses the ORBIT button, the desktop frontend opens one capability-consent dialog. The user can choose the capabilities and confirm them before they are enabled.
 
-- All capabilities are unchecked by default.
-- The user must explicitly start a session; starting it does not grant a capability.
-- Screen-preview permission is required before the display picker opens. The user must separately select a full monitor; relative pointer targeting currently supports one connected monitor and validates the captured/native aspect ratio.
+- The first-run dialog presents microphone/Gemini Live, display sharing, pointer control, app launching, and managed Chrome. First-run choices are preselected for convenience but are not applied until the user presses “Save and activate ORBIT”; each can be unchecked independently.
+- Selected capability preferences are stored in local storage on that device. They are preferences, not permanent OS grants: every new ORBIT activation reapplies them only after the user confirms the dialog, and native session permissions reset when the desktop app closes or emergency stop is used.
+- If display sharing is selected, the native display picker opens from the user's confirmation gesture. The user chooses which display/window to share. Relative pointer targeting is enabled only for a full-monitor capture on a single-monitor desktop with matching aspect ratio.
 - Pointer-control consent enables bounded pointer movement and primary-button click commands. Model-proposed actions require individual confirmation. Physical mouse or keyboard activity yields ownership to the user, and the native hook returns ownership only after the idle window.
 - App and browser control use separate grants. App launching is allowlisted; browser actions are restricted to the ORBIT-managed Chrome profile and require individual approval for clicks.
-- Microphone activation requires a separate user click and confirmation disclosure. During listening, short audio segments are sent to the authenticated REPLIK transcription endpoint to detect the wake word and transcribe the command. Stopping listening ends the stream and revokes the in-memory microphone grant.
-- The emergency-stop action calls `stopAll()`, stops active screen and microphone streams, closes the managed browser, and returns native permissions to all-off.
-- Session permissions are in-memory and reset when the desktop app closes. Workspace preferences such as language and voice-reply preference are saved locally.
+- If microphone access is selected, ORBIT starts an authenticated, full-duplex Gemini Live session using its ephemeral token endpoint and a WebSocket audio stream. No chunked /ai/transcribe request or wake-word polling is used in this desktop path. Stopping the call revokes the in-memory microphone grant.
+- If screen sharing is also selected and the user starts the Live call, low-rate image frames from the chosen display are sent over that same Gemini Live connection. There is no background screen upload while ORBIT is off or the Live call is stopped.
+- Session permissions are in-memory and reset when the desktop app closes. The user's selected capability preferences, language, and voice-reply preference are saved locally.
 
 ## Safety and implementation rules
 
@@ -92,8 +92,8 @@ The desktop chat frontend presents a consent card in the welcome view and moves 
 4. The emergency-stop control must remain available whenever a session is active or any capability is enabled.
 5. Do not enable screen capture, pointer movement, clicking, typing, file access, or process execution merely by adding a UI control. Each needs a separately reviewed native implementation and explicit user consent.
 6. Do not pass model-generated shell commands to the operating system.
-7. Screen preview must remain local by default. The frontend may send one still frame only when a user explicitly sends a chat message while preview is active; it must not stream or upload screenshots in the background.
-8. Microphone capture must remain off by default and require explicit per-session consent. The UI must disclose that short audio segments are sent to the authenticated transcription service during wake-word listening.
+7. Screen preview remains local by default. Chat messages may attach one still frame when the user sends a message. A user-selected display may stream low-rate frames only during an explicitly started Gemini Live call while screen-preview permission is active; all frames stop when the call or share ends.
+8. Microphone capture remains off by default and requires explicit per-session consent. In desktop ORBIT, audio is streamed to Gemini Live only after the user selects microphone access and confirms activation; no background wake-word recording or chunked transcription is used.
 9. Microphone permission must be independently revocable. Camera permission remains denied.
 10. Pointer actions must remain visible, scoped, interruptible, and independently gated. Consequential actions require user confirmation.
 11. Permission errors must fail closed. A failed command must never be interpreted as permission granted.
@@ -105,11 +105,12 @@ Implemented:
 - Native in-memory session lifecycle and default-off permission state for screen preview, pointer control, app control, browser control, and microphone input.
 - Tauri microphone permission request handler: microphone is allowed only with an active session and explicit native microphone grant; camera access is denied.
 - Windows low-level mouse and keyboard activity hooks, installed only while pointer control is enabled; physical user input takes ownership and Windows-marked injected events are ignored.
-- Native pointer movement and primary-button click, relative coordinate mapping, single-monitor bounds checks, and a 24px visible overlay cursor.
+- Native pointer movement and primary-button click, relative coordinate mapping, single-monitor bounds checks, and a compact 16×22px Windows-like pointer overlay.
 - A guided pointer test that moves the cursor to the center of a full-monitor capture after the human idle hand-back window.
 - App allowlist and managed Chrome browser controls, with explicit capability grants and action confirmations.
-- User-initiated display capture. Only a still frame is attached to a chat request sent by the user; continuous video is not uploaded.
-- Explicit microphone activation, voice wake-word handling, authenticated short-chunk transcription, optional local speech-synthesis replies, and microphone stop/revoke behavior.
+- User-initiated display capture. Chat messages may include a still frame; low-rate screen frames are streamed only during a user-started Gemini Live call with screen sharing explicitly selected.
+- Explicit microphone consent, authenticated Gemini Live bidirectional voice calls, audio playback/transcription, and microphone stop/revoke behavior.
+- ORBIT capability-consent dialog, local preference persistence, and re-application of selected permissions when the user activates ORBIT.
 - Persian/English settings labels and RTL application; workspace preferences are saved in local storage.
 - JavaScript bridge tests and Rust state tests for default-off permissions, session gating, pointer handoff, emergency stop, and microphone grant/revoke.
 
@@ -120,5 +121,5 @@ Not implemented:
 Operational constraints:
 - Pointer movement requires the user to enable mouse permission, share the entire monitor, and use a single-monitor layout.
 - Model-proposed pointer actions require approval; after approving, the user must release mouse and keyboard input so ownership can return to ORBIT.
-- Voice wake-word listening starts only after a user gesture and confirmation. It is not running in the background by default. Short audio segments are sent to the REPLIK transcription service while the user has explicitly enabled listening.
+- Gemini Live voice starts only after the user presses ORBIT and confirms microphone access in the capability dialog. It does not run in the background by default.
 - Local system speech synthesis reads replies; speech quality depends on the installed system voice. The text remains visible in chat and the top ORBIT HUD.

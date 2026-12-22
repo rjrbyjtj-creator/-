@@ -70,8 +70,7 @@ await cp(path.join(root, "desktop", "workspace"), windowsWorkspaceDist, { recurs
 const windowsWorkspaceHtml = path.join(windowsWorkspaceDist, "replik_workspace.html");
 const userAssetDir = path.join(root, "assets", "orbit-user-assets");
 await cp(path.join(userAssetDir, "لوگوی ابری شیشه_ای با دکمه پخش.png"), path.join(windowsWorkspaceDist, "skydive-logo.png"));
-await mkdir(path.join(dist, "orbit-assets"), { recursive: true });
-await cp(path.join(userAssetDir, "mouse-cursor.png"), path.join(dist, "orbit-assets", "mouse-cursor.png"));
+// ORBIT pointer glyph is an inline 16×22 SVG matching the Windows arrow cursor.
 const runtimeScriptPath = path.join(root, "desktop", "workspace", "replik_runtime.js");
 const runtimeScript = await readFile(runtimeScriptPath, "utf8");
 if (!runtimeScript.trim()) throw new Error("REPLIK/ORBIT runtime script is empty.");
