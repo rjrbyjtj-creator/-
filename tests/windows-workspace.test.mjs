@@ -225,12 +225,12 @@ test("submitted REPLIK chat design is merged with the live authenticated workspa
 
 test("model selector sends real backend provider and model identifiers", async () => {
   const html = await readFile(workspacePath, "utf8");
-  for (const provider of ["gemini", "groq", "openrouter", "cloudflare", "huggingface", "coarena"]) {
+  for (const provider of ["gemini", "groq", "openrouter", "cloudflare", "huggingface", "coarena", "custom"]) {
     assert.match(html, new RegExp("data-model=\"" + provider + "\""));
   }
   assert.match(html, /model: state\.model,/);
   assert.match(html, /modelId: state\.modelId,/);
-  assert.match(html, /const modelCatalog =/);
+  assert.match(html, /const modelCatalog =/);\n  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");\n  assert.match(runtime, /customModelIdInput/);\n  assert.match(runtime, /CUSTOM_AI/);
   assert.doesNotMatch(html, /GPT-6 Astra|Codex-1|GPT-6\.1 Sol/);
 });
 
