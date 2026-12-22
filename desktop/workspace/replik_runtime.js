@@ -462,7 +462,6 @@
         btn.addEventListener('click', () => {
           const provider = btn.getAttribute('data-model');
           if (!modelCatalog[provider]) return;
-          const previousProvider = state.model;
           state.model = provider;
           state.modelId = provider === 'custom' ? state.customModelId : (btn.getAttribute('data-model-id') || modelCatalog[provider].id);
           state.modelLabel = btn.getAttribute('data-model-label') || modelCatalog[provider].label;
