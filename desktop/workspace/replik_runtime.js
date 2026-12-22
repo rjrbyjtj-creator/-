@@ -1666,7 +1666,12 @@
           showToast('ضبط میکروفون در این محیط در دسترس نیست.');
           return;
         }
+        const pushToTalkConsent = state.settings.language === 'Persian'
+          ? 'اجازه می‌دهی میکروفون برای ضبط همین پیام صوتی فعال شود؟ صدای ضبط‌شده برای تبدیل به متن به سرویس REPLIK فرستاده می‌شود.'
+          : 'Allow microphone access to record this voice message? The recording will be sent to REPLIK transcription.';
+        if (!window.confirm(pushToTalkConsent)) return;
         try {
+          await enableOrbitMicrophonePermission();
           orbitVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
           orbitVoiceChunks = [];
           const mime = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
@@ -1684,6 +1689,7 @@
             state.micListening = false;
             el('micBtn').classList.remove('mic-listening');
             if (state.skydiveActive) el('skydiveStatusText').textContent = 'Connected';
+            await disableOrbitMicrophonePermission();
             if (discard) return;
             if (blob.size < 1024) { showToast('صدای ضبط‌شده خیلی کوتاه بود.'); return; }
             orbitVoiceBusy = true;
@@ -1713,6 +1719,7 @@
         } catch (error) {
           if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
           orbitVoiceStream = null;
+          await disableOrbitMicrophonePermission();
           window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'دسترسی میکروفون برقرار نشد: ' : 'Microphone access failed: ') + (error.message || error));
           showToast('دسترسی به میکروفون ممکن نشد: ' + (error.message || error));
         }
