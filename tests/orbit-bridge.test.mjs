@@ -58,6 +58,7 @@ test("forwards valid permission changes and emergency stop", async () => {
   await api.browserNavigate("tab-123", "https://web.telegram.org/");
   await api.browserInspect("tab-123");
   await api.browserFillTextbox("tab-123", 2, "سلام");
+  await api.browserClickControl("tab-123", 1, "ارسال", "گیرنده: سارا | متن پیام: سلام");
   await api.openUrl("https://example.com");
   await api.setPointerResumeDelay(2200);
   await api.noteHumanInput();
@@ -74,6 +75,7 @@ test("forwards valid permission changes and emergency stop", async () => {
     ["orbit_browser_navigate", { targetId: "tab-123", url: "https://web.telegram.org/" }],
     ["orbit_browser_inspect", { targetId: "tab-123" }],
     ["orbit_browser_fill_textbox", { targetId: "tab-123", index: 2, text: "سلام" }],
+    ["orbit_browser_click_control", { targetId: "tab-123", index: 1, label: "ارسال", confirmation: "گیرنده: سارا | متن پیام: سلام" }],
     ["orbit_open_url", { url: "https://example.com" }],
     ["orbit_set_pointer_resume_delay", { delayMs: 2200 }],
     ["orbit_note_human_input", undefined],
@@ -124,4 +126,6 @@ test("exposes bounded pointer actions through the native bridge", async () => {
   await assert.rejects(api.browserNavigate("bad id", "https://example.com"), /شناسه تب/);
   await assert.rejects(api.browserNavigate("tab-1", "javascript:alert(1)"), /نشانی وب/);
   await assert.rejects(api.browserFillTextbox("tab-1", 60, "x"), /شماره کادر/);
+  await assert.rejects(api.browserClickControl("tab-1", 60, "ارسال", "گیرنده: سارا | متن پیام: سلام"), /شماره دکمه/);
+  await assert.rejects(api.browserClickControl("tab-1", 1, "ارسال", "کوتاه"), /خلاصه تأیید/);
 });
