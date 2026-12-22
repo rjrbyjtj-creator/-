@@ -795,7 +795,10 @@
             orbitLiveMicWorklet = node;
             workletReady = true;
           } catch (error) {
-            if (node) { try { node.port.onmessage = null; node.disconnect(); } catch (_) {} }
+            if (node) {
+              try { node.port.onmessage = null; node.port.postMessage({ type: 'stop' }); node.disconnect(); } catch (_) {}
+            }
+            try { orbitLiveMicSource.disconnect(); } catch (_) {}
             console.warn('ORBIT AudioWorklet unavailable; using compatibility audio capture:', error);
           }
         }
