@@ -25,9 +25,18 @@ use tauri::{AppHandle, Emitter};
 static ACTIVITY_SENDER: OnceLock<Mutex<Option<SyncSender<()>>>> = OnceLock::new();
 static HUMAN_OVERRIDE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static HUMAN_INPUT_EPOCH: AtomicU64 = AtomicU64::new(0);
+static PROCESSED_INPUT_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+fn override_gate_is_active(active: bool, input_epoch: u64, processed_epoch: u64) -> bool {
+    active || input_epoch != processed_epoch
+}
 
 pub(crate) fn human_override_active() -> bool {
-    HUMAN_OVERRIDE_ACTIVE.load(Ordering::Acquire)
+    override_gate_is_active(
+        HUMAN_OVERRIDE_ACTIVE.load(Ordering::Acquire),
+        HUMAN_INPUT_EPOCH.load(Ordering::Acquire),
+        PROCESSED_INPUT_EPOCH.load(Ordering::Acquire),
+    )
 }
 
 fn sender_slot() -> &'static Mutex<Option<SyncSender<()>>> {
@@ -73,6 +82,8 @@ pub(crate) struct MouseHookHandle {
 impl MouseHookHandle {
     pub(crate) fn start(state: Arc<Mutex<OrbitState>>, app: AppHandle) -> Result<Self, String> {
         HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
+        let current_epoch = HUMAN_INPUT_EPOCH.load(Ordering::Acquire);
+        PROCESSED_INPUT_EPOCH.store(current_epoch, Ordering::Release);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
         let (ready_tx, ready_rx) = sync_channel::<Result<(), String>>(1);
@@ -106,10 +117,6 @@ impl MouseHookHandle {
                 unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE); }
                 let _ = ready_tx.send(Ok(()));
                 let mut last_idle_check = Instant::now();
-                // Track which physical-input generation has been reflected in OrbitState.
-                // A coalesced channel notification is safe because the latest epoch is read
-                // only after the queued notification has been consumed.
-                let mut processed_input_epoch = HUMAN_INPUT_EPOCH.load(Ordering::Acquire);
 
                 while !worker_stop.load(Ordering::Acquire) {
                     while unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) } > 0 {
@@ -119,8 +126,11 @@ impl MouseHookHandle {
                     loop {
                         match activity_rx.try_recv() {
                             Ok(()) => {
+                                // Snapshot before updating state. Any event arriving after this
+                                // read remains visible as an unprocessed epoch to the action gate.
+                                let observed_epoch = HUMAN_INPUT_EPOCH.load(Ordering::Acquire);
                                 if let Ok(mut current) = state.lock() { current.note_human_input(); }
-                                processed_input_epoch = HUMAN_INPUT_EPOCH.load(Ordering::Acquire);
+                                PROCESSED_INPUT_EPOCH.store(observed_epoch, Ordering::Release);
                                 let _ = app.emit_to("orbit-overlay", "orbit-pointer-hide", ());
                             },
                             Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => break,
@@ -132,7 +142,7 @@ impl MouseHookHandle {
                         // is still pending. The epoch comparison also catches input arriving
                         // after this snapshot but before the ownership transition completes.
                         let observed_epoch = HUMAN_INPUT_EPOCH.load(Ordering::Acquire);
-                        if observed_epoch == processed_input_epoch {
+                        if observed_epoch == PROCESSED_INPUT_EPOCH.load(Ordering::Acquire) {
                             if let Ok(mut current) = state.lock() {
                                 if current.resume_pointer_if_idle() {
                                     HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
@@ -177,6 +187,13 @@ mod tests {
     use super::{is_human_mouse_activity, is_mouse_activity};
     use windows_sys::Win32::UI::WindowsAndMessaging::{LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED};
     use windows_sys::Win32::UI::WindowsAndMessaging::{WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_MOUSEWHEEL};
+
+    #[test]
+    fn unprocessed_human_input_epoch_keeps_action_gate_closed() {
+        assert!(super::override_gate_is_active(false, 8, 7));
+        assert!(super::override_gate_is_active(true, 7, 7));
+        assert!(!super::override_gate_is_active(false, 7, 7));
+    }
 
     #[test]
     fn recognizes_pointer_activity_without_treating_keyboard_as_mouse() {
