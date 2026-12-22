@@ -703,6 +703,10 @@
         orbitWakeStream = null;
         if (window.speechSynthesis) window.speechSynthesis.cancel();
         window.REPLIK_ORBIT_HUD?.('شنود ORBIT خاموش شد.');
+        const button = document.getElementById('orbitVoiceWakeBtn');
+        const status = document.getElementById('orbitVoiceStatus');
+        if (button) button.textContent = state.settings.language === 'Persian' ? 'اجازه میکروفون و شروع شنود' : 'Allow microphone and start listening';
+        if (status) status.textContent = state.settings.language === 'Persian' ? 'میکروفون خاموش است' : 'Microphone is off';
       }
 
       async function toggleORBIT(force) {
@@ -2314,7 +2318,7 @@
           });
           orbitStop?.addEventListener('click', async () => {
             orbitStop.disabled = true;
-            try { stopOrbitScreenPreview(); await orbitApi.stopAll(); orbitMessage.textContent = 'Emergency stop completed. All ORBIT permissions are off.'; }
+            try { stopOrbitWakeListening(); stopOrbitScreenPreview(); await orbitApi.stopAll(); orbitMessage.textContent = 'Emergency stop completed. All ORBIT permissions are off.'; }
             catch (error) { showOrbitError(error); }
             await refreshOrbitStatus();
           });
