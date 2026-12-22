@@ -65,6 +65,13 @@
       return invoke("orbit_pointer_move_relative", { x, y });
     },
     clickPrimary() { return invoke("orbit_pointer_click"); },
+    setHudState(visible, statusText) {
+      if (typeof visible !== "boolean") return Promise.reject(new TypeError("وضعیت پنل ORBIT باید روشن یا خاموش باشد."));
+      if (typeof statusText !== "string" || [...statusText].length > 240) return Promise.reject(new TypeError("متن وضعیت پنل ORBIT معتبر نیست."));
+      return invoke("orbit_hud_set_state", { visible, statusText });
+    },
+    showMainWindow() { return invoke("orbit_hud_show_main"); },
+    stopFromHud() { return invoke("orbit_hud_emergency_stop"); },
     stopAll() { return invoke("orbit_stop_all"); },
   });
   Object.defineProperty(window, "REPLIK_ORBIT", {
