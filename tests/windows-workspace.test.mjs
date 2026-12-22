@@ -9,6 +9,9 @@ const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 test("Windows packaging applies the profile menu fix to the compressed production design", async () => {
   const prepare = await readFile(preparePath, "utf8");
   assert.match(prepare, /replik-profile-menu-fix/);
+  assert.match(prepare, /replik-orbit-settings-styles/);
+  assert.match(prepare, /\.orbit-settings-card\{/);
+  assert.match(prepare, /\.orbit-settings-actions\{/);
   assert.match(prepare, /\.profile-popover\.open\{max-height:min\(520px,calc\(100vh - 120px\)\)/);
   assert.match(prepare, /aria-controls="profileDropdown"/);
   assert.match(prepare, /const submittedDesign = brotliDecompressSync/);
@@ -82,6 +85,28 @@ test("existing ORBIT HUD connects to the native session and existing microphone 
   assert.match(runtime, /Auth\.headers\(\)/);
   assert.match(runtime, /await sendMessage\(\)/);
   assert.doesNotMatch(runtime, /orbitLivePanel|orbitLiveStart/);
+  new vm.Script(runtime, { filename: "replik_runtime.js" });
+});
+
+test("ORBIT microphone capture requires explicit UI consent and native microphone capability", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
+  const bridge = await readFile(new URL("../desktop/orbit-bridge.js", import.meta.url), "utf8");
+  assert.match(runtime, /microphone_control/);
+  assert.match(runtime, /enableOrbitMicrophonePermission/);
+  assert.match(runtime, /disableOrbitMicrophonePermission/);
+  assert.match(runtime, /window\.confirm\(consentMessage\)/);
+  assert.match(runtime, /navigator\.mediaDevices\?\.getUserMedia/);
+  assert.match(runtime, /setPermission\('microphone_control', true\)/);
+  assert.match(runtime, /setPermission\('microphone_control', false\)/);
+  assert.match(runtime, /orbitVoiceWakeBtn/);
+  assert.match(runtime, /speechSynthesis\.speak/);
+  assert.match(bridge, /"microphone_control"/);
+  assert.match(native, /on_permission_request/);
+  assert.match(native, /PermissionKind::Microphone/);
+  assert.match(native, /state\.microphone_control/);
+  assert.match(native, /PermissionResponse::Allow/);
+  assert.match(native, /PermissionResponse::Deny/);
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 

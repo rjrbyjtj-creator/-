@@ -18,6 +18,9 @@ type OrbitStatus = {
   enabled: boolean;
   screen_preview: boolean;
   pointer_control: boolean;
+  app_control: boolean;
+  browser_control: boolean;
+  microphone_control: boolean;
   pointer_owner: "inactive" | "user" | "orbit";
   pointer_resume_delay_ms: number;
 };
@@ -35,12 +38,13 @@ Starts an explicit in-memory ORBIT session. This action does not enable any capa
 
 ### `setPermission(capability, enabled)`
 
-- `capability` is exactly `screen_preview` or `pointer_control`.
+- `capability` is one of `screen_preview`, `pointer_control`, `app_control`, `browser_control`, or `microphone_control`.
 - `enabled` must be a boolean.
 - Each permission is independent.
 - Enabling a capability requires an active session.
 - Disabling a capability is always allowed.
 - All permissions and the session start disabled on every application launch.
+- `microphone_control` is independently opt-in. The main Tauri webview grants microphone requests only while both the session and this capability are active; camera requests are denied.
 - The returned value is the complete updated `OrbitStatus`.
 
 ### `noteHumanInput()`
@@ -71,13 +75,14 @@ Immediately ends the session and resets every registered ORBIT permission to dis
 
 The desktop chat frontend presents a consent card in the welcome view and moves it into the chat timeline when a conversation starts.
 
-- Both capability choices are unchecked by default.
-- The user must explicitly press the connect button before a native session starts.
-- Screen-preview consent is required before the desktop chat's existing screen-share action can open the operating-system display picker. The operating-system picker remains a separate, explicit selection step.
-- Revoking screen-preview consent stops any active screen-share stream in the frontend.
-- Pointer-control consent is recorded independently, but it does not authorize or execute pointer input until the native pointer engine, visible overlay, and per-action safety checks are implemented.
-- The emergency-stop action calls `stopAll()`, stops active screen sharing, and returns the native state to all-off.
-- Session permissions are in-memory and reset when the desktop app closes.
+- All capabilities are unchecked by default.
+- The user must explicitly start a session; starting it does not grant a capability.
+- Screen-preview permission is required before the display picker opens. The user must separately select a full monitor; relative pointer targeting currently supports one connected monitor and validates the captured/native aspect ratio.
+- Pointer-control consent enables bounded pointer movement and primary-button click commands. Model-proposed actions require individual confirmation. Physical mouse or keyboard activity yields ownership to the user, and the native hook returns ownership only after the idle window.
+- App and browser control use separate grants. App launching is allowlisted; browser actions are restricted to the ORBIT-managed Chrome profile and require individual approval for clicks.
+- Microphone activation requires a separate user click and confirmation disclosure. During listening, short audio segments are sent to the authenticated REPLIK transcription endpoint to detect the wake word and transcribe the command. Stopping listening ends the stream and revokes the in-memory microphone grant.
+- The emergency-stop action calls `stopAll()`, stops active screen and microphone streams, closes the managed browser, and returns native permissions to all-off.
+- Session permissions are in-memory and reset when the desktop app closes. Workspace preferences such as language and voice-reply preference are saved locally.
 
 ## Safety and implementation rules
 
@@ -87,28 +92,33 @@ The desktop chat frontend presents a consent card in the welcome view and moves 
 4. The emergency-stop control must remain available whenever a session is active or any capability is enabled.
 5. Do not enable screen capture, pointer movement, clicking, typing, file access, or process execution merely by adding a UI control. Each needs a separately reviewed native implementation and explicit user consent.
 6. Do not pass model-generated shell commands to the operating system.
-7. Screen preview must remain local by default. No capture should be uploaded or sent to a backend implicitly.
-8. Any future pointer action must be visible, scoped, interruptible, and independently gated. Destructive or consequential actions require user confirmation.
-9. Permission errors must fail closed. A failed command must never be interpreted as permission granted.
-10. Ending a session or invoking emergency stop revokes every capability immediately.
+7. Screen preview must remain local by default. The frontend may send one still frame only when a user explicitly sends a chat message while preview is active; it must not stream or upload screenshots in the background.
+8. Microphone capture must remain off by default and require explicit per-session consent. The UI must disclose that short audio segments are sent to the authenticated transcription service during wake-word listening.
+9. Microphone permission must be independently revocable. Camera permission remains denied.
+10. Pointer actions must remain visible, scoped, interruptible, and independently gated. Consequential actions require user confirmation.
+11. Permission errors must fail closed. A failed command must never be interpreted as permission granted.
+12. Ending a session or invoking emergency stop revokes every capability immediately.
 
 ## Current implementation status
 
 Implemented:
-- Native in-memory session lifecycle and permission state.
-- Pointer ownership state machine with user-first handoff, bounded configurable idle threshold (500–5000 ms, default 1500 ms), and tests for manual takeover, revocation, and delay validation.
-- Windows low-level mouse and keyboard activity hooks, installed only while `pointer_control` is explicitly enabled; ignore Windows-marked injected events and are removed on permission revocation or emergency stop.
-- Session start does not implicitly grant permissions.
-- Enabling a capability requires an active session.
-- Status, session-start, permission-toggle, and emergency-stop Tauri commands.
-- A frozen frontend adapter that validates capability names and boolean values.
-- Unit tests for default-off state, explicit session start, session gating, independent permissions, unknown capability rejection, always-available revocation, and emergency stop.
+- Native in-memory session lifecycle and default-off permission state for screen preview, pointer control, app control, browser control, and microphone input.
+- Tauri microphone permission request handler: microphone is allowed only with an active session and explicit native microphone grant; camera access is denied.
+- Windows low-level mouse and keyboard activity hooks, installed only while pointer control is enabled; physical user input takes ownership and Windows-marked injected events are ignored.
+- Native pointer movement and primary-button click, relative coordinate mapping, single-monitor bounds checks, and a 24px visible overlay cursor.
+- A guided pointer test that moves the cursor to the center of a full-monitor capture after the human idle hand-back window.
+- App allowlist and managed Chrome browser controls, with explicit capability grants and action confirmations.
+- User-initiated display capture. Only a still frame is attached to a chat request sent by the user; continuous video is not uploaded.
+- Explicit microphone activation, voice wake-word handling, authenticated short-chunk transcription, optional local speech-synthesis replies, and microphone stop/revoke behavior.
+- Persian/English settings labels and RTL application; workspace preferences are saved in local storage.
+- JavaScript bridge tests and Rust state tests for default-off permissions, session gating, pointer handoff, emergency stop, and microphone grant/revoke.
 
 Not implemented:
-- Actual screen capture or preview.
-- Native keyboard injection, arbitrary native-app automation, multi-monitor relative targeting, and continuous screen streaming are not implemented.
-- A visible desktop pointer overlay showing whether the user or ORBIT owns control.
-- Persistent user preferences or OS-level permission prompts.
-- Manual end-to-end validation on a Windows installation.
+- General OS-wide keyboard injection, arbitrary native application text entry, multi-monitor relative pointer targeting, continuous remote screen streaming, or unrestricted shell/process execution.
+- Full end-to-end validation on a physical Windows laptop and confirmation of the installed system's available Persian speech voices. CI builds and native unit tests cannot replace that hardware test.
 
-The pointer ownership state machine is connected to Windows low-level mouse and keyboard hooks while the user has explicitly enabled `pointer_control`. Physical input yields ownership to the user; Windows-marked injected events are ignored. Model-proposed relative pointer moves and clicks are wired through explicit per-action confirmation, a full-monitor capture check, and a single-monitor native bounds check. Windows CI and manual testing on a real desktop are still required. Windows CI and manual testing on a real desktop are still required. Native pointer actions, a visible overlay, and full end-to-end validation remain outstanding, so this is not yet a complete desktop-control agent.
+Operational constraints:
+- Pointer movement requires the user to enable mouse permission, share the entire monitor, and use a single-monitor layout.
+- Model-proposed pointer actions require approval; after approving, the user must release mouse and keyboard input so ownership can return to ORBIT.
+- Voice wake-word listening starts only after a user gesture and confirmation. It is not running in the background by default. Short audio segments are sent to the REPLIK transcription service while the user has explicitly enabled listening.
+- Local system speech synthesis reads replies; speech quality depends on the installed system voice. The text remains visible in chat and the top ORBIT HUD.

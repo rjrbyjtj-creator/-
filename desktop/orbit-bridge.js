@@ -4,7 +4,7 @@
  */
 (() => {
   "use strict";
-  const ALLOWED_CAPABILITIES = new Set(["screen_preview", "pointer_control", "app_control", "browser_control"]);
+  const ALLOWED_CAPABILITIES = new Set(["screen_preview", "pointer_control", "app_control", "browser_control", "microphone_control"]);
   function invoke(command, args) {
     const nativeInvoke = window.__TAURI__?.core?.invoke;
     if (typeof nativeInvoke !== "function") {

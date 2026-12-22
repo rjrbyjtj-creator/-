@@ -23,6 +23,7 @@
           theme: 'Midnight',
           language: 'English',
           soundEffects: true,
+          voiceReplies: true,
           autoUpdate: true,
           skydiveVision: true,
           customInstructions: 'Prefer clean modular code, concise explanations, and verify tests after edits.',
@@ -560,10 +561,196 @@
       let orbitVoiceChunks = [];
       let orbitVoiceBusy = false;
       let orbitVoiceDiscard = false;
+      let orbitWakeActive = false;
+      let orbitWakeStream = null;
+      let orbitWakeRecorder = null;
+      let orbitWakeTimer = null;
+      let orbitWakeArmedUntil = 0;
+      let orbitWakeBusy = false;
+      let orbitWakeGeneration = 0;
+      let orbitMicPermissionGranted = false;
+
+      async function enableOrbitMicrophonePermission() {
+        const api = window.REPLIK_ORBIT;
+        if (!api) throw new Error('دسترسی میکروفون ORBIT فقط در نسخه دسکتاپ فعال است.');
+        let status = await api.getStatus();
+        if (!status.session_active) status = await api.startSession();
+        if (!status.session_active) throw new Error('نشست ORBIT برای درخواست میکروفون فعال نشد.');
+        await api.setPermission('microphone_control', true);
+        orbitMicPermissionGranted = true;
+      }
+
+      async function disableOrbitMicrophonePermission() {
+        if (!orbitMicPermissionGranted) return;
+        orbitMicPermissionGranted = false;
+        try { await window.REPLIK_ORBIT?.setPermission('microphone_control', false); } catch (_) {}
+      }
+
+      function speakOrbitReply(text) {
+        if (!orbitWakeActive || !state.settings.voiceReplies || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return false;
+        const clean = String(text || '').replace(/<[^>]*>/g, ' ').replace(/[*_#>]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 900);
+        if (!clean) return false;
+        try {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(clean);
+          utterance.onerror = event => window.REPLIK_ORBIT_HUD?.('پخش پاسخ صوتی در دسترس نیست: ' + (event?.error || 'خطای گفتار'));
+          const isFa = state.settings.language === 'Persian';
+          utterance.lang = isFa ? 'fa-IR' : 'en-US';
+          utterance.rate = 1;
+          const voices = window.speechSynthesis.getVoices?.() || [];
+          const preferred = voices.find(voice => voice.lang?.toLowerCase().startsWith(isFa ? 'fa' : 'en'));
+          if (preferred) utterance.voice = preferred;
+          window.speechSynthesis.speak(utterance);
+          return true;
+        } catch (error) {
+          window.REPLIK_ORBIT_HUD?.('پخش پاسخ صوتی ناموفق بود: ' + (error?.message || error));
+          return false;
+        }
+      }
+
+      async function transcribeOrbitWakeChunk(blob) {
+        const response = await fetch(API_BASE_URL + '/ai/transcribe', {
+          method: 'POST',
+          headers: { ...Auth.headers(), 'Content-Type': (blob.type || 'audio/webm').split(';')[0] },
+          body: blob
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.ok || typeof data.text !== 'string') {
+          throw new Error(data.message || 'تبدیل گفتار به متن ناموفق بود.');
+        }
+        return data.text.trim();
+      }
+
+      async function acceptOrbitWakeText(rawText) {
+        const text = String(rawText || '').replace(/[ي]/g, 'ی').replace(/[ك]/g, 'ک').trim();
+        if (!text) return;
+        window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'تشخیص صدا: ' : 'Recognized: ') + text.slice(0, 150));
+        const normalized = text.toLocaleLowerCase();
+        const wakeMatch = /اوربیت|اُربیت|\borbit\b/i.exec(normalized);
+        if (wakeMatch) {
+          const command = text.slice(wakeMatch.index + wakeMatch[0].length).replace(/^[\s،,:;.!؟-]+/, '').trim();
+          if (command) {
+            await submitOrbitVoiceCommand(command);
+          } else {
+            orbitWakeArmedUntil = Date.now() + 12000;
+            window.REPLIK_ORBIT_HUD?.(state.settings.language === 'Persian' ? 'جانم؟ بگو چه کاری انجام بدهم.' : 'I am listening. What should I do?');
+            speakOrbitReply('جانم؟ بگو چه کاری انجام بدهم.');
+          }
+          return;
+        }
+        if (Date.now() < orbitWakeArmedUntil) await submitOrbitVoiceCommand(text);
+      }
+
+      async function submitOrbitVoiceCommand(command) {
+        const clean = String(command || '').trim();
+        if (!clean || replikBusy) return;
+        orbitWakeArmedUntil = 0;
+        window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'در حال انجام درخواست: ' : 'Working on: ') + clean.slice(0, 140));
+        composerInput.value = clean;
+        composerInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await sendMessage();
+      }
+
+      function startOrbitWakeChunk() {
+        if (!orbitWakeActive || !orbitWakeStream || orbitWakeBusy) return;
+        if (window.speechSynthesis?.speaking) {
+          orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 350);
+          return;
+        }
+        try {
+          const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
+          const recorder = mime ? new MediaRecorder(orbitWakeStream, { mimeType: mime }) : new MediaRecorder(orbitWakeStream);
+          const generation = orbitWakeGeneration;
+          orbitWakeRecorder = recorder;
+          const chunks = [];
+          recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+          recorder.onerror = event => {
+            window.REPLIK_ORBIT_HUD?.('خطای ضبط میکروفون: ' + (event.error?.message || 'unknown'));
+          };
+          recorder.onstop = async () => {
+            if (orbitWakeRecorder === recorder) orbitWakeRecorder = null;
+            const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+            if (orbitWakeActive && !window.speechSynthesis?.speaking && blob.size >= 1200) {
+              orbitWakeBusy = true;
+              try {
+                const spoken = await transcribeOrbitWakeChunk(blob);
+                if (spoken) await acceptOrbitWakeText(spoken);
+              } catch (error) {
+                window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'خطای تشخیص صدا: ' : 'Voice recognition error: ') + (error?.message || error));
+              } finally {
+                orbitWakeBusy = false;
+              }
+            }
+            // If listening was stopped and quickly re-enabled while an older
+            // transcription request was still finishing, let that request's
+            // completion restart the new generation instead of leaving the mic idle.
+            if (orbitWakeActive) orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 120);
+          };
+          recorder.start();
+          orbitWakeTimer = window.setTimeout(() => {
+            if (recorder.state !== 'inactive') {
+              try { recorder.stop(); } catch (_) {}
+            }
+          }, 3400);
+        } catch (error) {
+          stopOrbitWakeListening();
+          window.REPLIK_ORBIT_HUD?.('ضبط میکروفون شروع نشد: ' + (error?.message || error));
+        }
+      }
+
+      async function startOrbitWakeListening() {
+        if (orbitWakeActive) return;
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+          throw new Error('ضبط میکروفون در این نسخه دسکتاپ پشتیبانی نمی‌شود.');
+        }
+        // The user explicitly opts in first; then the native Tauri permission gate
+        // allows WebView2 microphone access only while this capability is enabled.
+        await enableOrbitMicrophonePermission();
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            video: false
+          });
+        } catch (error) {
+          await disableOrbitMicrophonePermission();
+          throw error;
+        }
+        orbitWakeStream = stream;
+        orbitWakeGeneration += 1;
+        orbitWakeActive = true;
+        orbitWakeArmedUntil = 0;
+        stream.getAudioTracks().forEach(track => track.addEventListener('ended', stopOrbitWakeListening, { once: true }));
+        window.REPLIK_ORBIT_HUD?.('میکروفون فعال است؛ بگو «اوربیت» تا پاسخ بدهم.');
+        startOrbitWakeChunk();
+      }
+
+      function stopOrbitWakeListening() {
+        orbitWakeActive = false;
+        orbitWakeGeneration += 1;
+        orbitWakeArmedUntil = 0;
+        if (orbitWakeTimer) window.clearTimeout(orbitWakeTimer);
+        orbitWakeTimer = null;
+        const recorder = orbitWakeRecorder;
+        orbitWakeRecorder = null;
+        if (recorder && recorder.state !== 'inactive') {
+          try { recorder.stop(); } catch (_) {}
+        }
+        if (orbitWakeStream) orbitWakeStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+        orbitWakeStream = null;
+        void disableOrbitMicrophonePermission();
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        window.REPLIK_ORBIT_HUD?.('شنود ORBIT خاموش شد.');
+        const button = document.getElementById('orbitVoiceWakeBtn');
+        const status = document.getElementById('orbitVoiceStatus');
+        if (button) button.textContent = state.settings.language === 'Persian' ? 'اجازه میکروفون و شروع شنود' : 'Allow microphone and start listening';
+        if (status) status.textContent = state.settings.language === 'Persian' ? 'میکروفون خاموش است' : 'Microphone is off';
+      }
 
       async function toggleORBIT(force) {
         const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
         if (!shouldEnable) {
+          stopOrbitWakeListening();
           if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
             orbitVoiceDiscard = true;
             try { orbitVoiceRecorder.stop(); } catch (_) {}
@@ -1079,7 +1266,9 @@
         const status = el('orbitScreenPreviewStatus');
         if (status) status.textContent = 'Screen preview off';
         const button = el('orbitScreenPreviewBtn');
-        if (button) button.textContent = 'Share screen preview';
+        if (button) button.textContent = 'Share full monitor';
+        const pointerTest = el('orbitTestPointerBtn');
+        if (pointerTest) pointerTest.disabled = true;
         if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
         const api = window.REPLIK_ORBIT;
         if (api && !orbitScreenStopping) {
@@ -1260,11 +1449,25 @@
               const status = await api.getStatus();
               const isBrowserAction = proposal.action.startsWith('browser_');
               const isPointerAction = proposal.action === 'move_pointer' || proposal.action === 'click_primary';
-              if (!status.session_active || (isPointerAction ? (!status.pointer_control || status.pointer_owner !== 'orbit') : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست یا مجوز موس فعال نیست، یا کنترل در اختیار کاربر است.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
+              if (!status.session_active || (isPointerAction ? (!status.pointer_control || !status.screen_preview) : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست، مجوز موس یا پیش‌نمایش صفحه فعال نیست. ابتدا صفحه کامل نمایشگر را به اشتراک بگذار.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
               const approvalText = [action.textContent, reason.textContent, confirmation.textContent].filter(Boolean).join('\n');
               if (!window.confirm('این اقدام را با جزئیات زیر اجرا کنم؟\n\n' + approvalText)) throw new Error('اجرای پیشنهاد لغو شد.');
               let result = null;
               if (isPointerAction) {
+                // The approval button and confirmation dialog are physical user
+                // input, so the native hook deliberately hands the pointer to
+                // the user. Wait for the configured idle hand-back instead of
+                // rejecting every approved pointer action immediately.
+                const handBackDeadline = Date.now() + 7000;
+                window.REPLIK_ORBIT_HUD?.('پس از تأیید، موس را رها کن تا کنترل به ORBIT برگردد.');
+                let pointerStatus = await api.getStatus();
+                while (pointerStatus.session_active && pointerStatus.pointer_control && pointerStatus.pointer_owner !== 'orbit' && Date.now() < handBackDeadline) {
+                  await new Promise(resolve => setTimeout(resolve, 120));
+                  pointerStatus = await api.getStatus();
+                }
+                if (!pointerStatus.session_active || !pointerStatus.pointer_control || pointerStatus.pointer_owner !== 'orbit') {
+                  throw new Error('کنترل موس هنوز در اختیار کاربر است. پس از تأیید، موس و صفحه‌کلید را حدود دو ثانیه رها کن و دوباره تلاش کن.');
+                }
                 if (!Number.isInteger(proposal.x) || !Number.isInteger(proposal.y) || proposal.x < 0 || proposal.x > 1000 || proposal.y < 0 || proposal.y > 1000) throw new Error('مختصات هدف معتبر نیست؛ مدل باید x و y عدد صحیح بین ۰ تا ۱۰۰۰ ارائه کند.');
                 if (!orbitScreenStream || orbitScreenCaptureSurface !== 'monitor') throw new Error('برای کنترل نشانگر، پیش‌نمایش یک نمایشگر کامل را از تنظیمات ORBIT فعال کن؛ ضبط پنجره یا تب پشتیبانی نمی‌شود.');
                 const video = el('orbitScreenPreviewVideo');
@@ -1345,6 +1548,7 @@
             state.messages.push({ role: 'assistant', text: reply });
             pendingOrbit.remove();
             renderReplikMessage('assistant', reply);
+            speakOrbitReply(reply);
           } catch (error) {
             pendingOrbit.remove();
             const reply = 'اجرای فرمان ORBIT ناموفق بود: ' + (error?.message || String(error));
@@ -1431,6 +1635,7 @@
           state.messages.push({ role: 'assistant', text: data.reply });
           pending.remove();
           renderReplikMessage('assistant', data.reply);
+          speakOrbitReply(data.reply);
           if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
           await loadReplikHistory();
         } catch (error) {
@@ -1456,6 +1661,10 @@
 
       // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // Mic toggle
       el('micBtn').addEventListener('click', async () => {
+        if (orbitWakeActive) {
+          showToast('شنود ORBIT فعال است؛ برای ضبط جداگانه ابتدا آن را از تنظیمات متوقف کن.');
+          return;
+        }
         if (orbitVoiceBusy) return;
         if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
           orbitVoiceRecorder.stop();
@@ -1465,7 +1674,12 @@
           showToast('ضبط میکروفون در این محیط در دسترس نیست.');
           return;
         }
+        const pushToTalkConsent = state.settings.language === 'Persian'
+          ? 'اجازه می‌دهی میکروفون برای ضبط همین پیام صوتی فعال شود؟ صدای ضبط‌شده برای تبدیل به متن به سرویس REPLIK فرستاده می‌شود.'
+          : 'Allow microphone access to record this voice message? The recording will be sent to REPLIK transcription.';
+        if (!window.confirm(pushToTalkConsent)) return;
         try {
+          await enableOrbitMicrophonePermission();
           orbitVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
           orbitVoiceChunks = [];
           const mime = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
@@ -1483,6 +1697,7 @@
             state.micListening = false;
             el('micBtn').classList.remove('mic-listening');
             if (state.skydiveActive) el('skydiveStatusText').textContent = 'Connected';
+            await disableOrbitMicrophonePermission();
             if (discard) return;
             if (blob.size < 1024) { showToast('صدای ضبط‌شده خیلی کوتاه بود.'); return; }
             orbitVoiceBusy = true;
@@ -1494,6 +1709,7 @@
               });
               const data = await response.json().catch(() => ({}));
               if (!response.ok || !data.ok || typeof data.text !== 'string' || !data.text.trim()) throw new Error(data.message || 'تبدیل گفتار به متن ناموفق بود.');
+              window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'شنیدم: ' : 'Heard: ') + data.text.trim().slice(0, 180));
               composerInput.value = data.text.trim();
               composerInput.dispatchEvent(new Event('input', { bubbles: true }));
               await sendMessage();
@@ -1507,9 +1723,12 @@
           el('micBtn').classList.add('mic-listening');
           if (state.skydiveActive) el('skydiveStatusText').textContent = 'Listening';
           showToast('در حال ضبط صدا؛ برای پایان دوباره روی میکروفون بزن.');
+          window.REPLIK_ORBIT_HUD?.(state.settings.language === 'Persian' ? 'در حال شنیدن صدای تو…' : 'Listening to your voice…');
         } catch (error) {
           if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
           orbitVoiceStream = null;
+          await disableOrbitMicrophonePermission();
+          window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'دسترسی میکروفون برقرار نشد: ' : 'Microphone access failed: ') + (error.message || error));
           showToast('دسترسی به میکروفون ممکن نشد: ' + (error.message || error));
         }
       });
@@ -1643,11 +1862,96 @@
       }
 
       function applyLanguage(lang) {
-        state.settings.language = lang;
-        const isFa = lang === 'Persian';
+        state.settings.language = lang === 'Persian' ? 'Persian' : 'English';
+        const isFa = state.settings.language === 'Persian';
+        document.documentElement.lang = isFa ? 'fa' : 'en';
+        // Keep the main chat layout stable; apply RTL to the settings dialog only.
+        if (settingsModal) settingsModal.dir = isFa ? 'rtl' : 'ltr';
         const heroHeading = document.querySelector('.hero-heading');
         if (heroHeading) heroHeading.textContent = isFa ? 'امروز چه چیزی بسازیم؟' : 'What should we build?';
         composerInput.placeholder = isFa ? 'هر دستوری بنویسید...' : 'Do anything';
+        const translations = {
+          'Settings':'تنظیمات','General':'عمومی','Appearance':'ظاهر','Personalization':'شخصی‌سازی',
+          'Local Environments':'محیط‌های محلی','Models & Reasoning':'مدل‌ها و استدلال',
+          'Approval & Sandbox':'تأیید و محیط ایزوله','Plugins & Connectors':'افزونه‌ها و اتصال‌ها',
+          'Data & Account':'داده‌ها و حساب','Language':'زبان',
+          'Workspace display language':'زبان نمایش محیط کار',
+          'ORBIT Live Screen Vision':'نمای زنده صفحه ORBIT',
+          'Show live screen-watching indicator in ORBIT HUD':'نمایش وضعیت مشاهده صفحه در پنل ORBIT',
+          'Sound effects':'افکت‌های صوتی','Play subtle audio cues on task completion':'پخش صدای کوتاه پس از پایان کار',
+          'Voice replies':'پاسخ صوتی','Let ORBIT read its replies aloud while voice activation is running':'هنگام فعال بودن شنود، پاسخ‌های ORBIT با صدا خوانده شوند',
+          'ORBIT voice activation':'فعال‌سازی صوتی ORBIT',
+          'Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.':'برای درخواست دسترسی میکروفون یک‌بار کلیک کن. هنگام فعال بودن، ORBIT منتظر شنیدن «اوربیت» می‌ماند و سپس فرمانت را دریافت می‌کند.',
+          'Enable microphone and listening':'اجازه میکروفون و شروع شنود',
+          'Stop microphone listening':'توقف شنود میکروفون',
+          'Microphone is off':'میکروفون خاموش است',
+          'Microphone active · waiting for “ORBIT”':'میکروفون فعال · در انتظار «اوربیت»',
+          'While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.':'هنگام روشن بودن شنود، قطعه‌های کوتاه صدا برای تشخیص کلمه بیدارباش به سرویس تبدیل گفتار ارسال می‌شوند. میکروفون تا زمان توقف دستی یا بستن برنامه فعال می‌ماند. هر زمان می‌توانی با دکمه توقف یا توقف اضطراری آن را قطع کنی.',
+          'ORBIT Desktop Control':'کنترل دسکتاپ ORBIT',
+          'Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.':'۱) نشست را شروع کن. ۲) مجوز موس را فعال کن. ۳) نمایشگر کامل را به اشتراک بگذار. همه مجوزها در آغاز خاموش هستند.',
+          'Start session':'شروع نشست','Enable app launching':'فعال‌سازی اجرای برنامه‌ها',
+          'Revoke app launching':'لغو مجوز اجرای برنامه‌ها',
+          'Enable browser control':'فعال‌سازی کنترل مرورگر','Revoke browser control':'لغو مجوز کنترل مرورگر',
+          'Enable mouse control':'فعال‌سازی کنترل موس','Revoke mouse control':'لغو مجوز کنترل موس',
+          'Emergency stop':'توقف اضطراری','Refresh status':'به‌روزرسانی وضعیت',
+          'Share screen preview':'اشتراک‌گذاری صفحه','Share full monitor':'اشتراک‌گذاری نمایشگر کامل','Stop screen preview':'توقف اشتراک صفحه',
+          'Test mouse movement':'آزمایش حرکت موس',
+          'After pressing, release the mouse and keyboard for about two seconds so ORBIT can take control.':'پس از فشردن، حدود دو ثانیه موس و صفحه‌کلید را رها کن تا ORBIT کنترل را به دست بگیرد.',
+          'Screen preview off':'پیش‌نمایش صفحه خاموش است',
+          'Screen preview active · one frame per sent message':'پیش‌نمایش فعال است · یک تصویر ثابت به هر پیام پیوست می‌شود',
+          'Session inactive':'نشست غیرفعال است','Desktop runtime unavailable':'نسخه دسکتاپ در دسترس نیست',
+          'Connection error':'خطا در اتصال','Mouse control: user':'کنترل موس: در اختیار شما',
+          'Mouse control: ORBIT':'کنترل موس: در اختیار ORBIT',
+          'Session active · mouse permission off':'نشست فعال · مجوز موس خاموش است',
+          'Mouse control remains off until you enable it here.':'کنترل موس تا زمان فعال‌سازی از این بخش خاموش می‌ماند.',
+          'With your permission, one still frame is attached to each chat message sent while preview is active. No continuous video or audio is uploaded. Stop sharing here or use Emergency stop.':'با اجازه تو، هنگام فعال بودن پیش‌نمایش فقط یک تصویر ثابت به هر پیام چت پیوست می‌شود. ویدئو یا صدای پیوسته بارگذاری نمی‌شود. اشتراک‌گذاری را از همین‌جا یا با توقف اضطراری قطع کن.',
+          'Color Mode':'حالت رنگ','Switch between Dark and Light workspace appearance':'تغییر بین ظاهر تیره و روشن محیط کار',
+          'Automatically check for updates':'بررسی خودکار به‌روزرسانی‌ها',
+          'Keep REPLIK desktop and CLI up to date':'نسخه دسکتاپ REPLIK و ابزار خط فرمان را به‌روز نگه دار'
+        };
+        const reverseTranslations = Object.fromEntries(Object.entries(translations).map(([english, persian]) => [persian, english]));
+        const translateSettings = () => {
+          const persian = state.settings.language === 'Persian';
+          document.querySelectorAll('.settings-nav-title, .settings-tab-btn span, #settingsBody .setting-label, #settingsBody .setting-desc, #settingsBody button, #settingsBody .status-chip, #settingsModalTitle').forEach(node => {
+            const current = (node.textContent || '').trim();
+            const next = persian ? translations[current] : reverseTranslations[current];
+            if (next) node.textContent = next;
+          });
+          const titles = {
+            general:'عمومی', appearance:'ظاهر', personalization:'شخصی‌سازی',
+            environments:'محیط‌های محلی', models:'مدل‌ها و استدلال',
+            approval:'تأیید و محیط ایزوله', connectors:'افزونه‌ها و اتصال‌ها', account:'داده‌ها و حساب'
+          };
+          const englishTitles = {
+            general:'General', appearance:'Appearance', personalization:'Personalization',
+            environments:'Local Environments', models:'Models & Reasoning',
+            approval:'Approval & Sandbox', connectors:'Plugins & Connectors', account:'Data & Account'
+          };
+          if (settingsModalTitle) settingsModalTitle.textContent = persian ? (titles[state.settingsTab] || 'تنظیمات') : (englishTitles[state.settingsTab] || 'Settings');
+        };
+        translateSettings();
+        if (window.MutationObserver && settingsBody && !window.__replikOrbitLanguageObserver) {
+          window.__replikOrbitLanguageObserver = new MutationObserver(translateSettings);
+          window.__replikOrbitLanguageObserver.observe(settingsBody, { childList: true, subtree: true, characterData: true });
+        }
+        let hud = document.getElementById('replikOrbitHud');
+        if (!hud) {
+          hud = document.createElement('div');
+          hud.id = 'replikOrbitHud';
+          hud.setAttribute('role', 'status');
+          hud.setAttribute('aria-live', 'polite');
+          hud.style.cssText = 'position:fixed;z-index:99999;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;max-width:min(560px,calc(100vw - 28px));padding:9px 14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 8px 26px rgba(0,0,0,.22);font:500 12px/1.5 Inter, sans-serif;pointer-events:none;backdrop-filter:blur(10px)';
+          hud.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#22c55e;flex:none"></span><span id="replikOrbitHudText"></span>';
+          document.body.appendChild(hud);
+        }
+        window.REPLIK_ORBIT_HUD = (message, visible = true) => {
+          const textNode = document.getElementById('replikOrbitHudText');
+          if (textNode) textNode.textContent = String(message || '');
+          hud.style.display = visible ? 'flex' : 'none';
+        };
+        window.REPLIK_ORBIT_HUD(isFa
+          ? (orbitWakeActive ? 'میکروفون فعال است؛ بگو «اوربیت».' : 'ORBIT آماده است؛ برای فعال‌کردن میکروفون از تنظیمات استفاده کن.')
+          : (orbitWakeActive ? 'Microphone active. Say “ORBIT”.' : 'ORBIT is ready. Enable microphone access from Settings.'));
       }
 
       function loadPrefs() {
@@ -1679,6 +1983,7 @@
         } catch (_) {}
       }
       loadPrefs();
+      applyLanguage(state.settings.language);
 
       // REPLIK REPLIK 8-Tab Settings Modal
       const tabTitles = {
@@ -1718,30 +2023,49 @@
               <div><div class="setting-label">Automatically check for updates</div><div class="setting-desc">Keep REPLIK desktop and CLI up to date</div></div>
               <button class="toggle-switch ${s.autoUpdate ? 'on' : ''}" type="button" data-toggle="autoUpdate"><span class="toggle-knob"></span></button>
             </div>
-            <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px;">
+            <div class="setting-row">
+              <div><div class="setting-label">Voice replies</div><div class="setting-desc">Let ORBIT read its replies aloud while voice activation is running</div></div>
+              <button class="toggle-switch ${s.voiceReplies ? 'on' : ''}" type="button" data-toggle="voiceReplies"><span class="toggle-knob"></span></button>
+            </div>
+            <section id="orbitVoicePanel" class="orbit-settings-card">
+              <div>
+                <div class="setting-label">ORBIT voice activation</div>
+                <div class="setting-desc">Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.</div>
+              </div>
+              <div class="orbit-settings-inline">
+                <button class="connector-btn" type="button" id="orbitVoiceWakeBtn">Enable microphone and listening</button>
+                <span class="status-chip" id="orbitVoiceStatus" role="status">Microphone is off</span>
+              </div>
+              <div class="setting-desc">While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.</div>
+            </section>
+            <section class="orbit-settings-card">
               <div>
                 <div class="setting-label">ORBIT Desktop Control</div>
                 <div class="setting-desc">Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.</div>
               </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div class="orbit-settings-inline">
                 <span id="orbitSessionStatus" class="status-chip" role="status">Checking desktop connection…</span>
                 <button class="connector-btn" type="button" id="orbitRefreshBtn">Refresh status</button>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <div class="orbit-settings-actions">
                 <button class="connector-btn" type="button" id="orbitStartBtn">Start session</button>
                 <button class="connector-btn" type="button" id="orbitAppControlBtn" disabled>Enable app launching</button>
                 <button class="connector-btn" type="button" id="orbitBrowserControlBtn" disabled>Enable browser control</button>
                 <button class="connector-btn" type="button" id="orbitPointerBtn" disabled>Enable mouse control</button>
                 <button class="connector-btn" type="button" id="orbitStopBtn" disabled>Emergency stop</button>
               </div>
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <button class="connector-btn" type="button" id="orbitScreenPreviewBtn">Share screen preview</button>
+              <div class="orbit-settings-inline">
+                <button class="connector-btn" type="button" id="orbitScreenPreviewBtn">Share full monitor</button>
                 <span id="orbitScreenPreviewStatus" class="setting-desc" role="status">Screen preview off</span>
               </div>
-              <video id="orbitScreenPreviewVideo" muted autoplay playsinline hidden style="width:100%;max-height:220px;object-fit:contain;background:#08090b;border:1px solid var(--border-subtle);border-radius:8px;"></video>
+              <video id="orbitScreenPreviewVideo" class="orbit-screen-preview" muted autoplay playsinline hidden></video>
+              <div class="orbit-settings-inline">
+                <button class="connector-btn" type="button" id="orbitTestPointerBtn" disabled>Test mouse movement</button>
+                <span class="setting-desc">After pressing, release the mouse and keyboard for about two seconds so ORBIT can take control.</span>
+              </div>
               <div class="setting-desc">With your permission, one still frame is attached to each chat message sent while preview is active. No continuous video or audio is uploaded. Stop sharing here or use Emergency stop.</div>
               <div id="orbitControlMessage" class="setting-desc" role="status" aria-live="polite">Mouse control remains off until you enable it here.</div>
-            </div>`;
+            </section>`;
         } else if (tab === 'appearance') {
           settingsBody.innerHTML = `
             <div class="setting-row" style="flex-direction:column;align-items:stretch;">
@@ -1983,6 +2307,7 @@
         const orbitScreenButton = el('orbitScreenPreviewBtn');
         const orbitScreenStatus = el('orbitScreenPreviewStatus');
         const orbitScreenVideo = el('orbitScreenPreviewVideo');
+        const orbitTestPointerButton = el('orbitTestPointerBtn');
         if (orbitStatus && orbitMessage && orbitStart && orbitPointer && orbitAppControl && orbitBrowserControl && orbitStop && orbitRefresh) {
           const showOrbitError = (error) => {
             orbitMessage.textContent = error?.message || String(error || 'ORBIT action failed.');
@@ -1996,6 +2321,7 @@
               orbitAppControl.disabled = true;
               orbitBrowserControl.disabled = true;
               orbitStop.disabled = true;
+              if (orbitTestPointerButton) orbitTestPointerButton.disabled = true;
               return;
             }
             try {
@@ -2013,6 +2339,7 @@
               orbitBrowserControl.textContent = status.browser_control ? 'Revoke browser control' : 'Enable browser control';
               orbitPointer.textContent = status.pointer_control ? 'Revoke mouse control' : 'Enable mouse control';
               orbitStop.disabled = !status.session_active && !status.enabled;
+              if (orbitTestPointerButton) orbitTestPointerButton.disabled = !status.session_active || !status.pointer_control || !status.screen_preview || !orbitScreenStream;
             } catch (error) {
               orbitStatus.textContent = 'Connection error';
               showOrbitError(error);
@@ -2062,7 +2389,7 @@
           });
           orbitStop?.addEventListener('click', async () => {
             orbitStop.disabled = true;
-            try { stopOrbitScreenPreview(); await orbitApi.stopAll(); orbitMessage.textContent = 'Emergency stop completed. All ORBIT permissions are off.'; }
+            try { stopOrbitWakeListening(); stopOrbitScreenPreview(); await orbitApi.stopAll(); orbitMessage.textContent = 'Emergency stop completed. All ORBIT permissions are off.'; }
             catch (error) { showOrbitError(error); }
             await refreshOrbitStatus();
           });
@@ -2094,6 +2421,7 @@
                 if (orbitScreenStatus) orbitScreenStatus.textContent = 'Screen preview active · one frame per sent message';
                 if (orbitScreenButton) orbitScreenButton.textContent = 'Stop screen preview';
                 stream.getVideoTracks().forEach(track => track.addEventListener('ended', stopOrbitScreenPreview, { once: true }));
+                await refreshOrbitStatus();
               } catch (error) {
                 stream.getTracks().forEach(track => track.stop());
                 stopOrbitScreenPreview();
@@ -2103,9 +2431,92 @@
               if (orbitScreenStatus) orbitScreenStatus.textContent = error?.name === 'NotAllowedError' ? 'Screen sharing cancelled.' : (error?.message || 'Could not start screen sharing.');
             });
           });
+          orbitTestPointerButton?.addEventListener('click', async () => {
+            orbitTestPointerButton.disabled = true;
+            try {
+              const status = await orbitApi.getStatus();
+              if (!status.session_active || !status.pointer_control || !status.screen_preview) {
+                throw new Error('ابتدا نشست، مجوز موس و اشتراک‌گذاری صفحه کامل نمایشگر را فعال کن.');
+              }
+              if (!orbitScreenStream || orbitScreenCaptureSurface !== 'monitor') {
+                throw new Error('در پنجره اشتراک‌گذاری، گزینه نمایشگر کامل (Entire screen) را انتخاب کن؛ پنجره و تب مرورگر برای کنترل موس پشتیبانی نمی‌شوند.');
+              }
+              const video = orbitScreenVideo;
+              if (!video || !video.videoWidth || !video.videoHeight) throw new Error('تصویر نمایشگر هنوز آماده نیست.');
+              const bounds = await orbitApi.getScreenBounds();
+              if (bounds.monitor_count !== 1) throw new Error('برای آزمون فعلی فقط یک نمایشگر را متصل نگه دار.');
+              if (Math.abs((bounds.width / bounds.height) - (video.videoWidth / video.videoHeight)) > 0.02) {
+                throw new Error('ابعاد تصویر اشتراک‌گذاری‌شده با نمایشگر اصلی تطبیق ندارد.');
+              }
+              orbitMessage.textContent = 'در حال پس‌گرفتن کنترل از ورودی انسانی؛ موس و صفحه‌کلید را رها کن…';
+              const deadline = Date.now() + 7000;
+              let current = await orbitApi.getStatus();
+              while (current.session_active && current.pointer_control && current.pointer_owner !== 'orbit' && Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 120));
+                current = await orbitApi.getStatus();
+              }
+              if (!current.session_active || !current.pointer_control || current.pointer_owner !== 'orbit') {
+                throw new Error('کنترل موس برنگشت. موس و صفحه‌کلید را رها کن و دوباره آزمایش را بزن.');
+              }
+              await orbitApi.movePointerRelative(500, 500);
+              orbitMessage.textContent = 'آزمون موفق بود؛ نشانگر به مرکز نمایشگر منتقل شد.';
+              window.REPLIK_ORBIT_HUD?.('آزمون موس موفق بود؛ نشانگر به مرکز نمایشگر رفت.');
+            } catch (error) {
+              showOrbitError(error);
+              window.REPLIK_ORBIT_HUD?.('آزمون موس ناموفق بود: ' + (error?.message || error));
+            } finally {
+              await refreshOrbitStatus();
+            }
+          });
           orbitRefresh?.addEventListener('click', refreshOrbitStatus);
           refreshOrbitStatus();
         }
+
+        const orbitVoiceWakeButton = el('orbitVoiceWakeBtn');
+        const orbitVoiceStatusLabel = el('orbitVoiceStatus');
+        const refreshOrbitVoiceControls = () => {
+          if (orbitVoiceWakeButton) {
+            orbitVoiceWakeButton.textContent = orbitWakeActive
+              ? (state.settings.language === 'Persian' ? 'توقف شنود میکروفون' : 'Stop microphone listening')
+              : (state.settings.language === 'Persian' ? 'اجازه میکروفون و شروع شنود' : 'Allow microphone and start listening');
+            orbitVoiceWakeButton.setAttribute('aria-pressed', orbitWakeActive ? 'true' : 'false');
+          }
+          if (orbitVoiceStatusLabel) {
+            orbitVoiceStatusLabel.textContent = orbitWakeActive
+              ? (state.settings.language === 'Persian' ? 'میکروفون فعال · در انتظار «اوربیت»' : 'Microphone active · waiting for “ORBIT”')
+              : (state.settings.language === 'Persian' ? 'میکروفون خاموش است' : 'Microphone is off');
+          }
+        };
+        orbitVoiceWakeButton?.addEventListener('click', async () => {
+          orbitVoiceWakeButton.disabled = true;
+          try {
+            if (orbitWakeActive) {
+              stopOrbitWakeListening();
+            } else {
+              if (!Auth?.headers) throw new Error('ابتدا وارد حساب REPLIK شو تا سرویس تشخیص صدا در دسترس باشد.');
+              const consentMessage = state.settings.language === 'Persian'
+                ? 'اجازه می‌دهی ORBIT از میکروفون استفاده کند؟ هنگام شنود، بخش‌های کوتاه صدا برای تشخیص «اوربیت» به سرویس تبدیل گفتار REPLIK فرستاده می‌شوند. می‌توانی هر لحظه شنود را متوقف کنی.'
+                : 'Allow ORBIT to use your microphone? While listening, short audio segments are sent to REPLIK speech transcription to detect “ORBIT”. You can stop listening at any time.';
+              if (!window.confirm(consentMessage)) return;
+              await startOrbitWakeListening();
+            }
+            el('orbitRefreshBtn')?.click();
+          } catch (error) {
+            const reason = error?.name === 'NotAllowedError'
+              ? 'اجازه میکروفون رد شد. مجوز Microphone را در تنظیمات حریم خصوصی ویندوز و برنامه بررسی کن.'
+              : error?.name === 'NotFoundError'
+                ? 'هیچ میکروفونی در ویندوز پیدا نشد.'
+                : error?.name === 'NotReadableError'
+                  ? 'میکروفون مشغول برنامه دیگری است یا ویندوز دسترسی را مسدود کرده است.'
+                  : (error?.message || String(error));
+            if (orbitVoiceStatusLabel) orbitVoiceStatusLabel.textContent = reason;
+            window.REPLIK_ORBIT_HUD?.(reason);
+          } finally {
+            orbitVoiceWakeButton.disabled = false;
+            refreshOrbitVoiceControls();
+          }
+        });
+        refreshOrbitVoiceControls();
 
         // Bind dynamic controls inside modal
         settingsBody.querySelectorAll('[data-color-mode]').forEach((btn) => {

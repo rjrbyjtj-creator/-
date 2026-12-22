@@ -53,6 +53,7 @@ test("forwards valid permission changes and emergency stop", async () => {
   await api.setPermission("screen_preview", true);
   await api.setPermission("app_control", true);
   await api.setPermission("browser_control", true);
+  await api.setPermission("microphone_control", true);
   await api.openApp("chrome");
   await api.googleSearch("hello world");
   await api.startBrowser();
@@ -70,6 +71,7 @@ test("forwards valid permission changes and emergency stop", async () => {
     ["orbit_set_permission", { capability: "screen_preview", enabled: true }],
     ["orbit_set_permission", { capability: "app_control", enabled: true }],
     ["orbit_set_permission", { capability: "browser_control", enabled: true }],
+    ["orbit_set_permission", { capability: "microphone_control", enabled: true }],
     ["orbit_open_app", { appId: "chrome" }],
     ["orbit_google_search", { query: "hello world" }],
     ["orbit_browser_start", undefined],
@@ -90,6 +92,7 @@ test("fails closed in a normal browser without the Tauri runtime", async () => {
   const api = loadBridge(null);
   await assert.rejects(api.getStatus(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.startSession(), /فقط در نسخه دسکتاپ/);
+  await assert.rejects(api.setPermission("microphone_control", true), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.setPointerResumeDelay(2200), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.noteHumanInput(), /فقط در نسخه دسکتاپ/);
   await assert.rejects(api.resumePointerIfIdle(), /فقط در نسخه دسکتاپ/);
