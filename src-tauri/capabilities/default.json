@@ -16,6 +16,7 @@
     "allow-orbit-session-start",
     "allow-orbit-pointer-handoff",
     "allow-orbit-stop",
-    "allow-orbit-pointer-actions"
+    "allow-orbit-pointer-actions",
+    "allow-orbit-app-control"
   ]
 }
