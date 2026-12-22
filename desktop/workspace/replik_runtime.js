@@ -577,6 +577,7 @@
       let orbitLiveMicStream = null;
       let orbitLiveMicSource = null;
       let orbitLiveProcessor = null;
+      let orbitLiveMicWorklet = null;
       let orbitLiveSilentGain = null;
       let orbitLiveOutputContext = null;
       let orbitLiveNextAudioTime = 0;
@@ -731,35 +732,92 @@
         }
       }
       function stopOrbitLiveMicrophone() {
-        if (orbitLiveProcessor) { orbitLiveProcessor.disconnect(); orbitLiveProcessor.onaudioprocess = null; orbitLiveProcessor = null; }
-        if (orbitLiveMicSource) { orbitLiveMicSource.disconnect(); orbitLiveMicSource = null; }
-        if (orbitLiveSilentGain) { orbitLiveSilentGain.disconnect(); orbitLiveSilentGain = null; }
+        if (orbitLiveMicWorklet) {
+          try { orbitLiveMicWorklet.port.onmessage = null; orbitLiveMicWorklet.port.postMessage({ type: 'stop' }); } catch (_) {}
+          try { orbitLiveMicWorklet.disconnect(); } catch (_) {}
+          orbitLiveMicWorklet = null;
+        }
+        if (orbitLiveProcessor) { try { orbitLiveProcessor.disconnect(); } catch (_) {} orbitLiveProcessor.onaudioprocess = null; orbitLiveProcessor = null; }
+        if (orbitLiveMicSource) { try { orbitLiveMicSource.disconnect(); } catch (_) {} orbitLiveMicSource = null; }
+        if (orbitLiveSilentGain) { try { orbitLiveSilentGain.disconnect(); } catch (_) {} orbitLiveSilentGain = null; }
         if (orbitLiveMicStream) { orbitLiveMicStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} }); orbitLiveMicStream = null; }
-        if (orbitLiveInputContext) { orbitLiveInputContext.close().catch(() => {}); orbitLiveInputContext = null; }
+        if (orbitLiveInputContext) { const context = orbitLiveInputContext; orbitLiveInputContext = null; context.close().catch(() => {}); }
       }
-      async function startOrbitLiveMicrophone() {
+      async function startOrbitLiveMicrophone(generation = orbitLiveGeneration) {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('دسترسی به میکروفون در این محیط دسکتاپ در دسترس نیست.');
-        orbitLiveMicStream = await navigator.mediaDevices.getUserMedia({
+        const isCurrent = () => orbitLiveCallActive && generation === orbitLiveGeneration;
+        const stream = await navigator.mediaDevices.getUserMedia({
           audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, latency: 0.02 },
           video: false
         });
-        orbitLiveInputContext = new (window.AudioContext || window.webkitAudioContext)();
+        if (!isCurrent()) {
+          stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+          return;
+        }
+        orbitLiveMicStream = stream;
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        orbitLiveInputContext = new AudioContextClass({ latencyHint: 'interactive' });
         await orbitLiveInputContext.resume();
+        if (!isCurrent()) { stopOrbitLiveMicrophone(); return; }
         if (orbitLiveInputContext.state !== 'running') throw new Error('میکروفون آماده نشد؛ مجوز ورودی صدا را بررسی کن.');
         orbitLiveMicSource = orbitLiveInputContext.createMediaStreamSource(orbitLiveMicStream);
-        orbitLiveProcessor = orbitLiveInputContext.createScriptProcessor(4096, 1, 1);
         orbitLiveSilentGain = orbitLiveInputContext.createGain();
         orbitLiveSilentGain.gain.value = 0;
-        orbitLiveProcessor.onaudioprocess = event => {
-          if (!orbitLiveCallActive || !orbitLiveSetupReady) return;
-          const sampled = orbitLiveResample(event.inputBuffer.getChannelData(0), orbitLiveInputContext.sampleRate, 16000);
-          orbitLiveSendAudio(orbitLiveFloatToPcm16(sampled));
-        };
-        orbitLiveMicSource.connect(orbitLiveProcessor);
-        orbitLiveProcessor.connect(orbitLiveSilentGain);
+
+        let workletReady = false;
+        if (orbitLiveInputContext.audioWorklet && typeof window.AudioWorkletNode === 'function') {
+          let node = null;
+          try {
+            const workletUrl = new URL('/orbit-audio-worklet.js', window.location.href).toString();
+            await orbitLiveInputContext.audioWorklet.addModule(workletUrl);
+            if (!isCurrent()) { stopOrbitLiveMicrophone(); return; }
+            node = new window.AudioWorkletNode(orbitLiveInputContext, 'replik-orbit-pcm16', {
+              numberOfInputs: 1,
+              numberOfOutputs: 1,
+              outputChannelCount: [1],
+              channelCount: 1,
+              channelCountMode: 'explicit',
+              channelInterpretation: 'speakers'
+            });
+            node.port.onmessage = event => {
+              if (!isCurrent() || !orbitLiveSetupReady) return;
+              if (!(event.data instanceof ArrayBuffer) || event.data.byteLength !== 640) return;
+              orbitLiveSendAudio(new Int16Array(event.data));
+            };
+            node.onprocessorerror = () => {
+              if (isCurrent()) {
+                window.REPLIK_ORBIT_HUD?.('پردازش صدای ORBIT متوقف شد؛ تماس صوتی بسته می‌شود.');
+                void stopOrbitLiveCall();
+              }
+            };
+            orbitLiveMicSource.connect(node);
+            node.connect(orbitLiveSilentGain);
+            orbitLiveMicWorklet = node;
+            workletReady = true;
+          } catch (error) {
+            if (node) { try { node.port.onmessage = null; node.disconnect(); } catch (_) {} }
+            console.warn('ORBIT AudioWorklet unavailable; using compatibility audio capture:', error);
+          }
+        }
+
+        // Compatibility path for older WebView2 builds. The modern path above
+        // runs on the audio rendering thread and sends bounded 20 ms PCM frames.
+        if (!workletReady) {
+          if (typeof orbitLiveInputContext.createScriptProcessor !== 'function') {
+            throw new Error('پردازشگر صوتی در این نسخه WebView2 در دسترس نیست؛ برنامه را به‌روزرسانی کن.');
+          }
+          orbitLiveProcessor = orbitLiveInputContext.createScriptProcessor(4096, 1, 1);
+          orbitLiveProcessor.onaudioprocess = event => {
+            if (!isCurrent() || !orbitLiveSetupReady) return;
+            const sampled = orbitLiveResample(event.inputBuffer.getChannelData(0), orbitLiveInputContext.sampleRate, 16000);
+            orbitLiveSendAudio(orbitLiveFloatToPcm16(sampled));
+          };
+          orbitLiveMicSource.connect(orbitLiveProcessor);
+          orbitLiveProcessor.connect(orbitLiveSilentGain);
+        }
         orbitLiveSilentGain.connect(orbitLiveInputContext.destination);
         orbitLiveMicStream.getAudioTracks().forEach(track => track.addEventListener('ended', () => {
-          if (orbitLiveCallActive) { window.REPLIK_ORBIT_HUD?.('اتصال میکروفون قطع شد.'); void stopOrbitLiveCall(); }
+          if (isCurrent()) { window.REPLIK_ORBIT_HUD?.('اتصال میکروفون قطع شد.'); void stopOrbitLiveCall(); }
         }, { once: true }));
       }
       function startOrbitLiveScreenFrames() {
@@ -1010,7 +1068,7 @@
                     }
                   }));
                 }
-                await startOrbitLiveMicrophone();
+                await startOrbitLiveMicrophone(generation);
                 if (!orbitLiveCallActive || orbitLiveSocket !== socket) return;
                 if (!await orbitLiveHeartbeat()) throw new Error('ثبت اتصال تماس زنده ناموفق بود؛ دوباره تلاش کن.');
                 // Persist the user's microphone choice, not the current in-memory grant.
