@@ -27,18 +27,20 @@ test("Windows desktop build installs the supplied design and local Skydive image
   assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.png"\)/);
 });
 
-test("ORBIT requests Windows microphone permission from the explicit listen action and falls back to recording", async () => {
-  const live = await readFile(new URL("../desktop/orbit-live.js", import.meta.url), "utf8");
-  assert.match(live, /navigator\.mediaDevices\?\.getUserMedia/);
-  assert.match(live, /stream = await navigator\.mediaDevices\.getUserMedia/);
-  assert.match(live, /window\.SpeechRecognition \|\| window\.webkitSpeechRecognition/);
-  assert.match(live, /startRecorderFallback\(stream\)/);
-  assert.match(live, /recognition\.lang = "fa-IR"/);
-  assert.match(live, /مجوز Microphone ویندوز را بررسی کن/);
-  assert.match(live, /await api\(\)\.startSession\(\)/);
-  assert.match(live, /e\.stopImmediatePropagation\(\)/);
-  assert.match(live, /اتصال به موتور دسکتاپ برقرار شد/);
-  new vm.Script(live, { filename: "orbit-live.js" });
+test("existing ORBIT HUD connects to the native session and existing microphone sends audio to authenticated transcription", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /window\.REPLIK_ORBIT/);
+  assert.match(runtime, /await api\.getStatus\(\)/);
+  assert.match(runtime, /await api\.startSession\(\)/);
+  assert.match(runtime, /Connected/);
+  assert.match(runtime, /Offline/);
+  assert.match(runtime, /navigator\.mediaDevices\?\.getUserMedia/);
+  assert.match(runtime, /new MediaRecorder/);
+  assert.match(runtime, /\/ai\/transcribe/);
+  assert.match(runtime, /Auth\.headers\(\)/);
+  assert.match(runtime, /await sendMessage\(\)/);
+  assert.doesNotMatch(runtime, /orbitLivePanel|orbitLiveStart/);
+  new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
 test("Windows workspace exposes explicit ORBIT session, mouse permission, and emergency stop controls", async () => {
