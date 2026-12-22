@@ -533,17 +533,20 @@
       let orbitVoiceStream = null;
       let orbitVoiceChunks = [];
       let orbitVoiceBusy = false;
+      let orbitVoiceDiscard = false;
 
       async function toggleORBIT(force) {
         const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
         if (!shouldEnable) {
           if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
+            orbitVoiceDiscard = true;
             try { orbitVoiceRecorder.stop(); } catch (_) {}
+          } else {
+            if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+            orbitVoiceStream = null;
+            orbitVoiceRecorder = null;
+            orbitVoiceChunks = [];
           }
-          if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
-          orbitVoiceStream = null;
-          orbitVoiceRecorder = null;
-          orbitVoiceChunks = [];
           try {
             if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
             stopOrbitScreenPreview();
@@ -1436,12 +1439,15 @@
           orbitVoiceRecorder.onerror = event => showToast('خطای ضبط میکروفون: ' + (event.error?.message || 'unknown'));
           orbitVoiceRecorder.onstop = async () => {
             const blob = new Blob(orbitVoiceChunks, { type: orbitVoiceRecorder?.mimeType || 'audio/webm' });
+            const discard = orbitVoiceDiscard;
+            orbitVoiceDiscard = false;
             orbitVoiceRecorder = null;
             if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
             orbitVoiceStream = null;
             orbitVoiceChunks = [];
             state.micListening = false;
             el('micBtn').classList.remove('mic-listening');
+            if (discard) return;
             if (blob.size < 1024) { showToast('صدای ضبط‌شده خیلی کوتاه بود.'); return; }
             orbitVoiceBusy = true;
             try {
@@ -1459,9 +1465,11 @@
               showToast('تبدیل گفتار به متن انجام نشد: ' + (error.message || error));
             } finally { orbitVoiceBusy = false; }
           };
+          orbitVoiceDiscard = false;
           orbitVoiceRecorder.start(250);
           state.micListening = true;
           el('micBtn').classList.add('mic-listening');
+          if (state.skydiveActive) el('skydiveStatusText').textContent = 'Listening';
           showToast('در حال ضبط صدا؛ برای پایان دوباره روی میکروفون بزن.');
         } catch (error) {
           if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
