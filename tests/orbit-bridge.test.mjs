@@ -21,7 +21,9 @@ test("exposes a frozen adapter and maps status to the native command", async () 
   assert.equal(Object.isFrozen(api), true);
   const status = await api.getStatus();
   assert.equal(status.enabled, false);
+  await api.getScreenBounds();
   assert.deepEqual(calls[0], ["orbit_get_status", undefined]);
+  assert.deepEqual(calls[1], ["orbit_get_screen_bounds", undefined]);
 });
 
 test("starts an explicit session without implicitly enabling a capability", async () => {
@@ -117,12 +119,16 @@ test("exposes bounded pointer actions through the native bridge", async () => {
     return Promise.resolve({});
   });
   await api.movePointer(120, 240);
+  await api.movePointerRelative(500, 250);
   await api.clickPrimary();
   assert.equal(JSON.stringify(calls), JSON.stringify([
     ["orbit_pointer_move", { x: 120, y: 240 }],
+    ["orbit_pointer_move_relative", { x: 500, y: 250 }],
     ["orbit_pointer_click", undefined]
   ]));
   await assert.rejects(api.movePointer("120", 240), /مختصات/);
+  await assert.rejects(api.movePointerRelative(-1, 1000), /مختصات نسبی/);
+  await assert.rejects(api.movePointerRelative(1001, 1000), /مختصات نسبی/);
   await assert.rejects(api.browserNavigate("bad id", "https://example.com"), /شناسه تب/);
   await assert.rejects(api.browserNavigate("tab-1", "javascript:alert(1)"), /نشانی وب/);
   await assert.rejects(api.browserFillTextbox("tab-1", 60, "x"), /شماره کادر/);
