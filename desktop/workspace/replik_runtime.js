@@ -1001,6 +1001,8 @@
                 await startOrbitLiveMicrophone();
                 if (!orbitLiveCallActive || orbitLiveSocket !== socket) return;
                 if (!await orbitLiveHeartbeat()) throw new Error('ثبت اتصال تماس زنده ناموفق بود؛ دوباره تلاش کن.');
+                // Persist the user's microphone choice, not the current in-memory grant.
+                saveOrbitPermissionPrefs({ microphone_control: true });
                 if (orbitLiveHeartbeatTimer) clearInterval(orbitLiveHeartbeatTimer);
                 orbitLiveHeartbeatTimer = setInterval(() => { void orbitLiveHeartbeat(); }, 20000);
                 startOrbitLiveScreenFrames();
@@ -3015,8 +3017,10 @@
               if (!window.confirm(consentMessage)) return;
               await startOrbitWakeListening();
             }
+            saveOrbitPermissionPrefs({ microphone_control: !!orbitLiveCallActive });
             el('orbitRefreshBtn')?.click();
           } catch (error) {
+            saveOrbitPermissionPrefs({ microphone_control: false });
             const reason = error?.name === 'NotAllowedError'
               ? 'اجازه میکروفون رد شد. مجوز Microphone را در تنظیمات حریم خصوصی ویندوز و برنامه بررسی کن.'
               : error?.name === 'NotFoundError'
