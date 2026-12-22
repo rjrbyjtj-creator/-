@@ -585,7 +585,9 @@
       let orbitLiveScreenTimer = null;
       let orbitLiveHeartbeatTimer = null;
       let orbitLiveHeartbeatInFlight = false;
+      let orbitLiveHeartbeatRequestId = 0;
       let orbitLiveHeartbeatFailures = 0;
+      let orbitLiveConnectTimer = null;
       let orbitLiveUserTranscript = '';
       let orbitLiveModelTranscript = '';
       let orbitLiveSaving = false;
@@ -851,31 +853,42 @@
         orbitLiveScreenTimer = null;
       }
       async function orbitLiveHeartbeat() {
-        if (!orbitLiveSessionId || !orbitLiveCallActive || orbitLiveHeartbeatInFlight) return false;
+        const sessionId = orbitLiveSessionId;
+        const generation = orbitLiveGeneration;
+        if (!sessionId || !orbitLiveCallActive || orbitLiveHeartbeatInFlight) return false;
+        const requestId = ++orbitLiveHeartbeatRequestId;
         orbitLiveHeartbeatInFlight = true;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 8000);
+        const isCurrentRequest = () =>
+          requestId === orbitLiveHeartbeatRequestId &&
+          generation === orbitLiveGeneration &&
+          sessionId === orbitLiveSessionId &&
+          orbitLiveCallActive;
         try {
           const response = await fetch(API_BASE_URL + '/ai/voice/session/heartbeat', {
             method: 'POST', headers: { 'Content-Type': 'application/json', ...Auth.headers() },
-            body: JSON.stringify({ sessionId: orbitLiveSessionId }), signal: controller.signal, cache: 'no-store'
+            body: JSON.stringify({ sessionId }), signal: controller.signal, cache: 'no-store'
           });
           const data = await response.json().catch(() => ({}));
+          if (!isCurrentRequest()) return false;
           if (response.status === 429 && data.code === 'LIVE_DAILY_QUOTA_EXCEEDED') throw new Error(data.message || 'سهمیه روزانه تماس زنده به پایان رسیده است.');
           if (!response.ok || !data.success) throw new Error(data.message || 'ثبت اتصال Gemini Live ناموفق بود.');
           orbitLiveHeartbeatFailures = 0;
           return true;
         } catch (error) {
-          orbitLiveHeartbeatFailures += 1;
-          console.warn('ORBIT Gemini Live heartbeat failed:', error);
-          if (orbitLiveHeartbeatFailures >= 2 && orbitLiveCallActive) {
-            window.REPLIK_ORBIT_HUD?.('ارتباط با سرویس صوتی ناپایدار است؛ تماس متوقف می‌شود.');
-            void stopOrbitLiveCall();
+          if (isCurrentRequest()) {
+            orbitLiveHeartbeatFailures += 1;
+            console.warn('ORBIT Gemini Live heartbeat failed:', error);
+            if (orbitLiveHeartbeatFailures >= 2) {
+              window.REPLIK_ORBIT_HUD?.('ارتباط با سرویس صوتی ناپایدار است؛ تماس متوقف می‌شود.');
+              void stopOrbitLiveCall();
+            }
           }
           return false;
         } finally {
           clearTimeout(timeout);
-          orbitLiveHeartbeatInFlight = false;
+          if (requestId === orbitLiveHeartbeatRequestId) orbitLiveHeartbeatInFlight = false;
         }
       }
       async function saveOrbitLiveTurn(userText, modelText, sessionId) {
@@ -947,6 +960,10 @@
         orbitWakeActive = false;
         orbitLiveSetupReady = false;
         orbitLiveGeneration += 1;
+        orbitLiveHeartbeatRequestId += 1;
+        orbitLiveHeartbeatInFlight = false;
+        if (orbitLiveConnectTimer) clearTimeout(orbitLiveConnectTimer);
+        orbitLiveConnectTimer = null;
         orbitLiveSessionId = null;
         orbitLiveSocket = null;
         if (orbitLiveHeartbeatTimer) clearInterval(orbitLiveHeartbeatTimer);
@@ -1033,10 +1050,12 @@
           orbitLiveSocket = socket;
           const connectTimer = setTimeout(() => {
             if (orbitLiveCallActive && orbitLiveSocket === socket && !orbitLiveSetupReady) {
+              orbitLiveConnectTimer = null;
               window.REPLIK_ORBIT_HUD?.('Gemini Live پاسخ نداد؛ اتصال به‌موقع برقرار نشد.');
               void stopOrbitLiveCall();
             }
           }, 20000);
+          orbitLiveConnectTimer = connectTimer;
           socket.onopen = () => {
             if (!orbitLiveCallActive || orbitLiveSocket !== socket) return;
             socket.send(JSON.stringify({
@@ -1062,6 +1081,7 @@
               if (packet.goAway) window.REPLIK_ORBIT_HUD?.('اتصال Gemini Live به‌زودی نوسازی می‌شود؛ در صورت قطع، تماس را دوباره شروع کن.');
               if (packet.setupComplete) {
                 clearTimeout(connectTimer);
+                if (orbitLiveConnectTimer === connectTimer) orbitLiveConnectTimer = null;
                 orbitLiveSetupReady = true;
                 const prior = (state.messages || []).slice(-16).filter(item => item && item.text && ['user', 'assistant'].includes(item.role));
                 if (prior.length) {
@@ -1074,7 +1094,10 @@
                 }
                 await startOrbitLiveMicrophone(generation);
                 if (!orbitLiveCallActive || orbitLiveSocket !== socket) return;
-                if (!await orbitLiveHeartbeat()) throw new Error('ثبت اتصال تماس زنده ناموفق بود؛ دوباره تلاش کن.');
+                if (!await orbitLiveHeartbeat()) {
+                  if (!orbitLiveCallActive || generation !== orbitLiveGeneration || orbitLiveSocket !== socket) return;
+                  throw new Error('ثبت اتصال تماس زنده ناموفق بود؛ دوباره تلاش کن.');
+                }
                 // Persist the user's microphone choice, not the current in-memory grant.
                 saveOrbitPermissionPrefs({ microphone_control: true });
                 if (orbitLiveHeartbeatTimer) clearInterval(orbitLiveHeartbeatTimer);
@@ -1121,6 +1144,7 @@
           };
           socket.onclose = () => {
             clearTimeout(connectTimer);
+            if (orbitLiveConnectTimer === connectTimer) orbitLiveConnectTimer = null;
             if (orbitLiveSocket === socket) orbitLiveSocket = null;
             if (orbitLiveCallActive && generation === orbitLiveGeneration) {
               window.REPLIK_ORBIT_HUD?.('تماس Gemini Live قطع شد. برای اتصال دوباره تماس را شروع کن.');
