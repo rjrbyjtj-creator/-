@@ -6,6 +6,15 @@ import vm from "node:vm";
 const workspacePath = new URL("../desktop/workspace/replik_workspace.html", import.meta.url);
 const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 
+test("Windows packaging applies the profile menu fix to the compressed production design", async () => {
+  const prepare = await readFile(preparePath, "utf8");
+  assert.match(prepare, /replik-profile-menu-fix/);
+  assert.match(prepare, /\.profile-popover\.open\{max-height:min\(520px,calc\(100vh - 120px\)\)/);
+  assert.match(prepare, /aria-controls="profileDropdown"/);
+  assert.match(prepare, /const submittedDesign = brotliDecompressSync/);
+  assert.match(prepare, /writeFile\(desktopChatPage, windowsWorkspaceContent/);
+});
+
 test("profile menu has a reliable trigger, accessible state, and working settings routes", async () => {
   const html = await readFile(workspacePath, "utf8");
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
