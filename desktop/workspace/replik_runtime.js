@@ -517,11 +517,11 @@
 
         profileTrigger.addEventListener('click', (e) => {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           const shouldOpen = !profileDropdown.classList.contains('open');
           closeAllDropdowns();
           setProfileMenuOpen(shouldOpen);
-        });
+        }, true);
 
         profileDropdown.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-profile-act]');
