@@ -173,5 +173,5 @@ pub(crate) fn fill_textbox(target_id: &str, index: usize, text: &str) -> Result<
         "returnByValue": true,
         "awaitPromise": true
     }))?;
-    Ok(result.pointer("/result/result/value").cloned().unwrap_or(Value::Null))
+    Ok(result.pointer("/result/value").cloned().unwrap_or(Value::Null))
 }
