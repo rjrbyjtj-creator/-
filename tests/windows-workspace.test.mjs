@@ -356,6 +356,12 @@ test("ORBIT streams the selected screen feed into Gemini Live only while the use
     "realtimeInput: { video: { mimeType: 'image/jpeg'", "stopOrbitLiveScreenFrames()",
     "orbitLiveCallActive", "screen_preview"
   ]) assert.ok(runtime.includes(marker), "runtime should include " + marker);
+  const stopScreen = runtime.slice(runtime.indexOf("function stopOrbitScreenPreview()"), runtime.indexOf("async function captureOrbitScreenFrame()"));
+  assert.ok(stopScreen.includes("stopOrbitLiveScreenFrames()"));
+  assert.ok(stopScreen.includes("api.setPermission('pointer_control', false)"));
+  assert.ok(stopScreen.includes("api.setPermission('screen_preview', false)"));
+  const attachScreen = runtime.slice(runtime.indexOf("async function attachOrbitScreenStream("), runtime.indexOf("async function toggleORBIT(force)"));
+  assert.ok(attachScreen.includes("orbitLiveCallActive && orbitLiveSetupReady"));
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
