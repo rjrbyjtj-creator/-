@@ -5336,6 +5336,7 @@
 
       let replikConversationId = null;
       let replikBusy = false;
+      let orbitBrowserContext = "";
       const replikApi = () => {
         if (typeof API_BASE_URL === 'undefined' || typeof Auth === 'undefined' || !Auth.get()) {
           showToast('برای استفاده از چت ابتدا وارد حساب REPLIK شو.');
@@ -5721,6 +5722,7 @@
               ...(orbitActionMode ? { orbitActionMode: true } : {}),
               ...(orbitAppMode ? { orbitAppMode: true } : {}),
               ...(orbitBrowserMode ? { orbitBrowserMode: true } : {}),
+              ...(orbitBrowserMode && orbitBrowserContext ? { orbitBrowserContext } : {}),
               persona: 'buddy',
               model: 'gemini',
               modelId: 'gemini-3.8-flash',
