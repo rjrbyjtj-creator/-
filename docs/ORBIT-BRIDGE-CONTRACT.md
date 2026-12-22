@@ -45,11 +45,19 @@ Starts an explicit in-memory ORBIT session. This action does not enable any capa
 
 ### `noteHumanInput()`
 
-Immediately yields pointer ownership to the user and refreshes the idle timer. In the Windows desktop build, an OS-level low-level mouse hook reports physical mouse movement, button, and wheel events while `pointer_control` is enabled. Events marked as injected by Windows are ignored. The state machine only accepts activity while the session and permission remain active.
+Immediately yields pointer ownership to the user and refreshes the idle timer. In the Windows desktop build, OS-level low-level mouse and keyboard hooks report physical mouse movement, button, wheel, and key events while `pointer_control` is enabled. Events marked as injected by Windows are ignored. Physical keyboard activity also yields pointer ownership to the user; this is input observation, not keyboard injection. The state machine only accepts activity while the session and permission remain active.
 
 ### `resumePointerIfIdle()`
 
 Returns ownership to ORBIT only when the native idle window has elapsed and the session and pointer permission remain active. The Windows monitor checks the idle window continuously while its hook is installed. The default idle window is 1500 ms. User input always wins; permission revocation and emergency stop remove the hook and prevent automatic reacquisition.
+
+### `getScreenBounds()`
+
+Returns the virtual-screen origin and dimensions plus the connected monitor count. It is available only while the session, screen preview, and pointer-control permission are active. Relative model actions are currently accepted only for a full-monitor capture on a single-monitor desktop whose aspect ratio matches the native display.
+
+### `movePointerRelative(x, y)`
+
+Moves the pointer using integer image-relative coordinates from 0 to 1000 on each axis. The native host rejects out-of-range values and multi-monitor layouts. The frontend additionally requires a selected monitor capture, a matching screen aspect ratio, an active session, pointer permission, and ORBIT ownership. Every model-proposed move or click requires a separate user confirmation.
 
 ### `setPointerResumeDelay(delayMs)`
 
@@ -89,7 +97,7 @@ The desktop chat frontend presents a consent card in the welcome view and moves 
 Implemented:
 - Native in-memory session lifecycle and permission state.
 - Pointer ownership state machine with user-first handoff, bounded configurable idle threshold (500–5000 ms, default 1500 ms), and tests for manual takeover, revocation, and delay validation.
-- Windows low-level mouse activity hook, installed only while `pointer_control` is explicitly enabled; ignores Windows-marked injected events and is removed on permission revocation or emergency stop.
+- Windows low-level mouse and keyboard activity hooks, installed only while `pointer_control` is explicitly enabled; ignore Windows-marked injected events and are removed on permission revocation or emergency stop.
 - Session start does not implicitly grant permissions.
 - Enabling a capability requires an active session.
 - Status, session-start, permission-toggle, and emergency-stop Tauri commands.
@@ -98,9 +106,9 @@ Implemented:
 
 Not implemented:
 - Actual screen capture or preview.
-- Native pointer movement, clicking, or typing.
+- Native keyboard injection, arbitrary native-app automation, multi-monitor relative targeting, and continuous screen streaming are not implemented.
 - A visible desktop pointer overlay showing whether the user or ORBIT owns control.
 - Persistent user preferences or OS-level permission prompts.
 - Manual end-to-end validation on a Windows installation.
 
-The pointer ownership state machine is now connected to a Windows low-level mouse hook while the user has explicitly enabled `pointer_control`. The hook only observes physical mouse activity and ignores Windows-marked injected events; it does not move or click the pointer. Windows CI and manual testing on a real desktop are still required. Native pointer actions, a visible overlay, and full end-to-end validation remain outstanding, so this is not yet a complete desktop-control agent.
+The pointer ownership state machine is connected to Windows low-level mouse and keyboard hooks while the user has explicitly enabled `pointer_control`. Physical input yields ownership to the user; Windows-marked injected events are ignored. Model-proposed relative pointer moves and clicks are wired through explicit per-action confirmation, a full-monitor capture check, and a single-monitor native bounds check. Windows CI and manual testing on a real desktop are still required. Windows CI and manual testing on a real desktop are still required. Native pointer actions, a visible overlay, and full end-to-end validation remain outstanding, so this is not yet a complete desktop-control agent.

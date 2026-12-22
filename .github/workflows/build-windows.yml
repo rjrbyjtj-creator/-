@@ -4,7 +4,7 @@ name: Build Windows installer
 on:
   workflow_dispatch:
   pull_request:
-    branches: ["main"]
+    branches: ["main", "feat/orbit-native-pointer-actions", "fix/orbit-live-session-voice"]
   push:
     branches: ["main", "feat/orbit-permission-foundation"]
     tags: ["v*"]
