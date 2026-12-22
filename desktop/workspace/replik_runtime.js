@@ -6,6 +6,7 @@
         approval: 'Ask for approval',
         model: 'gemini',
         modelId: 'gemini-3.8-flash',
+        customModelId: 'local-model',
         modelLabel: 'Gemini 3.8 Flash',
         effort: 'Google',
         planMode: false,
@@ -461,8 +462,9 @@
         btn.addEventListener('click', () => {
           const provider = btn.getAttribute('data-model');
           if (!modelCatalog[provider]) return;
+          const previousProvider = state.model;
           state.model = provider;
-          state.modelId = provider === 'custom' ? (state.model === 'custom' ? state.modelId : modelCatalog.custom.id) : (btn.getAttribute('data-model-id') || modelCatalog[provider].id);
+          state.modelId = provider === 'custom' ? state.customModelId : (btn.getAttribute('data-model-id') || modelCatalog[provider].id);
           state.modelLabel = btn.getAttribute('data-model-label') || modelCatalog[provider].label;
           state.effort = btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -1332,6 +1334,7 @@
               persona: 'buddy',
               model: state.model,
               modelId: state.modelId,
+            customModelId: state.customModelId,
               localDate: new Date().toISOString().slice(0, 10),
               timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
             })
@@ -1527,7 +1530,8 @@
           const parsed = JSON.parse(raw);
           const savedProvider = modelCatalog[parsed.model] ? parsed.model : 'gemini';
           state.model = savedProvider;
-          state.modelId = savedProvider === 'custom' && typeof parsed.modelId === 'string' && parsed.modelId.trim() ? parsed.modelId.trim().slice(0, 160) : modelCatalog[savedProvider].id;
+          state.customModelId = typeof parsed.customModelId === 'string' && parsed.customModelId.trim() ? parsed.customModelId.trim().slice(0, 160) : modelCatalog.custom.id;
+          state.modelId = savedProvider === 'custom' ? state.customModelId : modelCatalog[savedProvider].id;
           state.modelLabel = modelCatalog[savedProvider].label;
           state.effort = modelCatalog[savedProvider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -1698,7 +1702,7 @@
             </div>
             <div class="setting-row" style="flex-direction:column;align-items:stretch;">
               <div><div class="setting-label">Custom model ID</div><div class="setting-desc">نام دقیق مدل روی سرور سازگار با OpenAI API؛ آدرس و کلید دسترسی فقط در تنظیمات سرور قرار می‌گیرند.</div></div>
-              <input class="setting-select" id="customModelIdInput" type="text" maxlength="160" value="${state.model === 'custom' ? state.modelId.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') : modelCatalog.custom.id}" placeholder="مثلاً Qwen3-235B-A22B-Instruct" />
+              <input class="setting-select" id="customModelIdInput" type="text" maxlength="160" value="${state.customModelId.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="مثلاً Qwen3-235B-A22B-Instruct" />
             </div>
             <div class="setting-row">
               <div><div class="setting-label">Provider availability</div><div class="setting-desc">Availability depends on the API credentials configured on the server.</div></div>
@@ -1984,7 +1988,7 @@
         if (mModel) mModel.addEventListener('change', () => {
           const provider = modelCatalog[mModel.value] ? mModel.value : 'gemini';
           state.model = provider;
-          state.modelId = provider === 'custom' ? (state.model === 'custom' ? state.modelId : modelCatalog.custom.id) : modelCatalog[provider].id;
+          state.modelId = provider === 'custom' ? state.customModelId : modelCatalog[provider].id;
           state.modelLabel = modelCatalog[provider].label;
           state.effort = modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -1996,6 +2000,7 @@
         if (customModelInput) customModelInput.addEventListener('change', () => {
           const modelId = customModelInput.value.trim().slice(0, 160);
           if (!modelId || /[\r\n]/.test(modelId)) { showToast('Custom model ID is invalid'); return; }
+          state.customModelId = modelId;
           if (state.model === 'custom') state.modelId = modelId;
           savePrefs();
         });
