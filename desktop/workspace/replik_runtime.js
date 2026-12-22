@@ -2660,7 +2660,7 @@
           'Download and install':'دریافت و نصب',
           'A new signed version is ready to install.':'نسخه امضاشده جدید آماده نصب است.',
           'You are using the latest available version.':'از آخرین نسخه موجود استفاده می‌کنی.',
-          'Updates are verified with the app\\'s signing key before installation. The app will restart to complete an update.':'پیش از نصب، امضای به‌روزرسانی بررسی می‌شود. برای تکمیل نصب، برنامه دوباره راه‌اندازی خواهد شد.',
+          "Updates are verified with the app's signing key before installation. The app will restart to complete an update.":'پیش از نصب، امضای به‌روزرسانی بررسی می‌شود. برای تکمیل نصب، برنامه دوباره راه‌اندازی خواهد شد.',
           'Workspace display language':'زبان نمایش محیط کار',
           'ORBIT Live Screen Vision':'نمای زنده صفحه ORBIT',
           'Show live screen-watching indicator in ORBIT HUD':'نمایش وضعیت مشاهده صفحه در پنل ORBIT',
