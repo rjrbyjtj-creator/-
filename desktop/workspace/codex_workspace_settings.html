@@ -6258,7 +6258,7 @@
             orbitBrowserControl.disabled = true;
             try {
               const status = await orbitApi.getStatus();
-              if (!status.browser_control && !window.confirm('اجازه می‌دهی ORBIT در Chrome اختصاصی خود تب‌ها و عناصر قابل‌مشاهده را بررسی کند و در کادرهای متنی تایپ کند؟ ORBIT بدون تأیید جداگانه هیچ پیامی ارسال یا فرمی را ثبت نمی‌کند.')) {
+              if (!status.browser_control && !window.confirm('اجازه می‌دهی ORBIT در Chrome اختصاصی خود تب‌ها و عناصر قابل‌مشاهده را بررسی کند و در کادرهای متنی تایپ کند؟ ORBIT بدون تأیید جداگانه هیچ پیامی ارسال یا فرمی را ثبت نمی‌کند. با لغو این مجوز، Chrome اختصاصی ORBIT بسته می‌شود.')) {
                 orbitMessage.textContent = 'فعال‌سازی کنترل مرورگر لغو شد.';
               } else {
                 if (status.browser_control) orbitBrowserContext = '';
