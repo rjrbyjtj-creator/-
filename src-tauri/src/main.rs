@@ -495,7 +495,7 @@ mod orbit_state_tests {
     }
 
     #[test]
-    fn starting_session_does_not_grant_capabilities {
+    fn starting_session_does_not_grant_capabilities() {
         let mut state = OrbitState::default();
         state.start_session();
         let status = state.status();
@@ -508,7 +508,7 @@ mod orbit_state_tests {
     }
 
     #[test]
-    fn enabling_permission_requires_active_session {
+    fn enabling_permission_requires_active_session() {
         let mut state = OrbitState::default();
         assert!(state.set_permission("pointer_control", true).is_err());
         assert!(state.set_permission("microphone_control", true).is_err());
@@ -537,7 +537,7 @@ mod orbit_state_tests {
     }
 
     #[test]
-    fn unknown_permission_is_rejected_without_changing_state {
+    fn unknown_permission_is_rejected_without_changing_state() {
         let mut state = OrbitState::default();
         state.start_session();
         assert!(state.set_permission("unknown", true).is_err());
