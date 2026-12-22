@@ -27,7 +27,7 @@ async function refresh() {
   try {
     const s = await api().getStatus(); active = !!s.session_active;
     $("orbitLiveStart").disabled = active;
-    $("orbitLiveListen").disabled = !active || !(window.SpeechRecognition || window.webkitSpeechRecognition);
+    $("orbitLiveListen").disabled = !active;
     $("orbitLiveListen").textContent = listening ? "توقف شنیدن" : "شروع شنیدن";
     $("orbitLiveApps").disabled = !active; $("orbitLiveBrowser").disabled = !active;
     $("orbitLiveStop").disabled = !active && !s.enabled;
@@ -85,10 +85,11 @@ async function stop() {
 }
 document.addEventListener("click", e => {
   const trigger=e.target.closest("#skydiveBtn"), stopBtn=e.target.closest("#skydiveStopBtn");
-  if(trigger){e.preventDefault();e.stopImmediatePropagation();open();}
-  else if(stopBtn){e.preventDefault();e.stopImmediatePropagation();stop();}
+  // Open the live panel but allow the workspace handler to keep its HUD in sync.
+  if(trigger) open();
+  else if(stopBtn) stop();
 },true);
-document.addEventListener("keydown", e => { if(e.ctrlKey && e.code==="Space"){e.preventDefault();e.stopImmediatePropagation();open();}},true);
+document.addEventListener("keydown", e => { if(e.ctrlKey && e.code==="Space") open(); },true);
 document.addEventListener("click", e => {
   const b=e.target.closest("#orbitLiveStart,#orbitLiveListen,#orbitLiveApps,#orbitLiveBrowser,#orbitLiveStop,#orbitLiveClose");
   if(!b)return; e.preventDefault();
