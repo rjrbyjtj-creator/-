@@ -372,9 +372,12 @@ test("ORBIT streams the selected screen feed into Gemini Live only while the use
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
-test("ORBIT pointer overlay uses a compact Windows-like cursor footprint", async () => {
+test("ORBIT pointer overlay uses a compact native-looking Windows arrow", async () => {
   const overlay = await readFile(new URL("../desktop/orbit-overlay.html", import.meta.url), "utf8");
+  const prepare = await readFile(preparePath, "utf8");
   assert.match(overlay, /width:16px;height:22px/);
-  assert.match(overlay, /width:16px;height:22px;object-fit:contain/);
-  assert.doesNotMatch(overlay, /width:24px;height:24px/);
+  assert.match(overlay, /<svg viewBox="0 0 16 22" width="16" height="22"/);
+  assert.match(overlay, /<path d="M1 1 L1 19 L5\\.7 14\\.4/);
+  assert.doesNotMatch(overlay, /mouse-cursor\\.png|width:24px;height:24px/);
+  assert.doesNotMatch(prepare, /mouse-cursor\\.png/);
 });
