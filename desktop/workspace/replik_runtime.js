@@ -2008,7 +2008,7 @@
         if (testCustomModelBtn) testCustomModelBtn.addEventListener('click', async () => {
           if (testCustomModelBtn.disabled) return;
           const modelId = (customModelInput ? customModelInput.value : state.customModelId).trim().slice(0, 160);
-          if (!modelId || /[\\r\\n]/.test(modelId)) { showToast('Custom model ID is invalid'); return; }
+          if (!modelId || /[\r\n]/.test(modelId)) { showToast('Custom model ID is invalid'); return; }
           testCustomModelBtn.disabled = true;
           testCustomModelBtn.textContent = 'Testing…';
           try {
