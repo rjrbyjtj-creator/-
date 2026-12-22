@@ -38,6 +38,16 @@ test("profile menu has a reliable trigger, accessible state, and working setting
   assert.match(runtime, /openSettingsTab\('general'\)/);
 });
 
+test("profile account tab loads the signed-in user and exposes honest plan and sign-out states", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /else if \(tab === 'account'\)/);
+  assert.match(runtime, /const user = await Auth\.me\(\)/);
+  assert.match(runtime, /Auth\.logout\(\)/);
+  assert.match(runtime, /Subscription and billing management are not connected/);
+  assert.match(runtime, /if \(act === 'plus'\) openSettingsTab\('account'\)/);
+  assert.doesNotMatch(runtime, /Egop Gogo-job/);
+});
+
 test("Windows workspace main script is syntactically valid", async () => {
   const html = await readFile(workspacePath, "utf8");
   const functionMarker = "(function () {";
