@@ -5613,6 +5613,7 @@
               else if (proposal.action === 'browser_inspect') result = await api.browserInspect(proposal.target_id);
               else if (proposal.action === 'browser_fill_textbox') result = await api.browserFillTextbox(proposal.target_id, proposal.index, proposal.text);
               note.textContent = result === null ? 'درخواست اجرا به Chrome ارسال شد.' : 'نتیجه: ' + JSON.stringify(result);
+              if (isBrowserAction) orbitBrowserContext = JSON.stringify({ action: proposal.action, result: result ?? { completed: true } }).slice(0, 24000);
               if (proposal.action === 'browser_fill_textbox' && result?.ok) note.textContent += ' (متن فقط وارد شد؛ ارسال نشد.)';
             } catch (error) {
               note.textContent = 'اجرا انجام نشد: ' + (error?.message || String(error));
