@@ -100,6 +100,20 @@ test("Windows workspace exposes explicit app-control permission and allowlisted 
   assert.match(html, /api\.googleSearch\(query\)/);
 });
 
+test("Windows workspace exposes bounded Chrome tab inspection and textbox filling", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /command === 'browser start'/);
+  assert.match(html, /command === 'browser tabs'/);
+  assert.match(html, /command\.startsWith\('browser inspect '/);
+  assert.match(html, /command\.startsWith\('browser go '/);
+  assert.match(html, /command\.startsWith\('browser fill '/);
+  assert.match(html, /api\.browserTabs\(\)/);
+  assert.match(html, /api\.browserInspect\(tabId\)/);
+  assert.match(html, /api\.browserNavigate\(/);
+  assert.match(html, /api\.browserFillTextbox\(/);
+  assert.match(html, /هیچ دکمه‌ای فشرده و هیچ پیامی ارسال نشد/);
+});
+
 test("Windows chat supports app-control mode without requiring a screen capture", async () => {
   const html = await readFile(workspacePath, "utf8");
   assert.match(html, /let orbitAppMode = false/);
