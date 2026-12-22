@@ -6,6 +6,38 @@ import vm from "node:vm";
 const workspacePath = new URL("../desktop/workspace/replik_workspace.html", import.meta.url);
 const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 
+test("Windows packaging applies the profile menu fix to the compressed production design", async () => {
+  const prepare = await readFile(preparePath, "utf8");
+  assert.match(prepare, /replik-profile-menu-fix/);
+  assert.match(prepare, /\.profile-popover\.open\{max-height:min\(520px,calc\(100vh - 120px\)\)/);
+  assert.match(prepare, /aria-controls="profileDropdown"/);
+  assert.match(prepare, /const submittedDesign = brotliDecompressSync/);
+  assert.match(prepare, /writeFile\(desktopChatPage, windowsWorkspaceContent/);
+});
+
+test("all duplicate profile menu styles keep the corrected stacking and open height", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  const staleStackingRules = html.match(/z-index:\\s*40;/g) || [];
+  const staleOpenHeights = html.match(/max-height:\\s*360px;/g) || [];
+  assert.equal(staleStackingRules.length, 0);
+  assert.equal(staleOpenHeights.length, 0);
+  assert.ok((html.match(/z-index:\\s*90;/g) || []).length >= 2);
+  assert.ok((html.match(/max-height:\\s*min\\(520px, calc\\(100vh - 120px\\)\\);/g) || []).length >= 2);
+});
+
+test("profile menu has a reliable trigger, accessible state, and working settings routes", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(html, /id="openSettingsProfile"[^>]*aria-haspopup="true"[^>]*aria-controls="profileDropdown"/);
+  assert.match(html, /\.profile-popover\.open\s*\{/);
+  assert.match(html, /z-index:\s*90/);
+  assert.match(runtime, /const profileTrigger = el\('openSettingsProfile'\)/);
+  assert.match(runtime, /setProfileMenuOpen\(shouldOpen\)/);
+  assert.match(runtime, /openSettingsTab\('personalization'\)/);
+  assert.match(runtime, /openSettingsTab\('account'\)/);
+  assert.match(runtime, /openSettingsTab\('general'\)/);
+});
+
 test("Windows workspace main script is syntactically valid", async () => {
   const html = await readFile(workspacePath, "utf8");
   const functionMarker = "(function () {";
@@ -25,6 +57,22 @@ test("Windows desktop build installs the supplied design and local Skydive image
   assert.match(html, /\.\/skydive-logo\.png/);
   assert.match(prepare, /path\.join\(dist, "ai", "index\.html"\)/);
   assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.png"\)/);
+});
+
+test("existing ORBIT HUD connects to the native session and existing microphone sends audio to authenticated transcription", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /window\.REPLIK_ORBIT/);
+  assert.match(runtime, /await api\.getStatus\(\)/);
+  assert.match(runtime, /await api\.startSession\(\)/);
+  assert.match(runtime, /Connected/);
+  assert.match(runtime, /Offline/);
+  assert.match(runtime, /navigator\.mediaDevices\?\.getUserMedia/);
+  assert.match(runtime, /new MediaRecorder/);
+  assert.match(runtime, /\/ai\/transcribe/);
+  assert.match(runtime, /Auth\.headers\(\)/);
+  assert.match(runtime, /await sendMessage\(\)/);
+  assert.doesNotMatch(runtime, /orbitLivePanel|orbitLiveStart/);
+  new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
 test("Windows workspace exposes explicit ORBIT session, mouse permission, and emergency stop controls", async () => {
@@ -74,18 +122,24 @@ test("Windows workspace sends text to the authenticated REPLIK chat API", async 
   assert.doesNotMatch(handler, /buildSampleReply/);
 });
 
-test("Windows chat requests and displays proposal-only ORBIT actions without executing them", async () => {
-  const html = await readFile(workspacePath, "utf8");
-  assert.match(html, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
-  assert.match(html, /orbitActionMode: true/);
-  assert.match(html, /orbitAppMode: true/);
-  assert.match(html, /function renderOrbitActionProposal\(proposal\)/);
-  assert.match(html, /data\.orbitActionProposal/);
-  assert.match(html, /این فقط پیشنهاد است و هنوز اجرا نشده/);
-  const start = html.indexOf("function renderOrbitActionProposal(proposal)");
-  const end = html.indexOf("async function sendMessage()", start);
-  const renderer = html.slice(start, end);
-  assert.doesNotMatch(renderer, /movePointer\(|clickPrimary\(/);
+test("Windows chat exposes approval-gated pointer proposals with display and ownership checks", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
+  assert.match(runtime, /orbitActionMode: true/);
+  assert.match(runtime, /orbitAppMode: true/);
+  assert.match(runtime, /function renderOrbitActionProposal\(proposal\)/);
+  assert.match(runtime, /data\.orbitActionProposal/);
+  assert.match(runtime, /این فقط پیشنهاد است و هنوز اجرا نشده/);
+  const start = runtime.indexOf("function renderOrbitActionProposal(proposal)");
+  const end = runtime.indexOf("async function sendMessage()", start);
+  const renderer = runtime.slice(start, end);
+  assert.match(renderer, /movePointerRelative\(proposal\.x, proposal\.y\)/);
+  assert.match(renderer, /clickPrimary\(\)/);
+  assert.match(renderer, /pointer_owner !== 'orbit'/);
+  assert.match(renderer, /orbitScreenCaptureSurface !== 'monitor'/);
+  assert.match(renderer, /bounds\.monitor_count !== 1/);
+  assert.match(renderer, /مختصات هدف معتبر نیست/);
+  assert.match(renderer, /window\.confirm/);
 });
 
 test("Windows workspace exposes explicit app-control permission and allowlisted launch commands", async () => {
@@ -122,6 +176,16 @@ test("Windows chat supports app-control mode without requiring a screen capture"
   assert.match(html, /تأیید و اجرا/);
   assert.match(html, /api\.openApp\(proposal\.app_id\)/);
   assert.match(html, /api\.googleSearch\(proposal\.query\)/);
+});
+
+test("native relative pointer execution requires a single monitor and an explicit screen preview grant", async () => {
+  const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
+  const pointer = await readFile(new URL("../src-tauri/src/orbit_pointer.rs", import.meta.url), "utf8");
+  assert.match(native, /!state\.session_active \|\| !state\.pointer_control \|\| !state\.screen_preview/);
+  assert.match(native, /orbit_pointer::move_pointer_relative\(x, y\)/);
+  assert.match(pointer, /monitor_count\(\) != 1/);
+  assert.match(pointer, /relative_coordinate\(x, left, width\)/);
+  assert.match(pointer, /relative_coordinate\(y, top, height\)/);
 });
 
 test("ORBIT browser automation has independent consent and guarded Chrome controls", async () => {
@@ -209,12 +273,15 @@ test("submitted REPLIK chat design is merged with the live authenticated workspa
 
 test("model selector sends real backend provider and model identifiers", async () => {
   const html = await readFile(workspacePath, "utf8");
-  for (const provider of ["gemini", "groq", "openrouter", "cloudflare", "huggingface", "coarena"]) {
+  for (const provider of ["gemini", "groq", "openrouter", "cloudflare", "huggingface", "coarena", "custom"]) {
     assert.match(html, new RegExp("data-model=\"" + provider + "\""));
   }
   assert.match(html, /model: state\.model,/);
   assert.match(html, /modelId: state\.modelId,/);
   assert.match(html, /const modelCatalog =/);
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /customModelIdInput/);
+  assert.match(runtime, /customModelId/);
   assert.doesNotMatch(html, /GPT-6 Astra|Codex-1|GPT-6\.1 Sol/);
 });
 
@@ -225,4 +292,13 @@ test("REPLIK desktop metadata and preview installer workflow use the new product
   assert.match(tauri, /"version": "0\.3\.0"/);
   assert.match(workflow, /build-preview:/);
   assert.match(workflow, /replik-desktop-windows-preview/);
+});
+
+test("custom model settings can run an authenticated backend connection check", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /el\('testCustomModelBtn'\)/);
+  assert.match(runtime, /\/ai\/custom-model\/test/);
+  assert.match(runtime, /Auth\.headers\(\)/);
+  assert.match(runtime, /JSON\.stringify\(\{ modelId \}\)/);
+  assert.match(runtime, /id="testCustomModelBtn"/);
 });
