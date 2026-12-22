@@ -72,42 +72,65 @@ test("Windows desktop build installs the supplied design and local Skydive image
   assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.png"\)/);
 });
 
-test("existing ORBIT HUD connects to the native session and existing microphone sends audio to authenticated transcription", async () => {
+test("ORBIT voice uses the authenticated Gemini Live websocket instead of chunked transcription", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
-  assert.match(runtime, /window\.REPLIK_ORBIT/);
-  assert.match(runtime, /await api\.getStatus\(\)/);
-  assert.match(runtime, /await api\.startSession\(\)/);
+  assert.match(runtime, /window\\.REPLIK_ORBIT/);
+  assert.match(runtime, /await api\\.getStatus\\(\\)/);
+  assert.match(runtime, /await api\\.startSession\\(\\)/);
   assert.match(runtime, /Connected/);
   assert.match(runtime, /Offline/);
-  assert.match(runtime, /navigator\.mediaDevices\?\.getUserMedia/);
-  assert.match(runtime, /new MediaRecorder/);
-  assert.match(runtime, /\/ai\/transcribe/);
-  assert.match(runtime, /Auth\.headers\(\)/);
-  assert.match(runtime, /await sendMessage\(\)/);
-  assert.doesNotMatch(runtime, /orbitLivePanel|orbitLiveStart/);
+  assert.match(runtime, /navigator\\.mediaDevices\\?\\.getUserMedia/);
+  assert.match(runtime, /BidiGenerateContentConstrained/);
+  assert.match(runtime, /inputAudioTranscription/);
+  assert.match(runtime, /outputAudioTranscription/);
+  assert.match(runtime, /audio\\/pcm;rate=16000/);
+  assert.match(runtime, /\\/ai\\/voice\\/token/);
+  assert.match(runtime, /\\/ai\\/voice\\/turn/);
+  assert.match(runtime, /Auth\\.headers\\(\\)/);
+  assert.doesNotMatch(runtime, /\\/ai\\/transcribe/);
+  assert.doesNotMatch(runtime, /new MediaRecorder\\(orbitWakeStream/);
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
-test("ORBIT microphone capture requires explicit UI consent and native microphone capability", async () => {
+test("ORBIT activation presents capability consent, persists selections, and gates the microphone natively", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
   const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
   const bridge = await readFile(new URL("../desktop/orbit-bridge.js", import.meta.url), "utf8");
+  assert.match(runtime, /ORBIT_PERMISSION_PREFS_KEY/);
+  assert.match(runtime, /requestOrbitPermissionSelection\\(\\)/);
+  assert.match(runtime, /saveOrbitPermissionPrefs\\(permissions\\)/);
+  assert.match(runtime, /replik-orbit-permission-consents-v1/);
+  assert.match(runtime, /ذخیره و فعال‌سازی ORBIT/);
+  assert.match(runtime, /ORBIT_PERMISSION_DEFINITIONS/);
   assert.match(runtime, /microphone_control/);
   assert.match(runtime, /enableOrbitMicrophonePermission/);
   assert.match(runtime, /disableOrbitMicrophonePermission/);
-  assert.match(runtime, /window\.confirm\(consentMessage\)/);
-  assert.match(runtime, /navigator\.mediaDevices\?\.getUserMedia/);
-  assert.match(runtime, /setPermission\('microphone_control', true\)/);
-  assert.match(runtime, /setPermission\('microphone_control', false\)/);
+  assert.match(runtime, /navigator\\.mediaDevices\\?\\.getUserMedia/);
+  assert.match(runtime, /setPermission\\('microphone_control', true\\)/);
+  assert.match(runtime, /setPermission\\('microphone_control', false\\)/);
   assert.match(runtime, /orbitVoiceWakeBtn/);
-  assert.match(runtime, /speechSynthesis\.speak/);
+  assert.match(runtime, /startOrbitWakeListening\\(\\)/);
   assert.match(bridge, /"microphone_control"/);
   assert.match(native, /on_permission_request/);
   assert.match(native, /PermissionKind::Microphone/);
-  assert.match(native, /state\.microphone_control/);
+  assert.match(native, /state\\.microphone_control/);
   assert.match(native, /PermissionResponse::Allow/);
   assert.match(native, /PermissionResponse::Deny/);
   new vm.Script(runtime, { filename: "replik_runtime.js" });
+});
+
+test("ORBIT activation enables selected grants only after the user confirms its permission dialog", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  const toggle = runtime.slice(runtime.indexOf("async function toggleORBIT(force)"), runtime.indexOf("skydiveBtn.addEventListener('click'"));
+  assert.match(toggle, /requestOrbitPermissionSelection\\(\\)/);
+  assert.match(toggle, /api\\.startSession\\(\\)/);
+  for (const capability of ["app_control", "browser_control", "microphone_control", "screen_preview", "pointer_control"]) {
+    assert.match(toggle, new RegExp("applyOrbitPermission\\(api, '" + capability + "'"));
+  }
+  assert.match(toggle, /saveOrbitPermissionPrefs\\(permissions\\)/);
+  assert.match(toggle, /startOrbitWakeListening\\(\\)/);
+  assert.match(toggle, /stopOrbitLiveCall\\(\\)/);
+  assert.match(toggle, /api\\.stopAll\\(\\)/);
 });
 
 test("Windows workspace exposes explicit ORBIT session, mouse permission, and emergency stop controls", async () => {
@@ -336,4 +359,22 @@ test("custom model settings can run an authenticated backend connection check", 
   assert.match(runtime, /Auth\.headers\(\)/);
   assert.match(runtime, /JSON\.stringify\(\{ modelId \}\)/);
   assert.match(runtime, /id="testCustomModelBtn"/);
+});
+
+test("ORBIT streams the selected screen feed into Gemini Live only while the user has an active call", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /function startOrbitLiveScreenFrames\\(\\)/);
+  assert.match(runtime, /orbitScreenStream/);
+  assert.match(runtime, /realtimeInput: \\{ video: \\{ mimeType: 'image\\/jpeg'/);
+  assert.match(runtime, /stopOrbitLiveScreenFrames\\(\\)/);
+  assert.match(runtime, /orbitLiveCallActive/);
+  assert.match(runtime, /screen_preview/);
+  new vm.Script(runtime, { filename: "replik_runtime.js" });
+});
+
+test("ORBIT pointer overlay uses a compact Windows-like cursor footprint", async () => {
+  const overlay = await readFile(new URL("../desktop/orbit-overlay.html", import.meta.url), "utf8");
+  assert.match(overlay, /width:16px;height:22px/);
+  assert.match(overlay, /width:16px;height:22px;object-fit:contain/);
+  assert.doesNotMatch(overlay, /width:24px;height:24px/);
 });
