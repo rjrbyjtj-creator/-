@@ -36,4 +36,4 @@ commands.allow = ["orbit_open_app", "orbit_open_url", "orbit_google_search"]
 [[permission]]
 identifier = "allow-orbit-browser-control"
 description = "Allows inspecting Chrome tabs and visible page controls, navigating tabs, and filling text fields in the explicitly authorized ORBIT browser session."
-commands.allow = ["orbit_browser_start", "orbit_browser_tabs", "orbit_browser_navigate", "orbit_browser_inspect", "orbit_browser_fill_textbox"]
+commands.allow = ["orbit_browser_start", "orbit_browser_tabs", "orbit_browser_navigate", "orbit_browser_inspect", "orbit_browser_fill_textbox", "orbit_browser_click_control"]
