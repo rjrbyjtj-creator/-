@@ -92,8 +92,19 @@ const profileMenuStyles = `<style id="replik-profile-menu-fix">
 .profile-popover.open{max-height:min(520px,calc(100vh - 120px))!important;opacity:1!important;pointer-events:auto!important;transform:translateY(0)!important}
 #openSettingsProfile{position:relative;z-index:46;pointer-events:auto}
 </style>`;
-if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-profile-menu-fix')) {
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, profileMenuStyles + "</head>");
+const orbitSettingsStyles = `<style id="replik-orbit-settings-styles">
+.orbit-settings-card{width:100%;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:15px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-surface)}
+.orbit-settings-card .setting-desc{line-height:1.65;max-width:760px}
+.orbit-settings-card .setting-label{font-size:13px;font-weight:650}
+.orbit-settings-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+.orbit-settings-actions .connector-btn{min-height:36px;padding:8px 11px;border-radius:9px;text-align:center;white-space:normal}
+.orbit-settings-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.orbit-screen-preview{width:100%;max-height:210px;object-fit:contain;background:#08090b;border:1px solid var(--border-subtle);border-radius:10px}
+#orbitVoiceWakeBtn[aria-pressed="true"]{border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.13);color:#6ee7b7}
+@media(max-width:620px){.orbit-settings-actions{grid-template-columns:1fr}.orbit-settings-card{padding:12px}}
+</style>`;
+if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-settings-styles')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, orbitSettingsStyles + "</head>");
 }
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
   /(<button\b[^>]*\bid=["']openSettingsProfile["'][^>]*)(>)/i,
