@@ -14,6 +14,26 @@
   }
   const api = Object.freeze({
     getStatus() { return invoke("orbit_get_status"); },
+    modelGetConfig() { return invoke("orbit_model_get_config"); },
+    modelSetConfig(baseUrl, model) {
+      if (typeof baseUrl !== "string" || baseUrl.length > 240) return Promise.reject(new TypeError("نشانی سرویس مدل معتبر نیست."));
+      if (typeof model !== "string" || !model.trim() || model.length > 160) return Promise.reject(new TypeError("نام مدل معتبر نیست."));
+      return invoke("orbit_model_set_config", { baseUrl, model });
+    },
+    modelTest() { return invoke("orbit_model_test"); },
+    modelChat(messages) {
+      if (!Array.isArray(messages) || messages.length < 1 || messages.length > 32) return Promise.reject(new TypeError("تعداد پیام‌های مدل محلی معتبر نیست."));
+      const allowedRoles = new Set(["system", "user", "assistant"]);
+      let total = 0;
+      for (const message of messages) {
+        if (!message || !allowedRoles.has(message.role) || typeof message.content !== "string" || !message.content.length || message.content.length > 8000) {
+          return Promise.reject(new TypeError("ساختار پیام مدل محلی معتبر نیست."));
+        }
+        total += [...message.content].length;
+      }
+      if (total > 32000) return Promise.reject(new RangeError("حجم گفتگو از حد مجاز بیشتر است."));
+      return invoke("orbit_model_chat", { messages });
+    },
     getScreenBounds() { return invoke("orbit_get_screen_bounds"); },
     startSession() { return invoke("orbit_start_session"); },
     openApp(appId) { return invoke("orbit_open_app", { appId }); },
