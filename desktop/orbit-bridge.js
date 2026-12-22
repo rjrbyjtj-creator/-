@@ -37,6 +37,13 @@
       if (typeof text !== "string" || !text.length || [...text].length > 5000) return Promise.reject(new TypeError("متن ورودی باید بین ۱ تا ۵۰۰۰ نویسه باشد."));
       return invoke("orbit_browser_fill_textbox", { targetId, index, text });
     },
+    browserClickControl(targetId, index, label, confirmation) {
+      if (typeof targetId !== "string" || !/^[a-zA-Z0-9-]{1,128}$/.test(targetId)) return Promise.reject(new TypeError("شناسه تب Chrome معتبر نیست."));
+      if (!Number.isInteger(index) || index < 0 || index > 59) return Promise.reject(new RangeError("شماره دکمه معتبر نیست."));
+      if (typeof label !== "string" || !label.trim() || [...label].length > 120) return Promise.reject(new TypeError("عنوان دکمه معتبر نیست."));
+      if (typeof confirmation !== "string" || [...confirmation].length < 8 || [...confirmation].length > 500) return Promise.reject(new TypeError("خلاصه تأیید باید بین ۸ تا ۵۰۰ نویسه باشد."));
+      return invoke("orbit_browser_click_control", { targetId, index, label, confirmation });
+    },
     setPermission(capability, enabled) {
       if (!ALLOWED_CAPABILITIES.has(capability)) return Promise.reject(new Error("نوع دسترسی ORBIT معتبر نیست."));
       if (typeof enabled !== "boolean") return Promise.reject(new TypeError("وضعیت دسترسی باید روشن یا خاموش باشد."));
