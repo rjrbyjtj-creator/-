@@ -1555,7 +1555,10 @@
               orbitVoiceChunks = [];
             }
             stopOrbitScreenPreview();
-            if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
+            if (window.REPLIK_ORBIT) {
+              await window.REPLIK_ORBIT.stopAll();
+              await window.REPLIK_ORBIT.setHudState(false, 'ORBIT خاموش است');
+            }
           } catch (error) { showToast('توقف ORBIT ناموفق بود: ' + (error.message || error)); }
           state.skydiveActive = false;
           skydiveHud.hidden = true;
@@ -1588,7 +1591,10 @@
           // after the user presses ORBIT and confirms this dialog.
           await applyOrbitPermission(api, 'app_control', permissions.app_control);
           await applyOrbitPermission(api, 'browser_control', permissions.browser_control);
-          await applyOrbitPermission(api, 'microphone_control', permissions.microphone_control);
+          // Voice is deliberately separate from desktop mode. Enabling ORBIT
+          // never requests a microphone or opens a Gemini Live voice session.
+          await applyOrbitPermission(api, 'microphone_control', false);
+          permissions.microphone_control = false;
 
           let screenReady = !!orbitScreenStream;
           if (permissions.screen_preview && selection.screenPickerPromise) {
@@ -1638,18 +1644,9 @@
               : 'برای کنترل موس باید گزینه Entire screen / نمایشگر کامل را انتخاب کنی؛ انتخاب پنجره یا تب فقط برای دیدن صفحه در Gemini Live است.');
           }
 
-          if (!permissions.microphone_control) {
-            await stopOrbitLiveCall();
-          } else {
-            try {
-              await startOrbitWakeListening();
-            } catch (error) {
-              permissions.microphone_control = false;
-              await applyOrbitPermission(api, 'microphone_control', false);
-              showToast('تماس زنده Gemini شروع نشد: ' + (error?.message || error));
-            }
-          }
-
+          // The user can start voice separately from the microphone button.
+          // No speech output or microphone stream is started by this toggle.
+          await stopOrbitLiveCall();
           saveOrbitPermissionPrefs(permissions);
           status = await api.getStatus();
           state.skydiveActive = true;
@@ -1661,9 +1658,11 @@
           if (status.pointer_control) granted.push('موس');
           if (status.app_control) granted.push('برنامه‌ها');
           if (status.browser_control) granted.push('Chrome');
-          el('skydiveStatusText').textContent = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
-          window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ مجوزهای انتخاب‌شده آماده‌اند.' : 'نشست ORBIT فعال شد؛ مجوزها خاموش هستند.');
-          showToast(granted.length ? 'ORBIT فعال شد و انتخاب‌ها ذخیره شدند.' : 'نشست ORBIT فعال شد؛ انتخاب مجوزها ذخیره شد.');
+          const hudStatus = granted.length ? 'ORBIT فعال · ' + granted.join('، ') + ' · گفتگوی صوتی خاموش' : 'ORBIT فعال است؛ دسترسی‌ها خاموش هستند.';
+          el('skydiveStatusText').textContent = hudStatus;
+          await api.setHudState(true, hudStatus);
+          window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ پنل شناور روی دسکتاپ آماده است.' : 'نشست ORBIT فعال شد؛ پنل شناور آماده است.');
+          showToast(granted.length ? 'ORBIT فعال شد؛ پنل شناور روی دسکتاپ نمایش داده شد.' : 'ORBIT فعال شد؛ پنل شناور روی دسکتاپ نمایش داده شد.');
         } catch (error) {
           try { await stopOrbitLiveCall(); stopOrbitScreenPreview(); await api.stopAll(); } catch (_) {}
           state.skydiveActive = false;
@@ -1671,8 +1670,31 @@
           mainArea.classList.remove('skydive-watching');
           skydiveHud.hidden = true;
           el('skydiveStatusText').textContent = 'Offline';
+          try { await api.setHudState(false, 'ORBIT خاموش است'); } catch (_) {}
           showToast('فعال‌سازی ORBIT ناموفق بود: ' + (error?.message || error));
         }
+      }
+
+      if (window.__TAURI__?.event?.listen) {
+        void window.__TAURI__.event.listen('orbit-hud-stop', async () => {
+          try { await stopOrbitLiveCall(); } catch (_) {}
+          try { stopOrbitScreenPreview(); } catch (_) {}
+          if (orbitVoiceStream) {
+            orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+            orbitVoiceStream = null;
+          }
+          if (orbitWakeStream) {
+            orbitWakeStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+            orbitWakeStream = null;
+          }
+          state.skydiveActive = false;
+          skydiveBtn.classList.remove('active');
+          mainArea.classList.remove('skydive-watching');
+          skydiveHud.hidden = true;
+          skydivePointer.hidden = true;
+          el('skydiveStatusText').textContent = 'Offline';
+          showToast('توقف اضطراری ORBIT از پنل شناور انجام شد.');
+        });
       }
 
       skydiveBtn.addEventListener('click', () => { void toggleORBIT(); });
@@ -2506,7 +2528,13 @@
               orbitAppMode = Boolean(orbitStatus.session_active && orbitStatus.app_control);
               orbitBrowserMode = Boolean(orbitStatus.session_active && orbitStatus.browser_control);
               orbitActionMode = orbitAppMode || orbitBrowserMode || Boolean(screenFrame && orbitStatus.session_active && orbitStatus.pointer_control);
+              if (orbitStatus.session_active && orbitStatus.pointer_control && !screenFrame) {
+                showToast('برای کنترل نشانگر، اشتراک یک نمایشگر کامل را از تنظیمات ORBIT فعال کن.');
+              }
             } catch (_) { orbitActionMode = false; orbitAppMode = false; orbitBrowserMode = false; }
+          }
+          if (orbitActionMode && state.model !== 'gemini') {
+            showToast('برای استفاده از ابزارهای واقعی دسکتاپ، این درخواست با Gemini و ابزارهای ORBIT پردازش می‌شود؛ مدل چت انتخابی‌ات تغییر نمی‌کند.');
           }
           const response = await fetch(base + '/ai/chat', {
             method: 'POST',
@@ -2520,9 +2548,9 @@
               ...(orbitBrowserMode ? { orbitBrowserMode: true } : {}),
               ...(orbitBrowserMode && orbitBrowserContext ? { orbitBrowserContext } : {}),
               persona: 'buddy',
-              model: state.model,
-              modelId: state.modelId,
-            customModelId: state.customModelId,
+              model: orbitActionMode ? 'gemini' : state.model,
+              modelId: orbitActionMode ? 'gemini-3.8-flash' : state.modelId,
+              customModelId: orbitActionMode ? undefined : state.customModelId,
               localDate: new Date().toISOString().slice(0, 10),
               timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
             })
