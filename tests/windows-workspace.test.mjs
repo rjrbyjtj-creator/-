@@ -139,3 +139,12 @@ test("ORBIT browser automation has independent consent and guarded Chrome contro
   assert.match(html, /api.browserFillTextbox\(/);
   assert.match(html, /هیچ دکمه‌ای فشرده و هیچ پیامی ارسال نشد/);
 });
+
+test("Windows chat sends browser mode only when the separate browser permission is active", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /orbitBrowserMode = Boolean\(orbitStatus\.session_active && orbitStatus\.browser_control\)/);
+  assert.match(html, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean/);
+  assert.match(html, /orbitBrowserMode: true/);
+  assert.match(html, /status\.browser_control/);
+  assert.match(html, /api\.browserFillTextbox\(proposal\.target_id, proposal\.index, proposal\.text\)/);
+});
