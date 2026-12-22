@@ -1192,6 +1192,9 @@
           } catch (_) {}
         }
 
+        // Stop the isolated educational Python worker as the page is released.
+        try { window.REPLIK_PYTHON?.shutdown(); } catch (_) {}
+
         // Do not await this during pagehide. Rust owns the final guaranteed cleanup.
         try {
           const stopPromise = window.REPLIK_ORBIT?.stopAll();
