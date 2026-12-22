@@ -51,6 +51,18 @@ test("Windows chat exposes explicit local ORBIT status, permission, and stop com
   assert.match(html, /فرمان‌های ORBIT/);
 });
 
+test("ORBIT screen preview requires an explicit picker and sends only a still frame with chat", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /getDisplayMedia\(\{ video: \{ frameRate: 15 \}, audio: false \}\)/);
+  assert.match(html, /setPermission\('screen_preview', true\)/);
+  assert.match(html, /setPermission\('screen_preview', false\)/);
+  assert.match(html, /captureOrbitScreenFrame/);
+  assert.match(html, /canvas\.toDataURL\('image\/jpeg', 0\.65\)/);
+  assert.match(html, /\.\.\.\(screenFrame \? \{ screenFrame \} : \{\}\)/);
+  assert.match(html, /stopOrbitScreenPreview\(\); await orbitApi\.stopAll\(\)/);
+  assert.match(html, /track\.stop\(\)/);
+});
+
 test("Windows workspace sends text to the authenticated REPLIK chat API", async () => {
   const html = await readFile(workspacePath, "utf8");
   const start = html.indexOf("async function sendMessage()");
