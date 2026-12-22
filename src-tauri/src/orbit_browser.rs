@@ -7,8 +7,6 @@ use tungstenite::{connect, stream::MaybeTlsStream, Message};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-const DEBUG_PORT: u16 = 9222;
-const DEBUG_BASE: &str = "http://127.0.0.1:9222";
 
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
@@ -20,8 +18,20 @@ fn chrome_profile() -> Result<PathBuf, String> {
     Ok(PathBuf::from(local).join("REPLIK").join("ORBIT").join("ChromeProfile"))
 }
 
-fn debug_endpoint_ready() -> bool {
-    ureq::get(&format!("{DEBUG_BASE}/json/version"))
+fn debug_port(profile: &PathBuf) -> Option<u16> {
+    let content = fs::read_to_string(profile.join("DevToolsActivePort")).ok()?;
+    content.lines().next()?.trim().parse::<u16>().ok().filter(|port| *port > 0)
+}
+
+fn debug_base() -> Result<String, String> {
+    let profile = chrome_profile()?;
+    let port = debug_port(&profile).ok_or_else(|| "نشست کنترل‌شده Chrome هنوز آماده نیست؛ ابتدا /orbit browser start را اجرا کن.".to_string())?;
+    Ok(format!("http://127.0.0.1:{port}"))
+}
+
+fn debug_endpoint_ready(profile: &PathBuf) -> bool {
+    let Some(port) = debug_port(profile) else { return false; };
+    ureq::get(&format!("http://127.0.0.1:{port}/json/version"))
         .timeout_connect(Duration::from_millis(250))
         .timeout_read(Duration::from_millis(250))
         .call()
@@ -29,14 +39,15 @@ fn debug_endpoint_ready() -> bool {
 }
 
 pub(crate) fn start_browser() -> Result<(), String> {
-    if debug_endpoint_ready() {
-        return Ok(());
-    }
     let profile = chrome_profile()?;
     fs::create_dir_all(&profile).map_err(|error| format!("ساخت پروفایل اختصاصی Chrome ناموفق بود: {error}"))?;
+    if debug_endpoint_ready(&profile) {
+        return Ok(());
+    }
+    let _ = fs::remove_file(profile.join("DevToolsActivePort"));
     let profile_arg = profile.to_string_lossy().replace('"', "");
     let args = format!(
-        "--remote-debugging-address=127.0.0.1 --remote-debugging-port={DEBUG_PORT} --remote-allow-origins=http://127.0.0.1 --user-data-dir=\"{profile_arg}\" --no-first-run --no-default-browser-check"
+        "--remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --remote-allow-origins=* --user-data-dir=\"{profile_arg}\" --no-first-run --no-default-browser-check"
     );
     let operation = wide("open");
     let target = wide("chrome.exe");
@@ -48,9 +59,9 @@ pub(crate) fn start_browser() -> Result<(), String> {
     if result as isize <= 32 {
         return Err(format!("اجرای Chrome ناموفق بود (کد {}).", result as isize));
     }
-    let deadline = Instant::now() + Duration::from_secs(12);
+    let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
-        if debug_endpoint_ready() {
+        if debug_endpoint_ready(&profile) {
             return Ok(());
         }
         thread::sleep(Duration::from_millis(200));
@@ -70,7 +81,8 @@ struct Target {
 }
 
 fn targets() -> Result<Vec<Target>, String> {
-    let response = ureq::get(&format!("{DEBUG_BASE}/json/list"))
+    let base = debug_base()?;
+    let response = ureq::get(&format!("{base}/json/list"))
         .timeout_connect(Duration::from_secs(2))
         .timeout_read(Duration::from_secs(3))
         .call()
@@ -145,7 +157,7 @@ pub(crate) fn inspect(target_id: &str) -> Result<Value, String> {
         "returnByValue": true,
         "awaitPromise": true
     }))?;
-    Ok(result.pointer("/result/result/value").cloned().unwrap_or(Value::Null))
+    Ok(result.pointer("/result/value").cloned().unwrap_or(Value::Null))
 }
 
 pub(crate) fn fill_textbox(target_id: &str, index: usize, text: &str) -> Result<Value, String> {
