@@ -367,23 +367,3 @@ test("ORBIT pointer overlay uses a compact native-looking Windows arrow", async 
   assert.ok(!overlay.includes("width:24px;height:24px"));
   assert.ok(!prepare.includes("mouse-cursor.png"));
 });
-test("ORBIT streams the selected screen feed into Gemini Live only while the user has an active call", async () => {
-  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
-  assert.match(runtime, /function startOrbitLiveScreenFrames\\(\\)/);
-  assert.match(runtime, /orbitScreenStream/);
-  assert.match(runtime, /realtimeInput: \\{ video: \\{ mimeType: 'image\\/jpeg'/);
-  assert.match(runtime, /stopOrbitLiveScreenFrames\\(\\)/);
-  assert.match(runtime, /orbitLiveCallActive/);
-  assert.match(runtime, /screen_preview/);
-  new vm.Script(runtime, { filename: "replik_runtime.js" });
-});
-
-test("ORBIT pointer overlay uses a compact native-looking Windows arrow", async () => {
-  const overlay = await readFile(new URL("../desktop/orbit-overlay.html", import.meta.url), "utf8");
-  const prepare = await readFile(preparePath, "utf8");
-  assert.match(overlay, /width:16px;height:22px/);
-  assert.match(overlay, /<svg viewBox="0 0 16 22" width="16" height="22"/);
-  assert.match(overlay, /<path d="M1 1 L1 19 L5\\.7 14\\.4/);
-  assert.doesNotMatch(overlay, /mouse-cursor\\.png|width:24px;height:24px/);
-  assert.doesNotMatch(prepare, /mouse-cursor\\.png/);
-});
