@@ -61,29 +61,33 @@ async function transcribeRecording(blob) {
   }
 }
 function stopListening(discard = false) {
+  listening = false;
   if (recognition) {
-    listening = false;
-    try { recognition.stop(); } catch (_) {}
+    const current = recognition;
     recognition = null;
+    try { current.stop(); } catch (_) {}
   }
   if (recorder && recorder.state !== "inactive") {
     discardRecording = Boolean(discard);
     try { recorder.stop(); } catch (_) {}
     return;
   }
-  listening = false;
+  if (recorderStream) recorderStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+  recorderStream = null;
   if ($("orbitLiveListen")) $("orbitLiveListen").textContent = "شروع شنیدن";
 }
-async function startRecorderFallback() {
+async function startRecorderFallback(stream = null) {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    message("تشخیص گفتار و ضبط صوت در این نسخه در دسترس نیست؛ از کادر چت استفاده کن.");
+    if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+    recorderStream = null;
+    message("ضبط صوت در این نسخه در دسترس نیست؛ از کادر چت استفاده کن.");
     return;
   }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    recorderStream = stream; recorderChunks = []; discardRecording = false;
+    const activeStream = stream || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    recorderStream = activeStream; recorderChunks = []; discardRecording = false;
     const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find(type => MediaRecorder.isTypeSupported?.(type));
-    recorder = preferred ? new MediaRecorder(stream, { mimeType: preferred }) : new MediaRecorder(stream);
+    recorder = preferred ? new MediaRecorder(activeStream, { mimeType: preferred }) : new MediaRecorder(activeStream);
     recorder.ondataavailable = event => { if (event.data?.size) recorderChunks.push(event.data); };
     recorder.onerror = event => { discardRecording = true; message("خطای ضبط میکروفون: " + (event.error?.message || "unknown")); };
     recorder.onstop = () => {
@@ -104,18 +108,32 @@ async function startRecorderFallback() {
   } catch (error) {
     listening = false;
     if (recorderStream) recorderStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+    else if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
     recorderStream = null; recorder = null;
     message("دسترسی به میکروفون ممکن نشد: " + (error?.message || error));
   }
 }
-function listen() {
+async function listen() {
   if (listening) {
     if (recorder) { stopListening(false); message("ضبط پایان یافت؛ در حال تبدیل صدا…", "ready"); }
     else { stopListening(); message("شنیدن متوقف شد.", "ready"); }
     return;
   }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    message("دسترسی میکروفون در محیط فعلی در دسترس نیست. مجوز Microphone ویندوز را بررسی کن.");
+    return;
+  }
+  let stream;
+  try {
+    // Request microphone permission directly from the user's button click.
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    recorderStream = stream;
+  } catch (error) {
+    message("دسترسی به میکروفون ممکن نشد: " + (error?.message || error) + "؛ مجوز Microphone ویندوز را بررسی کن.");
+    return;
+  }
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Speech) { startRecorderFallback(); return; }
+  if (!Speech) { await startRecorderFallback(stream); return; }
   recognition = new Speech(); recognition.lang = "fa-IR"; recognition.continuous = true; recognition.interimResults = false;
   recognition.onstart = () => { listening = true; $("orbitLiveListen").textContent = "توقف شنیدن"; message("دارم گوش می‌دهم. فرمانت را بگو تا REPLIK تحلیلش کند.", "listening"); };
   recognition.onresult = event => {
@@ -125,9 +143,25 @@ function listen() {
       submitTranscript(transcript);
     }
   };
-  recognition.onerror = event => { message("خطای میکروفون: " + (event.error || "unknown")); if (["not-allowed","service-not-allowed"].includes(event.error)) stopListening(); };
-  recognition.onend = () => { if (listening && active) { try { recognition && recognition.start(); } catch (_) { stopListening(); } } };
-  try { recognition.start(); } catch(e) { message("شروع شنیدن ناموفق بود: " + (e.message || e)); }
+  recognition.onerror = event => {
+    const activeStream = recorderStream;
+    recognition = null; listening = false;
+    if (activeStream?.getAudioTracks().some(track => track.readyState === "live") && window.MediaRecorder) {
+      message("تشخیص مستقیم گفتار در دسترس نبود؛ ضبط صدا را جایگزین می‌کنم…", "ready");
+      startRecorderFallback(activeStream);
+    } else {
+      stopListening();
+      message("خطای میکروفون: " + (event.error || "unknown") + "؛ مجوز Microphone ویندوز را بررسی کن.");
+    }
+  };
+  recognition.onend = () => {
+    if (listening && active && recognition) { try { recognition.start(); } catch (_) { stopListening(); } }
+  };
+  try { recognition.start(); }
+  catch (error) {
+    recognition = null;
+    await startRecorderFallback(stream);
+  }
 }
 async function start() {
   $("orbitLiveStart").disabled = true;
