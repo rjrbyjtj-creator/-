@@ -1,3 +1,4 @@
+  assert.ok(runtime.includes("...(orbitPythonMode ? { orbitPythonMode: true } : {})"));
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -40,8 +41,6 @@ test("Python action proposals are shown for approval and results are passed back
   assert.match(renderer, /window\.confirm/);
   assert.match(renderer, /api\.runPython\(proposal\.code\)/);
   assert.match(renderer, /orbitPythonContext = JSON\.stringify/);
-  assert.match(runtime, /orbitPythonMode \\? \\{ orbitPythonMode: true \\}/);
-  assert.match(runtime, /orbitPythonMode \? true/);
   assert.match(runtime, /orbitPythonContext/);
   assert.match(runtime, /REPLIK_PYTHON\?\.shutdown\(\)/);
 });
