@@ -279,7 +279,8 @@ fn orbit_set_permission(
             if enabled {
                 overlay.show().map_err(|error| format!("نمایش نشانگر ORBIT ناموفق بود: {error}"))?;
                 if let Ok((x, y)) = orbit_pointer::cursor_position() {
-                    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y);
+                    let scale_factor = overlay.scale_factor().unwrap_or(1.0);
+                    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y, scale_factor);
                     let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", serde_json::json!({"x": overlay_x, "y": overlay_y}));
                 }
             } else {
@@ -329,7 +330,10 @@ fn orbit_pointer_move(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Ar
         return Err("ورودی انسانی اولویت دارد؛ فرمان حرکت لغو شد.".into());
     }
     orbit_pointer::move_pointer(x, y)?;
-    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y);
+    let scale_factor = app.get_webview_window("orbit-overlay")
+        .and_then(|overlay| overlay.scale_factor().ok())
+        .unwrap_or(1.0);
+    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y, scale_factor);
     let _ = app.emit_to("orbit-overlay", "orbit-pointer-update", serde_json::json!({"x": overlay_x, "y": overlay_y}));
     Ok(state.status())
 }
@@ -348,7 +352,10 @@ fn orbit_pointer_move_relative(app: tauri::AppHandle, x: i32, y: i32, state: Sta
         return Err("کنترل هنوز در اختیار توست. موس را رها کن؛ ORBIT پس از مکث کوتاه دوباره آماده می‌شود.".into());
     }
     let (actual_x, actual_y) = orbit_pointer::move_pointer_relative(x, y)?;
-    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(actual_x, actual_y);
+    let scale_factor = app.get_webview_window("orbit-overlay")
+        .and_then(|overlay| overlay.scale_factor().ok())
+        .unwrap_or(1.0);
+    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(actual_x, actual_y, scale_factor);
     let _ = app.emit_to("orbit-overlay", "orbit-pointer-update", serde_json::json!({"x": overlay_x, "y": overlay_y}));
     Ok(state.status())
 }
