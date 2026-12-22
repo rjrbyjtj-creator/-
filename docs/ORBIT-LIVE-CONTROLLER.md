@@ -18,4 +18,4 @@ Use **توقف کامل** in the panel or the stop control in the HUD. This ends
 
 ## Runtime limitation
 
-Speech recognition is feature-detected. Some Windows WebView2 installations do not expose `SpeechRecognition` or `webkitSpeechRecognition`; in that case voice input is unavailable and the normal chat composer remains usable. This panel does not claim autonomous general-purpose desktop control: keyboard injection and arbitrary native-app automation are not implemented.
+Speech recognition is feature-detected. Some Windows WebView2 installations do not expose `SpeechRecognition` or `webkitSpeechRecognition`; in that case voice input is unavailable and the normal chat composer remains usable. Physical keyboard input now yields pointer ownership back to the user, but ORBIT does not inject keyboard input. Model-proposed pointer actions still require separate approval wiring and coordinate validation. Arbitrary native-app automation is not implemented.
