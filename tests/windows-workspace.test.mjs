@@ -9,6 +9,9 @@ const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 test("Windows packaging applies the profile menu fix to the compressed production design", async () => {
   const prepare = await readFile(preparePath, "utf8");
   assert.match(prepare, /replik-profile-menu-fix/);
+  assert.match(prepare, /replik-orbit-settings-styles/);
+  assert.match(prepare, /\.orbit-settings-card\{/);
+  assert.match(prepare, /\.orbit-settings-actions\{/);
   assert.match(prepare, /\.profile-popover\.open\{max-height:min\(520px,calc\(100vh - 120px\)\)/);
   assert.match(prepare, /aria-controls="profileDropdown"/);
   assert.match(prepare, /const submittedDesign = brotliDecompressSync/);
