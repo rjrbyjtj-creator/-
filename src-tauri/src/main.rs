@@ -182,25 +182,25 @@ fn orbit_browser_start(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), S
 
 #[tauri::command]
 fn orbit_browser_tabs(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
-    orbit_require_app_control(&state)?;
+    orbit_require_browser_control(&state)?;
     orbit_browser::list_tabs()
 }
 
 #[tauri::command]
 fn orbit_browser_navigate(target_id: String, url: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
-    orbit_require_app_control(&state)?;
+    orbit_require_browser_control(&state)?;
     orbit_browser::navigate(&target_id, &url)
 }
 
 #[tauri::command]
 fn orbit_browser_inspect(target_id: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
-    orbit_require_app_control(&state)?;
+    orbit_require_browser_control(&state)?;
     orbit_browser::inspect(&target_id)
 }
 
 #[tauri::command]
 fn orbit_browser_fill_textbox(target_id: String, index: usize, text: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
-    orbit_require_app_control(&state)?;
+    orbit_require_browser_control(&state)?;
     orbit_browser::fill_textbox(&target_id, index, &text)
 }
 
