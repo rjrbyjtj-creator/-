@@ -52,6 +52,11 @@ test("forwards valid permission changes and emergency stop", async () => {
   await api.setPermission("app_control", true);
   await api.openApp("chrome");
   await api.googleSearch("hello world");
+  await api.startBrowser();
+  await api.browserTabs();
+  await api.browserNavigate("tab-123", "https://web.telegram.org/");
+  await api.browserInspect("tab-123");
+  await api.browserFillTextbox("tab-123", 2, "سلام");
   await api.openUrl("https://example.com");
   await api.setPointerResumeDelay(2200);
   await api.noteHumanInput();
@@ -62,6 +67,11 @@ test("forwards valid permission changes and emergency stop", async () => {
     ["orbit_set_permission", { capability: "app_control", enabled: true }],
     ["orbit_open_app", { appId: "chrome" }],
     ["orbit_google_search", { query: "hello world" }],
+    ["orbit_browser_start", undefined],
+    ["orbit_browser_tabs", undefined],
+    ["orbit_browser_navigate", { targetId: "tab-123", url: "https://web.telegram.org/" }],
+    ["orbit_browser_inspect", { targetId: "tab-123" }],
+    ["orbit_browser_fill_textbox", { targetId: "tab-123", index: 2, text: "سلام" }],
     ["orbit_open_url", { url: "https://example.com" }],
     ["orbit_set_pointer_resume_delay", { delayMs: 2200 }],
     ["orbit_note_human_input", undefined],
@@ -109,4 +119,7 @@ test("exposes bounded pointer actions through the native bridge", async () => {
     ["orbit_pointer_click", undefined]
   ]));
   await assert.rejects(api.movePointer("120", 240), /مختصات/);
+  await assert.rejects(api.browserNavigate("bad id", "https://example.com"), /شناسه تب/);
+  await assert.rejects(api.browserNavigate("tab-1", "javascript:alert(1)"), /نشانی وب/);
+  await assert.rejects(api.browserFillTextbox("tab-1", 60, "x"), /شماره کادر/);
 });
