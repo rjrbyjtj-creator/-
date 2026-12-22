@@ -73,9 +73,21 @@ pub(crate) fn virtual_screen_bounds() -> (i32, i32, i32, i32) {
     }
 }
 
-pub(crate) fn overlay_position(x: i32, y: i32) -> (i32, i32) {
+fn physical_to_logical(value: i32, scale_factor: f64) -> i32 {
+    let scale = if scale_factor.is_finite() && scale_factor >= 0.5 {
+        scale_factor
+    } else {
+        1.0
+    };
+    (value as f64 / scale).round() as i32
+}
+
+pub(crate) fn overlay_position(x: i32, y: i32, scale_factor: f64) -> (i32, i32) {
     let (left, top, _, _) = virtual_screen_bounds();
-    (x - left, y - top)
+    (
+        physical_to_logical(x - left, scale_factor),
+        physical_to_logical(y - top, scale_factor),
+    )
 }
 
 pub(crate) fn cursor_position() -> Result<(i32, i32), String> {
@@ -111,7 +123,7 @@ pub(crate) fn click_primary() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_coordinate;
+    use super::{normalize_coordinate, physical_to_logical};
 
     #[test]
     fn maps_relative_image_coordinates_to_screen_edges() {
@@ -125,6 +137,15 @@ mod tests {
         assert!(super::relative_coordinate(-1, 0, 100).is_err());
         assert!(super::relative_coordinate(1001, 0, 100).is_err());
         assert!(super::relative_coordinate(500, 0, 1).is_err());
+    }
+
+    #[test]
+    fn converts_physical_overlay_coordinates_to_logical_css_pixels() {
+        assert_eq!(physical_to_logical(0, 1.5), 0);
+        assert_eq!(physical_to_logical(150, 1.5), 100);
+        assert_eq!(physical_to_logical(300, 2.0), 150);
+        assert_eq!(physical_to_logical(100, 0.0), 100);
+        assert_eq!(physical_to_logical(100, f64::NAN), 100);
     }
 
     #[test]
