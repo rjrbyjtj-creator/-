@@ -172,7 +172,9 @@ test("browser button actions display the exact confirmation summary before execu
   assert.match(html, /proposal\.confirmation/);
   assert.match(html, /api\.browserClickControl\(proposal\.target_id, proposal\.index, proposal\.label, proposal\.confirmation\)/);
   assert.match(html, /approvalText = \[action\.textContent, reason\.textContent, confirmation\.textContent\]/);
-  assert.match(html, /دکمه ارسال کلیک شد؛ وضعیت ارسال را در خود صفحه بررسی کن/);
+  const browser = await readFile(new URL("../src-tauri/src/orbit_browser.rs", import.meta.url), "utf8");
+  assert.match(browser, /fn browser_click_blocks_message_sending_and_sensitive_actions/);
+  assert.match(browser, /!safe_click_label\("Send message"\)/);
 });
 
 test("Chrome inspection exposes bounded visible page text and separate textbox/click indices", async () => {
