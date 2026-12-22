@@ -395,6 +395,60 @@ fn orbit_stop_all(
     Ok(status)
 }
 
+
+#[tauri::command]
+fn orbit_hud_set_state(
+    app: tauri::AppHandle,
+    visible: bool,
+    status_text: String,
+    state: State<'_, Arc<Mutex<OrbitState>>>,
+) -> Result<(), String> {
+    if status_text.chars().count() > 240 {
+        return Err("متن وضعیت ORBIT بیش از حد طولانی است.".into());
+    }
+    if visible {
+        let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+        if !state.session_active {
+            return Err("برای نمایش پنل شناور، ابتدا نشست ORBIT را فعال کن.".into());
+        }
+    }
+    let hud = app.get_webview_window("orbit-hud")
+        .ok_or_else(|| "پنل شناور ORBIT ساخته نشده است.".to_string())?;
+    app.emit_to("orbit-hud", "orbit-hud-status", status_text)
+        .map_err(|error| format!("به‌روزرسانی وضعیت پنل ORBIT ناموفق بود: {error}"))?;
+    if visible {
+        hud.show().map_err(|error| format!("نمایش پنل ORBIT ناموفق بود: {error}"))?;
+    } else {
+        hud.hide().map_err(|error| format!("پنهان‌کردن پنل ORBIT ناموفق بود: {error}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn orbit_hud_show_main(app: tauri::AppHandle) -> Result<(), String> {
+    let main = app.get_webview_window("main")
+        .ok_or_else(|| "پنجره اصلی REPLIK پیدا نشد.".to_string())?;
+    main.unminimize().map_err(|error| error.to_string())?;
+    main.show().map_err(|error| error.to_string())?;
+    main.set_focus().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn orbit_hud_emergency_stop(
+    app: tauri::AppHandle,
+    state: State<'_, Arc<Mutex<OrbitState>>>,
+    input_monitor: State<'_, Mutex<Option<orbit_input::MouseHookHandle>>>,
+) -> Result<OrbitStatus, String> {
+    let status = orbit_stop_all(app.clone(), state, input_monitor)?;
+    let _ = app.emit_to("main", "orbit-hud-stop", ());
+    if let Some(hud) = app.get_webview_window("orbit-hud") {
+        let _ = app.emit_to("orbit-hud", "orbit-hud-status", "ORBIT متوقف شد");
+        let _ = hud.hide();
+    }
+    Ok(status)
+}
+
 use tauri::{utils::config::WebviewUrl, webview::{PermissionKind, PermissionResponse, WebviewWindowBuilder}, Emitter, Manager, PhysicalPosition, PhysicalSize};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -456,6 +510,13 @@ fn shutdown_orbit_runtime(app: &tauri::AppHandle) {
         let _ = overlay.close();
     }
 
+    // The floating HUD and pointer layer are independent top-level windows;
+    // both are explicitly closed before the event loop exits.
+    if let Some(hud) = app.get_webview_window("orbit-hud") {
+        let _ = hud.hide();
+        let _ = hud.close();
+    }
+
     // Only the dedicated ORBIT Chrome profile is owned by this process.
     let _ = orbit_browser::stop_browser();
 }
@@ -465,7 +526,7 @@ fn main() {
         .manage(Arc::new(Mutex::new(OrbitState::default())))
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_hud_set_state, orbit_hud_show_main, orbit_hud_emergency_stop, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click])
         .setup(|app| {
             let orbit_permission_state = app.state::<Arc<Mutex<OrbitState>>>().inner().clone();
             let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -502,15 +563,12 @@ fn main() {
                 }
             });
 
+            // ORBIT's cursor overlay is a top-level click-through desktop layer,
+            // not a child of the REPLIK chat window. It remains visible when the
+            // main application is minimized and is closed by shutdown_orbit_runtime.
             let (left, top, width, height) = orbit_pointer::virtual_screen_bounds();
             if width > 0 && height > 0 {
-                let mut overlay_builder = WebviewWindowBuilder::new(app, "orbit-overlay", WebviewUrl::App("orbit-overlay.html".into()));
-                #[cfg(target_os = "windows")]
-                {
-                    // A native owner ties the overlay lifetime to the main window.
-                    overlay_builder = overlay_builder.parent(&main_window)?;
-                }
-                overlay_builder = overlay_builder
+                let mut overlay_builder = WebviewWindowBuilder::new(app, "orbit-overlay", WebviewUrl::App("orbit-overlay.html".into()))
                     .title("ORBIT Pointer Overlay")
                     .position(0.0, 0.0)
                     .inner_size(1.0, 1.0)
@@ -529,6 +587,29 @@ fn main() {
                 overlay.set_position(PhysicalPosition::new(left, top))?;
                 overlay.set_size(PhysicalSize::new(width as u32, height as u32))?;
                 overlay.set_ignore_cursor_events(true)?;
+            }
+
+            // A separate top-level native window keeps ORBIT visible above all
+            // Windows applications, including when the REPLIK chat window is minimized.
+            let hud = WebviewWindowBuilder::new(app, "orbit-hud", WebviewUrl::App("orbit-hud.html".into()))
+                .title("ORBIT · دستیار دسکتاپ")
+                .inner_size(352.0, 124.0)
+                .min_inner_size(320.0, 112.0)
+                .resizable(false)
+                .transparent(true)
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .focusable(true)
+                .visible(false)
+                .build()?;
+            if let Ok(Some(monitor)) = app.primary_monitor() {
+                let position = monitor.position();
+                let size = monitor.size();
+                let x = position.x + (size.width as i32 - 368).max(12);
+                let y = position.y + 18;
+                hud.set_position(PhysicalPosition::new(x, y))?;
+                hud.set_size(PhysicalSize::new(352, 124))?;
             }
             Ok(())
         })

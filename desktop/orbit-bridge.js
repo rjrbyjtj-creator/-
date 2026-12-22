@@ -65,6 +65,23 @@
       return invoke("orbit_pointer_move_relative", { x, y });
     },
     clickPrimary() { return invoke("orbit_pointer_click"); },
+    runPython(code) {
+      if (typeof code !== "string" || !code.trim() || code.length > 6000) {
+        return Promise.reject(new TypeError("کد Python باید بین ۱ تا ۶۰۰۰ نویسه باشد."));
+      }
+      const runner = window.REPLIK_PYTHON;
+      if (!runner || typeof runner.run !== "function") {
+        return Promise.reject(new Error("محیط Python محلی در دسترس نیست."));
+      }
+      return runner.run(code);
+    },
+    setHudState(visible, statusText) {
+      if (typeof visible !== "boolean") return Promise.reject(new TypeError("وضعیت پنل ORBIT باید روشن یا خاموش باشد."));
+      if (typeof statusText !== "string" || [...statusText].length > 240) return Promise.reject(new TypeError("متن وضعیت پنل ORBIT معتبر نیست."));
+      return invoke("orbit_hud_set_state", { visible, statusText });
+    },
+    showMainWindow() { return invoke("orbit_hud_show_main"); },
+    stopFromHud() { return invoke("orbit_hud_emergency_stop"); },
     stopAll() { return invoke("orbit_stop_all"); },
   });
   Object.defineProperty(window, "REPLIK_ORBIT", {

@@ -336,7 +336,7 @@ test("model selector sends real backend provider and model identifiers", async (
   for (const provider of ["gemini", "groq", "openrouter", "cloudflare", "huggingface", "coarena", "custom"]) {
     assert.match(html, new RegExp("data-model=\"" + provider + "\""));
   }
-  assert.match(html, /model: state\.model,/);
+  assert.match(html, /model: orbitActionMode \? 'gemini' : state\.model,/);
   assert.match(html, /modelId: state\.modelId,/);
   assert.match(html, /const modelCatalog =/);
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
@@ -349,7 +349,7 @@ test("REPLIK desktop metadata and preview installer workflow use the new product
   const tauri = await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../.github/workflows/build-windows.yml", import.meta.url), "utf8");
   assert.match(tauri, /"productName": "REPLIK"/);
-  assert.match(tauri, /"version": "0\.4\.1"/);
+  assert.match(tauri, /"version": "0\.4\.2"/);
   assert.match(workflow, /build-preview:/);
   assert.match(workflow, /replik-desktop-windows-preview/);
 });

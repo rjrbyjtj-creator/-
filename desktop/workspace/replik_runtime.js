@@ -1192,6 +1192,9 @@
           } catch (_) {}
         }
 
+        // Stop the isolated educational Python worker as the page is released.
+        try { window.REPLIK_PYTHON?.shutdown(); } catch (_) {}
+
         // Do not await this during pagehide. Rust owns the final guaranteed cleanup.
         try {
           const stopPromise = window.REPLIK_ORBIT?.stopAll();
@@ -1555,7 +1558,10 @@
               orbitVoiceChunks = [];
             }
             stopOrbitScreenPreview();
-            if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
+            if (window.REPLIK_ORBIT) {
+              await window.REPLIK_ORBIT.stopAll();
+              await window.REPLIK_ORBIT.setHudState(false, 'ORBIT خاموش است');
+            }
           } catch (error) { showToast('توقف ORBIT ناموفق بود: ' + (error.message || error)); }
           state.skydiveActive = false;
           skydiveHud.hidden = true;
@@ -1588,7 +1594,10 @@
           // after the user presses ORBIT and confirms this dialog.
           await applyOrbitPermission(api, 'app_control', permissions.app_control);
           await applyOrbitPermission(api, 'browser_control', permissions.browser_control);
-          await applyOrbitPermission(api, 'microphone_control', permissions.microphone_control);
+          // Voice is deliberately separate from desktop mode. Enabling ORBIT
+          // never requests a microphone or opens a Gemini Live voice session.
+          await applyOrbitPermission(api, 'microphone_control', false);
+          permissions.microphone_control = false;
 
           let screenReady = !!orbitScreenStream;
           if (permissions.screen_preview && selection.screenPickerPromise) {
@@ -1638,18 +1647,9 @@
               : 'برای کنترل موس باید گزینه Entire screen / نمایشگر کامل را انتخاب کنی؛ انتخاب پنجره یا تب فقط برای دیدن صفحه در Gemini Live است.');
           }
 
-          if (!permissions.microphone_control) {
-            await stopOrbitLiveCall();
-          } else {
-            try {
-              await startOrbitWakeListening();
-            } catch (error) {
-              permissions.microphone_control = false;
-              await applyOrbitPermission(api, 'microphone_control', false);
-              showToast('تماس زنده Gemini شروع نشد: ' + (error?.message || error));
-            }
-          }
-
+          // The user can start voice separately from the microphone button.
+          // No speech output or microphone stream is started by this toggle.
+          await stopOrbitLiveCall();
           saveOrbitPermissionPrefs(permissions);
           status = await api.getStatus();
           state.skydiveActive = true;
@@ -1661,9 +1661,11 @@
           if (status.pointer_control) granted.push('موس');
           if (status.app_control) granted.push('برنامه‌ها');
           if (status.browser_control) granted.push('Chrome');
-          el('skydiveStatusText').textContent = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
-          window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ مجوزهای انتخاب‌شده آماده‌اند.' : 'نشست ORBIT فعال شد؛ مجوزها خاموش هستند.');
-          showToast(granted.length ? 'ORBIT فعال شد و انتخاب‌ها ذخیره شدند.' : 'نشست ORBIT فعال شد؛ انتخاب مجوزها ذخیره شد.');
+          const hudStatus = granted.length ? 'ORBIT فعال · ' + granted.join('، ') + ' · گفتگوی صوتی خاموش' : 'ORBIT فعال است؛ دسترسی‌ها خاموش هستند.';
+          el('skydiveStatusText').textContent = hudStatus;
+          await api.setHudState(true, hudStatus);
+          window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ پنل شناور روی دسکتاپ آماده است.' : 'نشست ORBIT فعال شد؛ پنل شناور آماده است.');
+          showToast(granted.length ? 'ORBIT فعال شد؛ پنل شناور روی دسکتاپ نمایش داده شد.' : 'ORBIT فعال شد؛ پنل شناور روی دسکتاپ نمایش داده شد.');
         } catch (error) {
           try { await stopOrbitLiveCall(); stopOrbitScreenPreview(); await api.stopAll(); } catch (_) {}
           state.skydiveActive = false;
@@ -1671,8 +1673,31 @@
           mainArea.classList.remove('skydive-watching');
           skydiveHud.hidden = true;
           el('skydiveStatusText').textContent = 'Offline';
+          try { await api.setHudState(false, 'ORBIT خاموش است'); } catch (_) {}
           showToast('فعال‌سازی ORBIT ناموفق بود: ' + (error?.message || error));
         }
+      }
+
+      if (window.__TAURI__?.event?.listen) {
+        void window.__TAURI__.event.listen('orbit-hud-stop', async () => {
+          try { await stopOrbitLiveCall(); } catch (_) {}
+          try { stopOrbitScreenPreview(); } catch (_) {}
+          if (orbitVoiceStream) {
+            orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+            orbitVoiceStream = null;
+          }
+          if (orbitWakeStream) {
+            orbitWakeStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+            orbitWakeStream = null;
+          }
+          state.skydiveActive = false;
+          skydiveBtn.classList.remove('active');
+          mainArea.classList.remove('skydive-watching');
+          skydiveHud.hidden = true;
+          skydivePointer.hidden = true;
+          el('skydiveStatusText').textContent = 'Offline';
+          showToast('توقف اضطراری ORBIT از پنل شناور انجام شد.');
+        });
       }
 
       skydiveBtn.addEventListener('click', () => { void toggleORBIT(); });
@@ -2044,6 +2069,7 @@
       let replikConversationId = null;
       let replikBusy = false;
       let orbitBrowserContext = "";
+      let orbitPythonContext = "";
       const replikApi = () => {
         if (typeof API_BASE_URL === 'undefined' || typeof Auth === 'undefined' || !Auth.get()) {
           showToast('برای استفاده از چت ابتدا وارد حساب REPLIK شو.');
@@ -2272,7 +2298,7 @@
       }
 
       function renderOrbitActionProposal(proposal) {
-        if (!proposal || !['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) return;
+        if (!proposal || !['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control', 'run_python'].includes(proposal.action)) return;
         const card = document.createElement('section');
         card.className = 'msg-assistant';
         card.style.cssText = 'margin:12px 0;padding:14px;border:1px solid var(--border-color,rgba(255,255,255,.16));border-radius:12px;background:var(--surface-secondary,rgba(255,255,255,.04));';
@@ -2290,7 +2316,8 @@
           browser_navigate: 'رفتن به نشانی در تب ' + proposal.target_id + ': ' + proposal.url,
           browser_inspect: 'بررسی عناصر قابل‌مشاهده تب ' + proposal.target_id,
           browser_fill_textbox: 'واردکردن متن در کادر ' + proposal.index + ' از تب ' + proposal.target_id + ': ' + proposal.text,
-          browser_click_control: 'کلیک روی دکمه «' + proposal.label + '» در تب ' + proposal.target_id
+          browser_click_control: 'کلیک روی دکمه «' + proposal.label + '» در تب ' + proposal.target_id,
+          run_python: 'اجرای محاسبه آموزشی در محیط Python محدود'
         };
         action.textContent = actionLabels[proposal.action];
         const target = document.createElement('p');
@@ -2321,11 +2348,18 @@
         }
         recordActionEvent('step', 'پیشنهاد از مدل دریافت شد؛ منتظر تأیید صریح کاربر است.');
         card.append(title, action);
+        if (proposal.action === 'run_python') {
+          const codeBlock = document.createElement('pre');
+          codeBlock.textContent = String(proposal.code || '').slice(0, 6000);
+          codeBlock.dir = 'ltr';
+          codeBlock.style.cssText = 'max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;direction:ltr;padding:10px;border-radius:8px;background:rgba(0,0,0,.18);font:12px/1.55 Consolas,monospace;';
+          card.appendChild(codeBlock);
+        }
         if (target.textContent) card.appendChild(target);
         card.append(reason);
         if (confirmation.textContent) card.appendChild(confirmation);
         card.append(note, timeline);
-        if (['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) {
+        if (['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control', 'run_python'].includes(proposal.action)) {
           const controls = document.createElement('div');
           controls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
           const approve = document.createElement('button');
@@ -2345,7 +2379,10 @@
               const status = await api.getStatus();
               const isBrowserAction = proposal.action.startsWith('browser_');
               const isPointerAction = proposal.action === 'move_pointer' || proposal.action === 'click_primary';
-              if (!status.session_active || (isPointerAction ? (!status.pointer_control || !status.screen_preview) : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست، مجوز موس یا پیش‌نمایش صفحه فعال نیست. ابتدا صفحه کامل نمایشگر را به اشتراک بگذار.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
+              const isPythonAction = proposal.action === 'run_python';
+              if (!status.session_active || (!isPythonAction && (isPointerAction ? (!status.pointer_control || !status.screen_preview) : (isBrowserAction ? !status.browser_control : !status.app_control)))) {
+                throw new Error(isPythonAction ? 'ابتدا نشست ORBIT را فعال کن.' : isPointerAction ? 'نشست، مجوز موس یا پیش‌نمایش صفحه فعال نیست. ابتدا صفحه کامل نمایشگر را به اشتراک بگذار.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
+              }
               const approvalText = [action.textContent, reason.textContent, confirmation.textContent].filter(Boolean).join('\n');
               if (!window.confirm('این اقدام را با جزئیات زیر اجرا کنم؟\n\n' + approvalText)) throw new Error('اجرای پیشنهاد لغو شد.');
               recordActionEvent('confirm', 'تأیید نهایی کاربر ثبت شد.');
@@ -2398,10 +2435,40 @@
               else if (proposal.action === 'browser_inspect') result = await api.browserInspect(proposal.target_id);
               else if (proposal.action === 'browser_fill_textbox') result = await api.browserFillTextbox(proposal.target_id, proposal.index, proposal.text);
               else if (proposal.action === 'browser_click_control') result = await api.browserClickControl(proposal.target_id, proposal.index, proposal.label, proposal.confirmation);
-              if (!isPointerAction) recordActionEvent('step', 'درخواست اقدام به برنامهٔ مجاز ارسال شد.');
+              else if (isPythonAction) {
+                if (typeof proposal.code !== 'string' || !proposal.code.trim() || proposal.code.length > 6000) throw new Error('کد Python معتبر نیست یا از سقف ۶۰۰۰ نویسه بیشتر است.');
+                recordActionEvent('step', 'کد در Worker جداگانه و محدود Python اجرا می‌شود.');
+                result = await api.runPython(proposal.code);
+                orbitPythonContext = JSON.stringify({
+                  code: proposal.code,
+                  result: {
+                    stdout: String(result?.stdout || '').slice(0, 8000),
+                    value: result?.value == null ? null : String(result.value).slice(0, 2000),
+                    elapsedMs: result?.elapsedMs
+                  }
+                }).slice(0, 12000);
+              }
+              if (!isPointerAction) recordActionEvent('step', isPythonAction ? 'محاسبه در محیط Python تکمیل شد.' : 'درخواست اقدام به برنامهٔ مجاز ارسال شد.');
               recordActionEvent('done', 'اقدام مورد تأیید تکمیل شد.');
-              note.textContent = result === null ? 'درخواست اجرا به Chrome ارسال شد.' : 'نتیجه: ' + JSON.stringify(result);
+              note.textContent = isPythonAction
+                ? 'نتیجه Python:\n' + JSON.stringify(result, null, 2)
+                : result === null ? 'درخواست اجرا به Chrome ارسال شد.' : 'نتیجه: ' + JSON.stringify(result);
+              note.style.whiteSpace = 'pre-wrap';
+              note.style.overflowWrap = 'anywhere';
               if (isBrowserAction) orbitBrowserContext = JSON.stringify({ action: proposal.action, result: result ?? { completed: true } }).slice(0, 24000);
+              if (isPythonAction) {
+                const explain = document.createElement('button');
+                explain.type = 'button';
+                explain.className = 'connector-btn';
+                explain.textContent = 'توضیح نتیجه با کمک دستیار';
+                explain.style.marginTop = '8px';
+                explain.addEventListener('click', () => {
+                  composerInput.value = 'نتیجه محاسبه Python را در ارتباط با سؤال قبلی بررسی و مرحله‌به‌مرحله توضیح بده.';
+                  composerInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  sendMessage();
+                });
+                controls.appendChild(explain);
+              }
               if (proposal.action === 'browser_fill_textbox' && result?.ok) note.textContent += ' (متن فقط وارد شد؛ ارسال نشد.)';
             } catch (error) {
               const message = error?.message || String(error);
@@ -2495,6 +2562,7 @@
           let orbitActionMode = false;
           let orbitAppMode = false;
           let orbitBrowserMode = false;
+          let orbitPythonMode = false;
           if (orbitScreenStream) {
             try { screenFrame = await captureOrbitScreenFrame(); }
             catch (captureError) { showToast('گرفتن فریم از پیش‌نمایش صفحه ناموفق بود؛ پیام فقط متنی ارسال می‌شود.'); }
@@ -2505,8 +2573,15 @@
               const orbitStatus = await window.REPLIK_ORBIT.getStatus();
               orbitAppMode = Boolean(orbitStatus.session_active && orbitStatus.app_control);
               orbitBrowserMode = Boolean(orbitStatus.session_active && orbitStatus.browser_control);
-              orbitActionMode = orbitAppMode || orbitBrowserMode || Boolean(screenFrame && orbitStatus.session_active && orbitStatus.pointer_control);
+              orbitPythonMode = Boolean(orbitStatus.session_active);
+              orbitActionMode = orbitPythonMode || orbitAppMode || orbitBrowserMode || Boolean(screenFrame && orbitStatus.session_active && orbitStatus.pointer_control);
+              if (orbitStatus.session_active && orbitStatus.pointer_control && !screenFrame) {
+                showToast('برای کنترل نشانگر، اشتراک یک نمایشگر کامل را از تنظیمات ORBIT فعال کن.');
+              }
             } catch (_) { orbitActionMode = false; orbitAppMode = false; orbitBrowserMode = false; }
+          }
+          if (orbitActionMode && state.model !== 'gemini') {
+            showToast('برای استفاده از ابزارهای دسکتاپ، Python و MCP آموزشی، این درخواست با Gemini پردازش می‌شود؛ مدل انتخابی چت تغییر نمی‌کند.');
           }
           const response = await fetch(base + '/ai/chat', {
             method: 'POST',
@@ -2518,11 +2593,13 @@
               ...(orbitActionMode ? { orbitActionMode: true } : {}),
               ...(orbitAppMode ? { orbitAppMode: true } : {}),
               ...(orbitBrowserMode ? { orbitBrowserMode: true } : {}),
+              ...(orbitPythonMode ? { orbitPythonMode: true } : {}),
               ...(orbitBrowserMode && orbitBrowserContext ? { orbitBrowserContext } : {}),
+              ...(orbitPythonContext ? { orbitPythonContext } : {}),
               persona: 'buddy',
-              model: state.model,
-              modelId: state.modelId,
-            customModelId: state.customModelId,
+              model: orbitActionMode ? 'gemini' : state.model,
+              modelId: orbitActionMode ? 'gemini-3.8-flash' : state.modelId,
+              customModelId: orbitActionMode ? undefined : state.customModelId,
               localDate: new Date().toISOString().slice(0, 10),
               timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
             })
@@ -2547,6 +2624,7 @@
           renderReplikMessage('assistant', data.reply);
           speakOrbitReply(data.reply);
           if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
+          if (orbitPythonContext) orbitPythonContext = '';
           await loadReplikHistory();
         } catch (error) {
           pending.remove();
