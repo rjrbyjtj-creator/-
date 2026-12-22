@@ -420,6 +420,10 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+fn microphone_permission_allowed(state: &OrbitState) -> bool {
+    state.session_active && state.microphone_control
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Arc::new(Mutex::new(OrbitState::default())))
@@ -437,7 +441,7 @@ fn main() {
                 .on_permission_request(move |_webview, kind| match kind {
                     PermissionKind::Microphone => {
                         match orbit_permission_state.lock() {
-                            Ok(state) if state.session_active && state.microphone_control => PermissionResponse::Allow,
+                            Ok(state) if microphone_permission_allowed(&state) => PermissionResponse::Allow,
                             _ => PermissionResponse::Deny,
                         }
                     }
@@ -481,7 +485,7 @@ fn main() {
 
 #[cfg(test)]
 mod orbit_state_tests {
-    use super::{OrbitState, Duration, Instant};
+    use super::{microphone_permission_allowed, OrbitState, Duration, Instant};
 
     #[test]
     fn permissions_and_session_start_disabled() {
@@ -515,6 +519,18 @@ mod orbit_state_tests {
         assert!(!state.status().pointer_control);
         assert!(!state.status().microphone_control);
         assert!(!state.status().enabled);
+    }
+
+    #[test]
+    fn microphone_permission_is_denied_until_explicitly_enabled_and_revoked_on_stop() {
+        let mut state = OrbitState::default();
+        assert!(!microphone_permission_allowed(&state));
+        state.start_session();
+        assert!(!microphone_permission_allowed(&state));
+        state.set_permission("microphone_control", true).unwrap();
+        assert!(microphone_permission_allowed(&state));
+        state.stop_all();
+        assert!(!microphone_permission_allowed(&state));
     }
 
     #[test]
