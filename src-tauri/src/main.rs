@@ -331,15 +331,16 @@ fn orbit_pointer_move(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Ar
 
 #[tauri::command]
 fn orbit_pointer_move_relative(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
-    if orbit_input::human_override_active() {
-        return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
+    let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.pointer_control || !state.screen_preview {
+        return Err("ابتدا نشست ORBIT، مجوز موس و پیش‌نمایش نمایشگر را فعال کن.".into());
     }
-    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
-    if !state.session_active || !state.pointer_control || !state.screen_preview || state.pointer_owner != "orbit" {
-        return Err("برای حرکت نسبی، نشست، پیش‌نمایش صفحه و مجوز موس باید فعال و کنترل در اختیار ORBIT باشد.".into());
-    }
-    if orbit_input::human_override_active() {
-        return Err("ورودی انسانی اولویت دارد؛ فرمان حرکت لغو شد.".into());
+    // Human input always wins, but the previous implementation never called
+    // resume_pointer_if_idle; after one manual mouse movement ORBIT stayed
+    // permanently in user ownership and every later pointer action failed.
+    state.resume_pointer_if_idle();
+    if state.pointer_owner != "orbit" || orbit_input::human_override_active() {
+        return Err("کنترل هنوز در اختیار توست. موس را رها کن؛ ORBIT پس از مکث کوتاه دوباره آماده می‌شود.".into());
     }
     let (actual_x, actual_y) = orbit_pointer::move_pointer_relative(x, y)?;
     let (overlay_x, overlay_y) = orbit_pointer::overlay_position(actual_x, actual_y);
