@@ -1645,9 +1645,51 @@
       function applyLanguage(lang) {
         state.settings.language = lang;
         const isFa = lang === 'Persian';
+        document.documentElement.lang = isFa ? 'fa' : 'en';
+        document.documentElement.dir = isFa ? 'rtl' : 'ltr';
         const heroHeading = document.querySelector('.hero-heading');
         if (heroHeading) heroHeading.textContent = isFa ? 'امروز چه چیزی بسازیم؟' : 'What should we build?';
         composerInput.placeholder = isFa ? 'هر دستوری بنویسید...' : 'Do anything';
+        const translations = {
+          'Language':'زبان','Workspace display language':'زبان نمایش محیط کار',
+          'ORBIT Live Screen Vision':'نمای زنده صفحه ORBIT',
+          'Show live screen-watching indicator in ORBIT HUD':'نمایش وضعیت مشاهده صفحه در پنل ORBIT',
+          'Sound effects':'افکت‌های صوتی','Play subtle audio cues on task completion':'پخش صدای کوتاه پس از پایان کار',
+          'Start session':'شروع نشست','Enable app launching':'فعال‌سازی اجرای برنامه‌ها',
+          'Enable browser control':'فعال‌سازی کنترل مرورگر','Enable mouse control':'فعال‌سازی کنترل موس',
+          'Emergency stop':'توقف اضطراری','Refresh status':'به‌روزرسانی وضعیت',
+          'Share screen preview':'اشتراک‌گذاری صفحه','Stop screen preview':'توقف اشتراک صفحه',
+          'Screen preview off':'پیش‌نمایش صفحه خاموش است',
+          'Session inactive':'نشست غیرفعال است','Desktop runtime unavailable':'نسخه دسکتاپ در دسترس نیست',
+          'Mouse control remains off until you enable it here.':'کنترل موس تا زمان فعال‌سازی از این بخش خاموش می‌ماند.',
+          'With your permission, one still frame is attached to each chat message sent while preview is active. No continuous video or audio is uploaded. Stop sharing here or use Emergency stop.':'با اجازه تو، هنگام فعال بودن پیش‌نمایش فقط یک تصویر ثابت به هر پیام چت پیوست می‌شود. ویدئو یا صدای پیوسته بارگذاری نمی‌شود. اشتراک‌گذاری را از همین‌جا یا با توقف اضطراری قطع کن.'
+        };
+        const translate = () => {
+          if (!isFa) return;
+          document.querySelectorAll('#settingsBody .setting-label, #settingsBody .setting-desc, #settingsBody button, #settingsBody .status-chip').forEach(node => {
+            const value = (node.textContent || '').trim();
+            if (translations[value]) node.textContent = translations[value];
+          });
+        };
+        translate();
+        if (window.MutationObserver && settingsBody) {
+          if (!window.__replikOrbitLanguageObserver) {
+            window.__replikOrbitLanguageObserver = new MutationObserver(translate);
+            window.__replikOrbitLanguageObserver.observe(settingsBody, { childList: true, subtree: true });
+          }
+        }
+        let hud = document.getElementById('replikOrbitHud');
+        if (!hud) {
+          hud = document.createElement('div');
+          hud.id = 'replikOrbitHud';
+          hud.setAttribute('role','status');
+          hud.setAttribute('aria-live','polite');
+          hud.style.cssText = 'position:fixed;z-index:99999;top:14px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:9px;max-width:min(560px,calc(100vw - 28px));padding:9px 14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 8px 26px rgba(0,0,0,.22);font:500 12px/1.5 Inter, sans-serif;pointer-events:none;backdrop-filter:blur(10px)';
+          hud.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#22c55e;flex:none"></span><span id="replikOrbitHudText"></span>';
+          document.body.appendChild(hud);
+        }
+        const hudText = document.getElementById('replikOrbitHudText');
+        if (hudText) hudText.textContent = isFa ? 'ORBIT آماده است؛ برای فعال‌کردن کنترل و میکروفون از تنظیمات اقدام کن.' : 'ORBIT is ready. Enable control and microphone from Settings.';
       }
 
       function loadPrefs() {
