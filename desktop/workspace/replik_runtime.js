@@ -1704,8 +1704,8 @@
               <input class="setting-select" id="customModelIdInput" type="text" maxlength="160" value="${state.customModelId.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="مثلاً Qwen3-235B-A22B-Instruct" />
             </div>
             <div class="setting-row">
-              <div><div class="setting-label">Provider availability</div><div class="setting-desc">Availability depends on the API credentials configured on the server.</div></div>
-              <span class="status-chip">Server managed · API key stays private</span>
+              <div><div class="setting-label">Provider availability</div><div class="setting-desc">Test the server-configured API and the selected model ID. API credentials stay private on the backend.</div></div>
+              <button class="status-chip" id="testCustomModelBtn" type="button" style="cursor:pointer;">Test connection</button>
             </div>`;
         } else if (tab === 'approval') {
           settingsBody.innerHTML = `
