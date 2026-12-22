@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 test("ORBIT Gemini Live state machine rejects invalid transitions and allows safe retry", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
-  const start = runtime.indexOf("      const ORBIT_LIVE_TRANSITIONS = {");
+  const start = runtime.indexOf("      let orbitLivePhase = 'idle';");
   const end = runtime.indexOf("      async function enableOrbitMicrophonePermission()", start);
   assert.notEqual(start, -1, "phase transition table should be present");
   assert.notEqual(end, -1, "phase helper should end before microphone permission setup");
