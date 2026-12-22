@@ -32,6 +32,7 @@ struct OrbitState {
     screen_preview: bool,
     pointer_control: bool,
     app_control: bool,
+    browser_control: bool,
     pointer_owner: String,
     pointer_last_human_input: Option<Instant>,
     pointer_resume_delay_ms: u64,
@@ -44,13 +45,14 @@ struct OrbitStatus {
     screen_preview: bool,
     pointer_control: bool,
     app_control: bool,
+    browser_control: bool,
     pointer_owner: String,
     pointer_resume_delay_ms: u64,
 }
 
 impl Default for OrbitState {
     fn default() -> Self {
-        Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, app_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
+        Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, app_control: false, browser_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
     }
 }
 
@@ -62,6 +64,7 @@ impl OrbitState {
             screen_preview: self.screen_preview,
             pointer_control: self.pointer_control,
             app_control: self.app_control,
+            browser_control: self.browser_control,
             pointer_owner: self.pointer_owner.clone(),
             pointer_resume_delay_ms: self.pointer_resume_delay_ms,
         }
@@ -79,6 +82,7 @@ impl OrbitState {
         match capability {
             "screen_preview" => self.screen_preview = enabled,
             "app_control" => self.app_control = enabled,
+            "browser_control" => self.browser_control = enabled,
             "pointer_control" => {
                 self.pointer_control = enabled;
                 self.pointer_owner = if enabled { "orbit" } else { "inactive" }.to_string();
@@ -86,7 +90,7 @@ impl OrbitState {
             },
             _ => return Err("نوع دسترسی ناشناخته است.".to_string()),
         }
-        self.enabled = self.screen_preview || self.pointer_control || self.app_control;
+        self.enabled = self.screen_preview || self.pointer_control || self.app_control || self.browser_control;
         Ok(())
     }
 
@@ -96,6 +100,7 @@ impl OrbitState {
         self.screen_preview = false;
         self.pointer_control = false;
         self.app_control = false;
+        self.browser_control = false;
         self.pointer_owner = "inactive".to_string();
         self.pointer_last_human_input = None;
     }
@@ -143,6 +148,14 @@ fn orbit_require_app_control(state: &State<'_, Arc<Mutex<OrbitState>>>) -> Resul
     Ok(())
 }
 
+fn orbit_require_browser_control(state: &State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.browser_control {
+        return Err("برای کنترل تب‌ها و ورود متن، نشست فعال و مجوز مستقل کنترل مرورگر لازم است.".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn orbit_open_app(app_id: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
     orbit_require_app_control(&state)?;
@@ -163,7 +176,7 @@ fn orbit_google_search(query: String, state: State<'_, Arc<Mutex<OrbitState>>>) 
 
 #[tauri::command]
 fn orbit_browser_start(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
-    orbit_require_app_control(&state)?;
+    orbit_require_browser_control(&state)?;
     orbit_browser::start_browser()
 }
 
