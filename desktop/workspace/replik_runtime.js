@@ -2648,6 +2648,19 @@
           'Local Environments':'محیط‌های محلی','Models & Reasoning':'مدل‌ها و استدلال',
           'Approval & Sandbox':'تأیید و محیط ایزوله','Plugins & Connectors':'افزونه‌ها و اتصال‌ها',
           'Data & Account':'داده‌ها و حساب','Version & Updates':'نسخه و به‌روزرسانی','Language':'زبان',
+          'REPLIK Desktop':'نسخه دسکتاپ REPLIK',
+          'Check for signed releases and install updates without removing the application.':'نسخه‌های امضاشده را بررسی و بدون حذف برنامه نصب کن.',
+          'Current version':'نسخه فعلی',
+          'The version installed on this computer.':'نسخه نصب‌شده روی این رایانه.',
+          'Automatically check for updates':'بررسی خودکار به‌روزرسانی‌ها',
+          'Check for a new version when the app starts. Installation always requires your action.':'هنگام اجرای برنامه نسخه جدید را بررسی کن؛ نصب همیشه با اقدام خودت انجام می‌شود.',
+          'Update status':'وضعیت به‌روزرسانی',
+          'Not checked yet.':'هنوز بررسی نشده است.',
+          'Check for updates':'بررسی نسخه جدید',
+          'Download and install':'دریافت و نصب',
+          'A new signed version is ready to install.':'نسخه امضاشده جدید آماده نصب است.',
+          'You are using the latest available version.':'از آخرین نسخه موجود استفاده می‌کنی.',
+          'Updates are verified with the app\\'s signing key before installation. The app will restart to complete an update.':'پیش از نصب، امضای به‌روزرسانی بررسی می‌شود. برای تکمیل نصب، برنامه دوباره راه‌اندازی خواهد شد.',
           'Workspace display language':'زبان نمایش محیط کار',
           'ORBIT Live Screen Vision':'نمای زنده صفحه ORBIT',
           'Show live screen-watching indicator in ORBIT HUD':'نمایش وضعیت مشاهده صفحه در پنل ORBIT',
@@ -3008,19 +3021,19 @@
           const checkForUpdates = async () => {
             if (!updateApi?.invoke) throw new Error('Desktop updater is unavailable in this runtime.');
             checkButton.disabled = true;
-            statusNode.textContent = 'Checking for signed updates…';
+            statusNode.textContent = state.settings.language === 'Persian' ? 'در حال بررسی نسخه‌های امضاشده…' : 'Checking for signed updates…';
             notesNode.textContent = '';
             installButton.hidden = true;
             installButton.disabled = true;
             try {
               availableUpdate = await updateApi.invoke('check_for_update');
               if (availableUpdate?.version) {
-                statusNode.textContent = 'Version ' + availableUpdate.version + ' is available.';
+                statusNode.textContent = state.settings.language === 'Persian' ? 'نسخه ' + availableUpdate.version + ' آماده نصب است.' : 'Version ' + availableUpdate.version + ' is available.';
                 notesNode.textContent = availableUpdate.notes || 'A new signed version is ready to install.';
                 installButton.hidden = false;
                 installButton.disabled = false;
               } else {
-                statusNode.textContent = 'You are using the latest available version.';
+                statusNode.textContent = state.settings.language === 'Persian' ? 'از آخرین نسخه موجود استفاده می‌کنی.' : 'You are using the latest available version.';
               }
             } catch (error) {
               statusNode.textContent = 'Update check failed: ' + (error?.message || String(error));
@@ -3033,10 +3046,10 @@
             if (!availableUpdate || !updateApi?.invoke) return;
             installButton.disabled = true;
             checkButton.disabled = true;
-            statusNode.textContent = 'Downloading and verifying the update…';
+            statusNode.textContent = state.settings.language === 'Persian' ? 'در حال دریافت و بررسی امضای به‌روزرسانی…' : 'Downloading and verifying the update…';
             try {
               await updateApi.invoke('install_update');
-              statusNode.textContent = 'Update installed. REPLIK is restarting…';
+              statusNode.textContent = state.settings.language === 'Persian' ? 'به‌روزرسانی نصب شد؛ REPLIK در حال راه‌اندازی مجدد است…' : 'Update installed. REPLIK is restarting…';
             } catch (error) {
               statusNode.textContent = 'Installation failed: ' + (error?.message || String(error));
               installButton.disabled = false;
