@@ -2249,6 +2249,7 @@
               else recordActionEvent('failed', message);
               note.textContent = 'اجرا انجام نشد: ' + message;
               approve.disabled = false;
+              reject.disabled = false;
             }
           });
           reject.addEventListener('click', () => {
