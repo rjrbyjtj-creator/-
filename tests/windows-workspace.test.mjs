@@ -78,6 +78,7 @@ test("ORBIT voice uses the authenticated Gemini Live websocket instead of chunke
     "window.REPLIK_ORBIT", "await api.getStatus()", "await api.startSession()",
     "navigator.mediaDevices?.getUserMedia", "BidiGenerateContentConstrained",
     "inputAudioTranscription", "outputAudioTranscription", "audio/pcm;rate=16000",
+    "google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained",
     "/ai/voice/token", "/ai/voice/turn", "Auth.headers()"
   ]) assert.ok(runtime.includes(marker), "runtime should include " + marker);
   assert.ok(!runtime.includes("/ai/transcribe"));
