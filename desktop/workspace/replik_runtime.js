@@ -1919,6 +1919,21 @@
               <div><div class="setting-label">Automatically check for updates</div><div class="setting-desc">Keep REPLIK desktop and CLI up to date</div></div>
               <button class="toggle-switch ${s.autoUpdate ? 'on' : ''}" type="button" data-toggle="autoUpdate"><span class="toggle-knob"></span></button>
             </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Voice replies</div><div class="setting-desc">Let ORBIT read its replies aloud while voice activation is running</div></div>
+              <button class="toggle-switch " type="button" data-toggle="voiceReplies"><span class="toggle-knob"></span></button>
+            </div>
+            <section id="orbitVoicePanel" style="display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-surface);">
+              <div>
+                <div class="setting-label">ORBIT voice activation</div>
+                <div class="setting-desc">Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <button class="connector-btn" type="button" id="orbitVoiceWakeBtn">Enable microphone and listening</button>
+                <span class="status-chip" id="orbitVoiceStatus" role="status">Microphone is off</span>
+              </div>
+              <div class="setting-desc">While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.</div>
+            </section>
             <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px;">
               <div>
                 <div class="setting-label">ORBIT Desktop Control</div>
