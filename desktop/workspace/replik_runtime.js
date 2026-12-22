@@ -1222,6 +1222,7 @@
         const button = el('orbitScreenPreviewBtn');
         if (button) button.textContent = 'Stop screen preview';
         if (track) track.addEventListener('ended', stopOrbitScreenPreview, { once: true });
+        if (orbitLiveCallActive && orbitLiveSetupReady) startOrbitLiveScreenFrames();
       }
 
       async function toggleORBIT(force) {
@@ -1824,11 +1825,15 @@
         if (button) button.textContent = 'Share full monitor';
         const pointerTest = el('orbitTestPointerBtn');
         if (pointerTest) pointerTest.disabled = true;
+        stopOrbitLiveScreenFrames();
         if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
         const api = window.REPLIK_ORBIT;
         if (api && !orbitScreenStopping) {
           orbitScreenStopping = true;
-          return Promise.resolve(api.setPermission('screen_preview', false))
+          return Promise.resolve()
+            .then(() => api.setPermission('pointer_control', false))
+            .catch(error => { console.warn('ORBIT pointer permission revoke after screen-share stop failed:', error); })
+            .then(() => api.setPermission('screen_preview', false))
             .catch(error => { console.warn('ORBIT screen-preview permission revoke failed:', error); })
             .finally(() => { orbitScreenStopping = false; });
         }
