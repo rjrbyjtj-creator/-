@@ -17,12 +17,12 @@ test("Windows packaging applies the profile menu fix to the compressed productio
 
 test("all duplicate profile menu styles keep the corrected stacking and open height", async () => {
   const html = await readFile(workspacePath, "utf8");
-  const staleStackingRules = html.match(/z-index:\\s*40;/g) || [];
-  const staleOpenHeights = html.match(/max-height:\\s*360px;/g) || [];
+  const staleStackingRules = html.match(/z-index:\s*40;/g) || [];
+  const staleOpenHeights = html.match(/max-height:\s*360px;/g) || [];
   assert.equal(staleStackingRules.length, 0);
   assert.equal(staleOpenHeights.length, 0);
-  assert.ok((html.match(/z-index:\\s*90;/g) || []).length >= 1);
-  assert.ok((html.match(/max-height:\\s*min\\(520px, calc\\(100vh - 120px\\)\\);/g) || []).length >= 1);
+  assert.ok((html.match(/z-index:\s*90;/g) || []).length >= 1);
+  assert.ok((html.match(/max-height:\s*min\(520px, calc\(100vh - 120px\)\);/g) || []).length >= 1);
 });
 
 test("profile menu has a reliable trigger, accessible state, and working settings routes", async () => {
