@@ -1797,58 +1797,88 @@
       }
 
       function applyLanguage(lang) {
-        state.settings.language = lang;
-        const isFa = lang === 'Persian';
+        state.settings.language = lang === 'Persian' ? 'Persian' : 'English';
+        const isFa = state.settings.language === 'Persian';
         document.documentElement.lang = isFa ? 'fa' : 'en';
         document.documentElement.dir = isFa ? 'rtl' : 'ltr';
         const heroHeading = document.querySelector('.hero-heading');
         if (heroHeading) heroHeading.textContent = isFa ? 'امروز چه چیزی بسازیم؟' : 'What should we build?';
         composerInput.placeholder = isFa ? 'هر دستوری بنویسید...' : 'Do anything';
         const translations = {
-          'Language':'زبان','Workspace display language':'زبان نمایش محیط کار',
+          'General':'عمومی','Appearance':'ظاهر','Personalization':'شخصی‌سازی',
+          'Local Environments':'محیط‌های محلی','Models & Reasoning':'مدل‌ها و استدلال',
+          'Approval & Sandbox':'تأیید و محیط ایزوله','Plugins & Connectors':'افزونه‌ها و اتصال‌ها',
+          'Data & Account':'داده‌ها و حساب','Language':'زبان',
+          'Workspace display language':'زبان نمایش محیط کار',
           'ORBIT Live Screen Vision':'نمای زنده صفحه ORBIT',
           'Show live screen-watching indicator in ORBIT HUD':'نمایش وضعیت مشاهده صفحه در پنل ORBIT',
           'Sound effects':'افکت‌های صوتی','Play subtle audio cues on task completion':'پخش صدای کوتاه پس از پایان کار',
+          'Voice replies':'پاسخ صوتی','Let ORBIT read its replies aloud while voice activation is running':'هنگام فعال بودن شنود، پاسخ‌های ORBIT با صدا خوانده شوند',
+          'ORBIT voice activation':'فعال‌سازی صوتی ORBIT',
+          'Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.':'برای درخواست دسترسی میکروفون یک‌بار کلیک کن. هنگام فعال بودن، ORBIT منتظر شنیدن «اوربیت» می‌ماند و سپس فرمانت را دریافت می‌کند.',
+          'Enable microphone and listening':'اجازه میکروفون و شروع شنود',
+          'Stop microphone listening':'توقف شنود میکروفون',
+          'Microphone is off':'میکروفون خاموش است',
+          'Microphone active · waiting for “ORBIT”':'میکروفون فعال · در انتظار «اوربیت»',
+          'While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.':'هنگام روشن بودن شنود، قطعه‌های کوتاه صدا برای تشخیص کلمه بیدارباش به سرویس تبدیل گفتار ارسال می‌شوند. میکروفون تا زمان توقف دستی یا بستن برنامه فعال می‌ماند. هر زمان می‌توانی با دکمه توقف یا توقف اضطراری آن را قطع کنی.',
+          'ORBIT Desktop Control':'کنترل دسکتاپ ORBIT',
+          'Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.':'ابتدا نشست را شروع کن و سپس مجوز اجرای برنامه، بررسی مرورگر و ورود متن، کنترل موس یا پیش‌نمایش صفحه را جداگانه فعال کن. همه مجوزها در آغاز خاموش هستند.',
           'Start session':'شروع نشست','Enable app launching':'فعال‌سازی اجرای برنامه‌ها',
-          'Enable browser control':'فعال‌سازی کنترل مرورگر','Enable mouse control':'فعال‌سازی کنترل موس',
+          'Revoke app launching':'لغو مجوز اجرای برنامه‌ها',
+          'Enable browser control':'فعال‌سازی کنترل مرورگر','Revoke browser control':'لغو مجوز کنترل مرورگر',
+          'Enable mouse control':'فعال‌سازی کنترل موس','Revoke mouse control':'لغو مجوز کنترل موس',
           'Emergency stop':'توقف اضطراری','Refresh status':'به‌روزرسانی وضعیت',
           'Share screen preview':'اشتراک‌گذاری صفحه','Stop screen preview':'توقف اشتراک صفحه',
           'Screen preview off':'پیش‌نمایش صفحه خاموش است',
+          'Screen preview active · one frame per sent message':'پیش‌نمایش فعال است · یک تصویر ثابت به هر پیام پیوست می‌شود',
           'Session inactive':'نشست غیرفعال است','Desktop runtime unavailable':'نسخه دسکتاپ در دسترس نیست',
+          'Connection error':'خطا در اتصال','Mouse control: user':'کنترل موس: در اختیار شما',
+          'Mouse control: ORBIT':'کنترل موس: در اختیار ORBIT',
+          'Session active · mouse permission off':'نشست فعال · مجوز موس خاموش است',
           'Mouse control remains off until you enable it here.':'کنترل موس تا زمان فعال‌سازی از این بخش خاموش می‌ماند.',
-          'With your permission, one still frame is attached to each chat message sent while preview is active. No continuous video or audio is uploaded. Stop sharing here or use Emergency stop.':'با اجازه تو، هنگام فعال بودن پیش‌نمایش فقط یک تصویر ثابت به هر پیام چت پیوست می‌شود. ویدئو یا صدای پیوسته بارگذاری نمی‌شود. اشتراک‌گذاری را از همین‌جا یا با توقف اضطراری قطع کن.'
+          'With your permission, one still frame is attached to each chat message sent while preview is active. No continuous video or audio is uploaded. Stop sharing here or use Emergency stop.':'با اجازه تو، هنگام فعال بودن پیش‌نمایش فقط یک تصویر ثابت به هر پیام چت پیوست می‌شود. ویدئو یا صدای پیوسته بارگذاری نمی‌شود. اشتراک‌گذاری را از همین‌جا یا با توقف اضطراری قطع کن.',
+          'Color Mode':'حالت رنگ','Switch between Dark and Light workspace appearance':'تغییر بین ظاهر تیره و روشن محیط کار',
+          'Automatically check for updates':'بررسی خودکار به‌روزرسانی‌ها',
+          'Keep REPLIK desktop and CLI up to date':'نسخه دسکتاپ REPLIK و ابزار خط فرمان را به‌روز نگه دار'
         };
-        const translate = () => {
-          if (!isFa) return;
-          document.querySelectorAll('#settingsBody .setting-label, #settingsBody .setting-desc, #settingsBody button, #settingsBody .status-chip').forEach(node => {
-            const value = (node.textContent || '').trim();
-            if (translations[value]) node.textContent = translations[value];
+        const reverseTranslations = Object.fromEntries(Object.entries(translations).map(([english, persian]) => [persian, english]));
+        const translateSettings = () => {
+          const persian = state.settings.language === 'Persian';
+          document.querySelectorAll('#settingsBody .setting-label, #settingsBody .setting-desc, #settingsBody button, #settingsBody .status-chip, #settingsModalTitle').forEach(node => {
+            const current = (node.textContent || '').trim();
+            const next = persian ? translations[current] : reverseTranslations[current];
+            if (next) node.textContent = next;
           });
+          const titles = {
+            general:'عمومی', appearance:'ظاهر', personalization:'شخصی‌سازی',
+            environments:'محیط‌های محلی', models:'مدل‌ها و استدلال',
+            approval:'تأیید و محیط ایزوله', connectors:'افزونه‌ها و اتصال‌ها', account:'داده‌ها و حساب'
+          };
+          if (settingsModalTitle) settingsModalTitle.textContent = persian ? (titles[state.settingsTab] || 'تنظیمات') : (tabTitles[state.settingsTab] || 'Settings');
         };
-        translate();
-        if (window.MutationObserver && settingsBody) {
-          if (!window.__replikOrbitLanguageObserver) {
-            window.__replikOrbitLanguageObserver = new MutationObserver(translate);
-            window.__replikOrbitLanguageObserver.observe(settingsBody, { childList: true, subtree: true });
-          }
+        translateSettings();
+        if (window.MutationObserver && settingsBody && !window.__replikOrbitLanguageObserver) {
+          window.__replikOrbitLanguageObserver = new MutationObserver(translateSettings);
+          window.__replikOrbitLanguageObserver.observe(settingsBody, { childList: true, subtree: true, characterData: true });
         }
         let hud = document.getElementById('replikOrbitHud');
         if (!hud) {
           hud = document.createElement('div');
           hud.id = 'replikOrbitHud';
-          hud.setAttribute('role','status');
-          hud.setAttribute('aria-live','polite');
+          hud.setAttribute('role', 'status');
+          hud.setAttribute('aria-live', 'polite');
           hud.style.cssText = 'position:fixed;z-index:99999;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;max-width:min(560px,calc(100vw - 28px));padding:9px 14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 8px 26px rgba(0,0,0,.22);font:500 12px/1.5 Inter, sans-serif;pointer-events:none;backdrop-filter:blur(10px)';
           hud.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#22c55e;flex:none"></span><span id="replikOrbitHudText"></span>';
           document.body.appendChild(hud);
-          window.REPLIK_ORBIT_HUD = (message, visible = true) => {
-            const textNode = document.getElementById('replikOrbitHudText');
-            if (textNode) textNode.textContent = String(message || '');
-            hud.style.display = visible ? 'flex' : 'none';
-          };
         }
-        const hudText = document.getElementById('replikOrbitHudText');
-        if (hudText) hudText.textContent = isFa ? 'ORBIT آماده است؛ برای فعال‌کردن کنترل و میکروفون از تنظیمات اقدام کن.' : 'ORBIT is ready. Enable control and microphone from Settings.';
+        window.REPLIK_ORBIT_HUD = (message, visible = true) => {
+          const textNode = document.getElementById('replikOrbitHudText');
+          if (textNode) textNode.textContent = String(message || '');
+          hud.style.display = visible ? 'flex' : 'none';
+        };
+        window.REPLIK_ORBIT_HUD(isFa
+          ? (orbitWakeActive ? 'میکروفون فعال است؛ بگو «اوربیت».' : 'ORBIT آماده است؛ برای فعال‌کردن میکروفون از تنظیمات استفاده کن.')
+          : (orbitWakeActive ? 'Microphone active. Say “ORBIT”.' : 'ORBIT is ready. Enable microphone access from Settings.'));
       }
 
       function loadPrefs() {
@@ -1880,6 +1910,7 @@
         } catch (_) {}
       }
       loadPrefs();
+      applyLanguage(state.settings.language);
 
       // REPLIK REPLIK 8-Tab Settings Modal
       const tabTitles = {
