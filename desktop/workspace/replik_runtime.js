@@ -966,7 +966,7 @@
             return;
           }
           orbitLiveSessionId = tokenData.sessionId;
-          const socketUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(tokenData.token);
+          const socketUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(tokenData.token);
           const socket = new WebSocket(socketUrl);
           orbitLiveSocket = socket;
           const connectTimer = setTimeout(() => {
