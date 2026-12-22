@@ -40,19 +40,46 @@ pub struct LocalModelTest {
 
 fn validate_loopback_url(value: &str) -> Result<String, String> {
     let value = value.trim().trim_end_matches('/');
+    if value.is_empty()
+        || value.len() > 240
+        || value.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\\\')
+        || value.contains('@')
+        || value.contains('?')
+        || value.contains('#')
+    {
+        return Err("نشانی مدل محلی معتبر نیست.".into());
+    }
+
     let rest = value.strip_prefix("http://")
         .ok_or_else(|| "برای اتصال محلی فقط نشانی http:// روی localhost مجاز است.".to_string())?;
-    if value.contains('@') || value.contains('?') || value.contains('#') {
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    if authority.is_empty() {
         return Err("نشانی مدل محلی معتبر نیست.".into());
     }
-    let authority = rest.split('/').next().unwrap_or_default();
-    let host = authority.split(':').next().unwrap_or_default();
-    let allowed = host == "localhost" || host == "127.0.0.1" || authority == "[::1]" || authority.starts_with("[::1]:");
-    if !allowed {
+
+    let valid_port = |port: &str| {
+        !port.is_empty() && port.parse::<u16>().map(|value| value > 0).unwrap_or(false)
+    };
+    let allowed_host = if let Some(after_open) = authority.strip_prefix('[') {
+        let (host, suffix) = after_open.split_once(']')
+            .ok_or_else(|| "نشانی IPv6 محلی معتبر نیست.".to_string())?;
+        let port_ok = suffix.is_empty()
+            || suffix.strip_prefix(':').map(valid_port).unwrap_or(false);
+        host == "::1" && port_ok
+    } else {
+        let mut parts = authority.split(':');
+        let host = parts.next().unwrap_or_default();
+        let port = parts.next();
+        let no_extra_colons = parts.next().is_none();
+        let port_ok = port.map(valid_port).unwrap_or(true);
+        no_extra_colons && port_ok && (host == "localhost" || host == "127.0.0.1")
+    };
+
+    if !allowed_host {
         return Err("برای امنیت، موتور محلی فقط به localhost و loopback متصل می‌شود.".into());
     }
-    if authority.is_empty() || authority.contains(char::is_whitespace) {
-        return Err("نشانی مدل محلی معتبر نیست.".into());
+    if !path.is_empty() && !path.starts_with('/') {
+        return Err("مسیر سرویس مدل محلی معتبر نیست.".into());
     }
     Ok(value.to_string())
 }
@@ -183,6 +210,16 @@ mod tests {
         assert!(validate_loopback_url("http://localhost.attacker.test/v1").is_err());
         assert!(validate_loopback_url("http://127.0.0.1:11434/v1?x=1").is_err());
         assert!(validate_loopback_url("http://user@localhost:11434/v1").is_err());
+        assert!(validate_loopback_url("http://localhost:/v1").is_err());
+        assert!(validate_loopback_url("http://localhost:0/v1").is_err());
+        assert!(validate_loopback_url("http://localhost:65536/v1").is_err());
+        assert!(validate_loopback_url("http://localhost:abc/v1").is_err());
+        assert!(validate_loopback_url("http://127.0.0.1:11434:80/v1").is_err());
+        assert!(validate_loopback_url("http://[::1]:8080/v1").is_ok());
+        assert!(validate_loopback_url("http://[::1]:bad/v1").is_err());
+        assert!(validate_loopback_url("http://[::1]extra/v1").is_err());
+        assert!(validate_loopback_url("http://localhost\\\\evil/v1").is_err());
+        assert!(validate_loopback_url(&format!("http://localhost/{}", "x".repeat(250))).is_err());
     }
 
     #[test]
