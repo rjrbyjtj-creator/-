@@ -86,3 +86,15 @@ test("Windows chat requests and displays proposal-only ORBIT actions without exe
   const renderer = html.slice(start, end);
   assert.doesNotMatch(renderer, /movePointer\(|clickPrimary\(/);
 });
+
+test("Windows workspace exposes explicit app-control permission and allowlisted launch commands", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /id="orbitAppControlBtn"/);
+  assert.match(html, /setPermission\('app_control'/);
+  assert.match(html, /command === 'apps on'/);
+  assert.match(html, /command === 'apps off'/);
+  assert.match(html, /command\.startsWith\('open '/);
+  assert.match(html, /command\.startsWith\('search '/);
+  assert.match(html, /command\.startsWith\('url '/);
+  assert.match(html, /api\.googleSearch\(query\)/);
+});
