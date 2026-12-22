@@ -51,6 +51,14 @@ Immediately yields pointer ownership to the user and refreshes the idle timer. I
 
 Returns ownership to ORBIT only when the native idle window has elapsed and the session and pointer permission remain active. The Windows monitor checks the idle window continuously while its hook is installed. The default idle window is 1500 ms. User input always wins; permission revocation and emergency stop remove the hook and prevent automatic reacquisition.
 
+### `getScreenBounds()`
+
+Returns the virtual-screen origin and dimensions plus the connected monitor count. It is available only while the session, screen preview, and pointer-control permission are active. Relative model actions are currently accepted only for a full-monitor capture on a single-monitor desktop whose aspect ratio matches the native display.
+
+### `movePointerRelative(x, y)`
+
+Moves the pointer using integer image-relative coordinates from 0 to 1000 on each axis. The native host rejects out-of-range values and multi-monitor layouts. The frontend additionally requires a selected monitor capture, a matching screen aspect ratio, an active session, pointer permission, and ORBIT ownership. Every model-proposed move or click requires a separate user confirmation.
+
 ### `setPointerResumeDelay(delayMs)`
 
 Sets the idle window to an integer between 500 and 5000 milliseconds. The default is 1500 ms. The UI can expose this setting in the future without changing the native contract.
@@ -98,9 +106,9 @@ Implemented:
 
 Not implemented:
 - Actual screen capture or preview.
-- Model-proposal wiring for pointer movement and clicking is still incomplete; native keyboard injection and arbitrary native-app automation are not implemented.
+- Native keyboard injection, arbitrary native-app automation, multi-monitor relative targeting, and continuous screen streaming are not implemented.
 - A visible desktop pointer overlay showing whether the user or ORBIT owns control.
 - Persistent user preferences or OS-level permission prompts.
 - Manual end-to-end validation on a Windows installation.
 
-The pointer ownership state machine is connected to Windows low-level mouse and keyboard hooks while the user has explicitly enabled `pointer_control`. Physical input yields ownership to the user; Windows-marked injected events are ignored. Native pointer commands exist, but model-proposed pointer actions still require frontend approval wiring and coordinate validation. Windows CI and manual testing on a real desktop are still required. Native pointer actions, a visible overlay, and full end-to-end validation remain outstanding, so this is not yet a complete desktop-control agent.
+The pointer ownership state machine is connected to Windows low-level mouse and keyboard hooks while the user has explicitly enabled `pointer_control`. Physical input yields ownership to the user; Windows-marked injected events are ignored. Model-proposed relative pointer moves and clicks are wired through explicit per-action confirmation, a full-monitor capture check, and a single-monitor native bounds check. Windows CI and manual testing on a real desktop are still required. Windows CI and manual testing on a real desktop are still required. Native pointer actions, a visible overlay, and full end-to-end validation remain outstanding, so this is not yet a complete desktop-control agent.
