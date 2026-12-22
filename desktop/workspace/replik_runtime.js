@@ -681,7 +681,10 @@
                 orbitWakeBusy = false;
               }
             }
-            if (orbitWakeActive && generation === orbitWakeGeneration) orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 120);
+            // If listening was stopped and quickly re-enabled while an older
+            // transcription request was still finishing, let that request's
+            // completion restart the new generation instead of leaving the mic idle.
+            if (orbitWakeActive) orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 120);
           };
           recorder.start();
           orbitWakeTimer = window.setTimeout(() => {
