@@ -31,10 +31,13 @@ test("ORBIT requests Windows microphone permission from the explicit listen acti
   const live = await readFile(new URL("../desktop/orbit-live.js", import.meta.url), "utf8");
   assert.match(live, /navigator\.mediaDevices\?\.getUserMedia/);
   assert.match(live, /stream = await navigator\.mediaDevices\.getUserMedia/);
-  assert.match(live, /Speech\.Recognition \|\| window\.webkitSpeechRecognition/);
+  assert.match(live, /window\\.SpeechRecognition \\|\\| window\\.webkitSpeechRecognition/);
   assert.match(live, /startRecorderFallback\(stream\)/);
   assert.match(live, /recognition\.lang = "fa-IR"/);
   assert.match(live, /مجوز Microphone ویندوز را بررسی کن/);
+  assert.match(live, /await api\(\)\.startSession\(\)/);
+  assert.match(live, /e\.stopImmediatePropagation\(\)/);
+  assert.match(live, /اتصال به موتور دسکتاپ برقرار شد/);
   new vm.Script(live, { filename: "orbit-live.js" });
 });
 
