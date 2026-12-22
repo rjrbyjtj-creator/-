@@ -245,3 +245,13 @@ test("REPLIK desktop metadata and preview installer workflow use the new product
   assert.match(workflow, /build-preview:/);
   assert.match(workflow, /replik-desktop-windows-preview/);
 });
+
+test("custom model settings can run an authenticated backend connection check", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /id\('testCustomModelBtn'\)/);
+  assert.match(runtime, /\/ai\/custom-model\/test/);
+  assert.match(runtime, /Auth\.headers\(\)/);
+  assert.match(runtime, /JSON\.stringify\(\{ modelId \}\)/);
+  assert.match(html, /id="testCustomModelBtn"/);
+});
