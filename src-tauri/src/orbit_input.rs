@@ -2,7 +2,7 @@
 //! The hook exists only while the user has explicitly enabled pointer_control.
 
 use std::{
-    sync::{mpsc::{sync_channel, SyncSender, TryRecvError}, Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}},
+    sync::{mpsc::{sync_channel, SyncSender, TryRecvError}, Arc, Mutex, OnceLock, atomic::{AtomicBool, AtomicU64, Ordering}},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -24,6 +24,7 @@ use tauri::{AppHandle, Emitter};
 
 static ACTIVITY_SENDER: OnceLock<Mutex<Option<SyncSender<()>>>> = OnceLock::new();
 static HUMAN_OVERRIDE_ACTIVE: AtomicBool = AtomicBool::new(false);
+static HUMAN_INPUT_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn human_override_active() -> bool {
     HUMAN_OVERRIDE_ACTIVE.load(Ordering::Acquire)
@@ -51,6 +52,7 @@ unsafe extern "system" fn low_level_mouse_proc(code: i32, w_param: WPARAM, l_par
         let event = &*(l_param as *const MSLLHOOKSTRUCT);
         if is_human_mouse_activity(w_param as u32, event.flags) {
             // Set the lock-free action gate before notifying the state worker.
+            HUMAN_INPUT_EPOCH.fetch_add(1, Ordering::AcqRel);
             HUMAN_OVERRIDE_ACTIVE.store(true, Ordering::Release);
             if let Ok(slot) = sender_slot().lock() {
                 if let Some(sender) = slot.as_ref() {
@@ -123,10 +125,16 @@ impl MouseHookHandle {
                     if last_idle_check.elapsed() >= Duration::from_millis(40) {
                         if let Ok(mut current) = state.lock() {
                             if current.resume_pointer_if_idle() {
-                                HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
-                                if let Ok((x, y)) = super::orbit_pointer::cursor_position() {
-                                    let (overlay_x, overlay_y) = super::orbit_pointer::overlay_position(x, y);
-                                    let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", serde_json::json!({"x": overlay_x, "y": overlay_y}));
+                                // Avoid clearing a newer human-input event during ownership handoff.
+                                let epoch = HUMAN_INPUT_EPOCH.load(Ordering::Acquire);
+                                if !HUMAN_OVERRIDE_ACTIVE.load(Ordering::Acquire) {
+                                    HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
+                                    if HUMAN_INPUT_EPOCH.load(Ordering::Acquire) != epoch {
+                                        HUMAN_OVERRIDE_ACTIVE.store(true, Ordering::Release);
+                                    } else if let Ok((x, y)) = super::orbit_pointer::cursor_position() {
+                                        let (overlay_x, overlay_y) = super::orbit_pointer::overlay_position(x, y);
+                                        let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", serde_json::json!({"x": overlay_x, "y": overlay_y}));
+                                    }
                                 }
                             }
                         }
