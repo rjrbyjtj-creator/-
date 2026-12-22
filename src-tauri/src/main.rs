@@ -381,7 +381,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("REPLIK | مدار")
+                .title("REPLIK | ORBIT")
                 .inner_size(1180.0, 820.0)
                 .min_inner_size(760.0, 620.0)
                 .center()
@@ -412,7 +412,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Madar Robo desktop application")
+        .expect("error while building REPLIK desktop application")
         .run(|_app_handle, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 let _ = orbit_browser::stop_browser();
