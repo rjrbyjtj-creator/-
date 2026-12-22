@@ -17,3 +17,6 @@ pub(crate) fn fill_textbox(_target_id: &str, _index: usize, _text: &str) -> Resu
     Err("ورود متن به کادرها فقط در نسخه Windows در دسترس است.".into())
 }
 pub(crate) fn stop_browser() -> Result<(), String> { Ok(()) }
+pub(crate) fn click_control(_target_id: &str, _index: usize, _label: &str, _confirmation: &str) -> Result<Value, String> {
+    Err("کلیک کنترل‌های Chrome فقط در نسخه Windows در دسترس است.".into())
+}
