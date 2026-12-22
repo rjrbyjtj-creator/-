@@ -1296,11 +1296,28 @@
           }
 
           const fullMonitorReady = screenReady && orbitScreenCaptureSurface === 'monitor';
-          const pointerEnabled = permissions.pointer_control && fullMonitorReady;
+          let pointerEnabled = permissions.pointer_control && fullMonitorReady;
+          if (pointerEnabled) {
+            // Enable briefly so the native read-only bounds query can verify that
+            // relative pointer mapping is unambiguous on this one-monitor capture.
+            await applyOrbitPermission(api, 'pointer_control', true);
+            try {
+              const bounds = await api.getScreenBounds();
+              const video = el('orbitScreenPreviewVideo');
+              const aspectMatches = !!video?.videoWidth && !!video?.videoHeight &&
+                Math.abs((bounds.width / bounds.height) - (video.videoWidth / video.videoHeight)) <= 0.02;
+              pointerEnabled = bounds.monitor_count === 1 && aspectMatches;
+            } catch (error) {
+              pointerEnabled = false;
+              console.warn('ORBIT pointer bounds validation failed:', error);
+            }
+          }
           await applyOrbitPermission(api, 'pointer_control', pointerEnabled);
-          if (permissions.pointer_control && !fullMonitorReady) {
+          if (permissions.pointer_control && !pointerEnabled) {
             permissions.pointer_control = false;
-            showToast('برای کنترل موس باید گزینه Entire screen / نمایشگر کامل را انتخاب کنی؛ انتخاب پنجره یا تب فقط برای دیدن صفحه در Gemini Live است.');
+            showToast(fullMonitorReady
+              ? 'کنترل موس در این نسخه فقط با یک نمایشگر و نسبت تصویر منطبق فعال می‌شود.'
+              : 'برای کنترل موس باید گزینه Entire screen / نمایشگر کامل را انتخاب کنی؛ انتخاب پنجره یا تب فقط برای دیدن صفحه در Gemini Live است.');
           }
 
           if (!permissions.microphone_control) {
