@@ -9,6 +9,7 @@ const source = path.join(root, "frontend-source");
 const dist = path.join(root, "dist");
 const updaterSource = path.join(root, "desktop", "desktop-updater.js");
 const orbitBridgeSource = path.join(root, "desktop", "orbit-bridge.js");
+const orbitLiveSource = path.join(root, "desktop", "orbit-live.js");
 
 try { await readdir(source); } catch {
   throw new Error("پوشه frontend-source پیدا نشد. مخزن رابط کاربری REPLIK را در این مسیر دریافت کنید.");
@@ -61,6 +62,7 @@ const launcher = [
 await writeFile(path.join(dist, "index.html"), launcher, "utf8");
 await writeFile(path.join(dist, "desktop-updater.js"), await readFile(updaterSource, "utf8"), "utf8");
 await writeFile(path.join(dist, "orbit-bridge.js"), await readFile(orbitBridgeSource, "utf8"), "utf8");
+await writeFile(path.join(dist, "orbit-live.js"), await readFile(orbitLiveSource, "utf8"), "utf8");
 await cp(path.join(root, "desktop", "orbit-overlay.html"), path.join(dist, "orbit-overlay.html"));
 
 // Bundle the supplied workspace design and the user-provided local brand assets.
