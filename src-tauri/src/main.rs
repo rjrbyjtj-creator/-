@@ -299,8 +299,8 @@ fn main() {
             if width > 0 && height > 0 {
                 let overlay = WebviewWindowBuilder::new(app, "orbit-overlay", WebviewUrl::App("orbit-overlay.html".into()))
                     .title("ORBIT Pointer Overlay")
-                    .position(PhysicalPosition::new(left, top))
-                    .inner_size(PhysicalSize::new(width as u32, height as u32))
+                    .position(left as f64, top as f64)
+                    .inner_size(width as f64, height as f64)
                     .transparent(true)
                     .decorations(false)
                     .always_on_top(true)
