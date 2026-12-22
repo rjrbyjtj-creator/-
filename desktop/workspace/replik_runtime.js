@@ -1060,22 +1060,183 @@
       function stopOrbitWakeListening() {
         void stopOrbitLiveCall();
       }
+      const ORBIT_PERMISSION_PREFS_KEY = 'replik-orbit-permission-consents-v1';
+      const ORBIT_PERMISSION_DEFINITIONS = [
+        { key: 'microphone_control', title: 'میکروفون و گفتگوی زنده Gemini', detail: 'صدای تو به Gemini Live ارسال می‌شود تا مکالمه صوتی زنده برقرار شود.' },
+        { key: 'screen_preview', title: 'اشتراک‌گذاری نمایشگر', detail: 'نمایشگر کاملی که از پنجره انتخاب می‌کنی به ORBIT نشان داده می‌شود.' },
+        { key: 'pointer_control', title: 'کنترل نشانگر موس', detail: 'ORBIT می‌تواند نشانگر را جابه‌جا کند؛ حرکت فیزیکی موس تو فوراً کنترل را پس می‌گیرد.' },
+        { key: 'app_control', title: 'اجرای برنامه‌های مجاز', detail: 'ORBIT می‌تواند برنامه‌های از پیش مجاز ویندوز و نشانی‌های وب را باز کند.' },
+        { key: 'browser_control', title: 'کنترل Chrome اختصاصی ORBIT', detail: 'ORBIT می‌تواند تب‌ها را بررسی و در کادرها متن وارد کند؛ کلیک‌های حساس همچنان نیاز به تأیید دارند.' }
+      ];
+
+      function readOrbitPermissionPrefs() {
+        try {
+          const raw = localStorage.getItem(ORBIT_PERMISSION_PREFS_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || parsed.version !== 1 || typeof parsed.permissions !== 'object') return null;
+          return parsed.permissions;
+        } catch (_) { return null; }
+      }
+
+      function saveOrbitPermissionPrefs(permissions) {
+        try {
+          const previous = readOrbitPermissionPrefs() || {};
+          const next = { ...previous, ...permissions };
+          localStorage.setItem(ORBIT_PERMISSION_PREFS_KEY, JSON.stringify({
+            version: 1,
+            savedAt: new Date().toISOString(),
+            permissions: next
+          }));
+          return next;
+        } catch (error) {
+          console.warn('ORBIT permission preferences could not be saved:', error);
+          return null;
+        }
+      }
+
+      function requestOrbitPermissionSelection() {
+        return new Promise(resolve => {
+          const previous = readOrbitPermissionPrefs();
+          const firstRun = !previous;
+          const backdrop = document.createElement('div');
+          backdrop.className = 'orbit-permission-backdrop';
+          backdrop.style.cssText = 'position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:18px;background:rgba(8,12,20,.62);backdrop-filter:blur(8px);';
+          const card = document.createElement('section');
+          card.setAttribute('role', 'dialog');
+          card.setAttribute('aria-modal', 'true');
+          card.setAttribute('aria-labelledby', 'orbitPermissionTitle');
+          card.dir = 'rtl';
+          card.style.cssText = 'width:min(540px,100%);max-height:min(88vh,760px);overflow:auto;border:1px solid var(--border-subtle,rgba(140,150,170,.24));border-radius:20px;padding:22px;background:var(--bg-surface,#fff);color:var(--text-primary,#20242c);box-shadow:0 24px 80px rgba(0,0,0,.3);font-family:inherit;';
+          const intro = firstRun
+            ? 'انتخاب کن ORBIT در این نشست به کدام قابلیت‌ها دسترسی داشته باشد. انتخاب‌ها روی همین دستگاه ذخیره می‌شوند؛ مجوزهای واقعی هر بار با شروع نشست دوباره فعال می‌شوند.'
+            : 'مجوزهای انتخاب‌شده قبلی روی این دستگاه ذخیره شده‌اند. می‌توانی آن‌ها را تغییر بدهی؛ دسترسی‌های واقعی فقط برای نشست فعلی فعال می‌شوند.';
+          const defaults = { microphone_control: true, screen_preview: true, pointer_control: true, app_control: true, browser_control: true };
+          const selected = key => previous && typeof previous[key] === 'boolean' ? previous[key] : defaults[key];
+          card.innerHTML =
+            '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">' +
+              '<span style="display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:color-mix(in srgb,var(--accent,#7c83ff) 13%,transparent);color:var(--accent,#646cff);font-size:19px">◈</span>' +
+              '<div><h2 id="orbitPermissionTitle" style="font-size:18px;font-weight:750;margin:0">دسترسی‌های ORBIT</h2>' +
+              '<div style="font-size:12px;opacity:.7;margin-top:3px">انتخاب مجوزها پیش از فعال‌سازی</div></div></div>' +
+            '<p style="font-size:13px;line-height:1.9;opacity:.82;margin:12px 0 15px"></p>' +
+            '<div id="orbitPermissionChoices" style="display:grid;gap:9px"></div>' +
+            '<p style="font-size:11px;line-height:1.8;opacity:.65;margin:14px 0 0">اشتراک نمایشگر فقط پس از انتخاب دستی نمایشگر در پنجره ویندوز شروع می‌شود. میکروفون و تصویر در تماس زنده استفاده می‌شوند. با توقف اضطراری، همه مجوزهای نشست لغو می‌شوند.</p>' +
+            '<div style="display:flex;justify-content:flex-start;gap:9px;margin-top:18px">' +
+              '<button type="button" id="orbitPermissionCancel" class="connector-btn">انصراف</button>' +
+              '<button type="button" id="orbitPermissionApply" class="connector-btn connected" style="font-weight:750">ذخیره و فعال‌سازی ORBIT</button></div>';
+          card.querySelector('p').textContent = intro;
+          const host = card.querySelector('#orbitPermissionChoices');
+          ORBIT_PERMISSION_DEFINITIONS.forEach(item => {
+            const row = document.createElement('label');
+            row.style.cssText = 'display:flex;align-items:flex-start;gap:11px;padding:11px 12px;border:1px solid var(--border-subtle,rgba(120,130,150,.22));border-radius:13px;cursor:pointer;';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.name = item.key;
+            checkbox.checked = selected(item.key);
+            checkbox.style.cssText = 'width:17px;height:17px;flex:0 0 17px;margin:3px 0 0;accent-color:var(--accent,#646cff);';
+            const textWrap = document.createElement('span');
+            textWrap.style.cssText = 'display:grid;gap:3px;min-width:0;';
+            const title = document.createElement('span');
+            title.textContent = item.title;
+            title.style.cssText = 'font-size:13px;font-weight:700;';
+            const detail = document.createElement('span');
+            detail.textContent = item.detail;
+            detail.style.cssText = 'font-size:11px;line-height:1.7;opacity:.72;';
+            textWrap.append(title, detail);
+            row.append(checkbox, textWrap);
+            host.appendChild(row);
+          });
+          let settled = false;
+          const finish = value => {
+            if (settled) return;
+            settled = true;
+            backdrop.remove();
+            resolve(value);
+          };
+          card.querySelector('#orbitPermissionCancel').addEventListener('click', () => finish(null));
+          card.querySelector('#orbitPermissionApply').addEventListener('click', () => {
+            const permissions = {};
+            ORBIT_PERMISSION_DEFINITIONS.forEach(item => {
+              permissions[item.key] = !!card.querySelector('input[name="' + item.key + '"]')?.checked;
+            });
+            // Launch the display picker during this click gesture; await it after
+            // the Tauri session has been started and its capability is enabled.
+            let screenPickerPromise = null;
+            if (permissions.screen_preview && !orbitScreenStream) {
+              if (!navigator.mediaDevices?.getDisplayMedia) {
+                permissions.screen_preview = false;
+                permissions.pointer_control = false;
+                showToast('اشتراک نمایشگر در این نسخه در دسترس نیست؛ مجوز موس هم فعال نشد.');
+              } else {
+                try {
+                  screenPickerPromise = navigator.mediaDevices.getDisplayMedia({
+                    video: { frameRate: { ideal: 12, max: 15 } },
+                    audio: false
+                  });
+                } catch (error) {
+                  permissions.screen_preview = false;
+                  permissions.pointer_control = false;
+                  showToast('درخواست اشتراک نمایشگر شروع نشد: ' + (error?.message || error));
+                }
+              }
+            }
+            if (!permissions.screen_preview) permissions.pointer_control = false;
+            finish({ permissions, screenPickerPromise });
+          });
+          backdrop.addEventListener('click', event => {
+            if (event.target === backdrop) finish(null);
+          });
+          const onEscape = event => {
+            if (event.key === 'Escape' && backdrop.isConnected) {
+              document.removeEventListener('keydown', onEscape);
+              finish(null);
+            }
+          };
+          document.addEventListener('keydown', onEscape);
+          backdrop.appendChild(card);
+          document.body.appendChild(backdrop);
+          card.querySelector('#orbitPermissionApply').focus();
+        });
+      }
+
+      async function applyOrbitPermission(api, capability, enabled) {
+        const current = await api.getStatus();
+        if (!!current[capability] !== !!enabled) await api.setPermission(capability, !!enabled);
+      }
+
+      async function attachOrbitScreenStream(stream) {
+        orbitScreenStream = stream;
+        const track = stream.getVideoTracks()[0];
+        orbitScreenCaptureSurface = track?.getSettings?.().displaySurface || null;
+        const video = el('orbitScreenPreviewVideo');
+        if (video) {
+          video.srcObject = stream;
+          video.hidden = false;
+          await video.play().catch(() => {});
+        }
+        const status = el('orbitScreenPreviewStatus');
+        if (status) status.textContent = 'Screen preview active · live frames sent during Gemini Live';
+        const button = el('orbitScreenPreviewBtn');
+        if (button) button.textContent = 'Stop screen preview';
+        if (track) track.addEventListener('ended', stopOrbitScreenPreview, { once: true });
+      }
+
       async function toggleORBIT(force) {
         const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
         if (!shouldEnable) {
-          stopOrbitWakeListening();
-          if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
-            orbitVoiceDiscard = true;
-            try { orbitVoiceRecorder.stop(); } catch (_) {}
-          } else {
-            if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
-            orbitVoiceStream = null;
-            orbitVoiceRecorder = null;
-            orbitVoiceChunks = [];
-          }
           try {
-            if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
+            await stopOrbitLiveCall();
+            if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
+              orbitVoiceDiscard = true;
+              try { orbitVoiceRecorder.stop(); } catch (_) {}
+            } else {
+              if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+              orbitVoiceStream = null;
+              orbitVoiceRecorder = null;
+              orbitVoiceChunks = [];
+            }
             stopOrbitScreenPreview();
+            if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
           } catch (error) { showToast('توقف ORBIT ناموفق بود: ' + (error.message || error)); }
           state.skydiveActive = false;
           skydiveHud.hidden = true;
@@ -1085,35 +1246,93 @@
           return;
         }
 
+        if (state.skydiveActive || orbitLiveCallActive) return;
+        const selection = await requestOrbitPermissionSelection();
+        if (!selection) return;
+        const permissions = selection.permissions;
+        const api = window.REPLIK_ORBIT;
+        if (!api) {
+          showToast('پل native دسکتاپ بارگذاری نشده است.');
+          if (selection.screenPickerPromise) selection.screenPickerPromise.then(stream => stream.getTracks().forEach(track => track.stop())).catch(() => {});
+          return;
+        }
+
         skydiveHud.hidden = false;
         if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
-        el('skydiveStatusText').textContent = 'Connecting…';
+        el('skydiveStatusText').textContent = 'در حال دریافت مجوزها…';
         try {
-          const api = window.REPLIK_ORBIT;
-          if (!api) throw new Error('پل native دسکتاپ بارگذاری نشده است.');
           let status = await api.getStatus();
           if (!status.session_active) status = await api.startSession();
-          if (!status.session_active) throw new Error('نشست native فعال نشد.');
+          if (!status.session_active) throw new Error('نشست native ORBIT فعال نشد.');
+
+          // Save choices, not active OS grants: permissions are re-applied only
+          // after the user presses ORBIT and confirms this dialog.
+          await applyOrbitPermission(api, 'app_control', permissions.app_control);
+          await applyOrbitPermission(api, 'browser_control', permissions.browser_control);
+          await applyOrbitPermission(api, 'microphone_control', permissions.microphone_control);
+
+          let screenReady = !!orbitScreenStream;
+          if (permissions.screen_preview && selection.screenPickerPromise) {
+            try {
+              const stream = await selection.screenPickerPromise;
+              if (!stream || !stream.getVideoTracks().length) throw new Error('نمایشگری انتخاب نشد.');
+              await api.setPermission('screen_preview', true);
+              await attachOrbitScreenStream(stream);
+              screenReady = true;
+            } catch (error) {
+              permissions.screen_preview = false;
+              permissions.pointer_control = false;
+              await applyOrbitPermission(api, 'screen_preview', false);
+              showToast(error?.name === 'NotAllowedError' ? 'اشتراک نمایشگر لغو شد؛ بقیه قابلیت‌های انتخاب‌شده فعال می‌مانند.' : ('اشتراک نمایشگر فعال نشد: ' + (error?.message || error)));
+              screenReady = false;
+            }
+          } else if (!permissions.screen_preview) {
+            stopOrbitScreenPreview();
+            await applyOrbitPermission(api, 'screen_preview', false);
+            screenReady = false;
+          }
+
+          const pointerEnabled = permissions.pointer_control && screenReady;
+          await applyOrbitPermission(api, 'pointer_control', pointerEnabled);
+          if (permissions.pointer_control && !screenReady) {
+            permissions.pointer_control = false;
+            showToast('برای فعال‌شدن کنترل موس، ابتدا باید نمایشگر کامل را به اشتراک بگذاری.');
+          }
+
+          if (!permissions.microphone_control) {
+            await stopOrbitLiveCall();
+          } else {
+            try {
+              await startOrbitWakeListening();
+            } catch (error) {
+              permissions.microphone_control = false;
+              await applyOrbitPermission(api, 'microphone_control', false);
+              showToast('تماس زنده Gemini شروع نشد: ' + (error?.message || error));
+            }
+          }
+
+          saveOrbitPermissionPrefs(permissions);
+          status = await api.getStatus();
           state.skydiveActive = true;
           skydiveBtn.classList.add('active');
-          mainArea.classList.toggle('skydive-watching', Boolean(state.settings.skydiveVision));
+          mainArea.classList.toggle('skydive-watching', Boolean(state.settings.skydiveVision && screenReady));
           const granted = [];
-          if (status.app_control) granted.push('برنامه‌ها');
-          if (status.browser_control) granted.push('مرورگر');
+          if (status.microphone_control && orbitLiveCallActive) granted.push('میکروفون و Gemini Live');
+          if (status.screen_preview && screenReady) granted.push('نمایشگر');
           if (status.pointer_control) granted.push('موس');
-          if (status.screen_preview) granted.push('نمایش صفحه');
-          el('skydiveStatusText').textContent = granted.length
-            ? 'Connected · ' + granted.join('، ')
-            : 'Session ready · permissions off';
-          showToast(granted.length
-            ? 'ORBIT متصل است؛ دسترسی‌های فعال: ' + granted.join('، ')
-            : 'نشست ORBIT آماده است. برای استفاده، مجوز هر قابلیت را از تنظیمات فعال کن.');
+          if (status.app_control) granted.push('برنامه‌ها');
+          if (status.browser_control) granted.push('Chrome');
+          el('skydiveStatusText').textContent = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
+          window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ مجوزهای انتخاب‌شده آماده‌اند.' : 'نشست ORBIT فعال شد؛ مجوزها خاموش هستند.');
+          showToast(granted.length ? 'ORBIT فعال شد و انتخاب‌ها ذخیره شدند.' : 'نشست ORBIT فعال شد؛ انتخاب مجوزها ذخیره شد.');
         } catch (error) {
+          try { await stopOrbitLiveCall(); stopOrbitScreenPreview(); await api.stopAll(); } catch (_) {}
           state.skydiveActive = false;
           skydiveBtn.classList.remove('active');
           mainArea.classList.remove('skydive-watching');
+          skydiveHud.hidden = true;
           el('skydiveStatusText').textContent = 'Offline';
-          showToast('اتصال ORBIT برقرار نشد: ' + (error.message || error));
+          showToast('فعال‌سازی ORBIT ناموفق بود: ' + (error?.message || error));
         }
       }
 
