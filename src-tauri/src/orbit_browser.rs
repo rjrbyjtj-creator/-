@@ -178,6 +178,18 @@ fn safe_url(url: &str) -> bool {
         && !url.chars().any(|c| c.is_control() || matches!(c, '\\' | ' ' | '"' | '<' | '>' | '|'))
 }
 
+fn safe_click_label(label: &str) -> bool {
+    let normalized = label.trim().to_lowercase();
+    let is_send = matches!(normalized.as_str(), "send" | "send message" | "ارسال" | "ارسال پیام");
+    let risky_terms = [
+        "delete", "remove", "purchase", "pay", "payment", "transfer", "money",
+        "bank", "checkout", "subscribe", "order", "submit", "confirm", "authorize",
+        "accept", "security", "permission", "حذف", "پاک کردن", "خرید", "پرداخت",
+        "انتقال", "پول", "بانک", "ثبت", "تأیید", "تایید", "امنیت", "مجوز",
+    ];
+    !risky_terms.iter().any(|term| normalized.contains(term)) || is_send
+}
+
 pub(crate) fn navigate(target_id: &str, url: &str) -> Result<Value, String> {
     let url = url.trim();
     if url.len() > 2048 || !safe_url(url) {
@@ -226,6 +238,10 @@ pub(crate) fn click_control(target_id: &str, index: usize, label: &str, confirma
     if value.get("ok").and_then(Value::as_bool) != Some(true) {
         return Ok(value);
     }
+    let actual_label = value.get("label").and_then(Value::as_str).unwrap_or("");
+    if !safe_click_label(actual_label) {
+        return Ok(json!({"ok":false,"reason":"restricted_button"}));
+    }
     let x = value.get("x").and_then(Value::as_f64).ok_or_else(|| "مختصات دکمه معتبر نیست.".to_string())?;
     let y = value.get("y").and_then(Value::as_f64).ok_or_else(|| "مختصات دکمه معتبر نیست.".to_string())?;
     cdp(target_id, "Input.dispatchMouseEvent", json!({"type":"mousePressed","x":x,"y":y,"button":"left","clickCount":1}))?;
@@ -235,7 +251,18 @@ pub(crate) fn click_control(target_id: &str, index: usize, label: &str, confirma
 
 #[cfg(test)]
 mod tests {
-    use super::safe_url;
+    use super::{safe_click_label, safe_url};
+
+    #[test]
+    fn browser_click_allows_only_safe_labels_or_explicit_send_labels() {
+        assert!(safe_click_label("Open chat"));
+        assert!(safe_click_label("Send"));
+        assert!(safe_click_label("ارسال"));
+        assert!(!safe_click_label("Submit"));
+        assert!(!safe_click_label("Pay now"));
+        assert!(!safe_click_label("Delete account"));
+        assert!(!safe_click_label("تأیید پرداخت"));
+    }
 
     #[test]
     fn browser_navigation_accepts_only_safe_http_urls() {
