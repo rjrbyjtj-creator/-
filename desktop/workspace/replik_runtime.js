@@ -1232,7 +1232,9 @@
         const status = el('orbitScreenPreviewStatus');
         if (status) status.textContent = 'Screen preview off';
         const button = el('orbitScreenPreviewBtn');
-        if (button) button.textContent = 'Share screen preview';
+        if (button) button.textContent = 'Share full monitor';
+        const pointerTest = el('orbitTestPointerBtn');
+        if (pointerTest) pointerTest.disabled = true;
         if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
         const api = window.REPLIK_ORBIT;
         if (api && !orbitScreenStopping) {
@@ -1844,13 +1846,15 @@
           'Microphone active · waiting for “ORBIT”':'میکروفون فعال · در انتظار «اوربیت»',
           'While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.':'هنگام روشن بودن شنود، قطعه‌های کوتاه صدا برای تشخیص کلمه بیدارباش به سرویس تبدیل گفتار ارسال می‌شوند. میکروفون تا زمان توقف دستی یا بستن برنامه فعال می‌ماند. هر زمان می‌توانی با دکمه توقف یا توقف اضطراری آن را قطع کنی.',
           'ORBIT Desktop Control':'کنترل دسکتاپ ORBIT',
-          'Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.':'ابتدا نشست را شروع کن و سپس مجوز اجرای برنامه، بررسی مرورگر و ورود متن، کنترل موس یا پیش‌نمایش صفحه را جداگانه فعال کن. همه مجوزها در آغاز خاموش هستند.',
+          'Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.':'۱) نشست را شروع کن. ۲) مجوز موس را فعال کن. ۳) نمایشگر کامل را به اشتراک بگذار. همه مجوزها در آغاز خاموش هستند.',
           'Start session':'شروع نشست','Enable app launching':'فعال‌سازی اجرای برنامه‌ها',
           'Revoke app launching':'لغو مجوز اجرای برنامه‌ها',
           'Enable browser control':'فعال‌سازی کنترل مرورگر','Revoke browser control':'لغو مجوز کنترل مرورگر',
           'Enable mouse control':'فعال‌سازی کنترل موس','Revoke mouse control':'لغو مجوز کنترل موس',
           'Emergency stop':'توقف اضطراری','Refresh status':'به‌روزرسانی وضعیت',
-          'Share screen preview':'اشتراک‌گذاری صفحه','Stop screen preview':'توقف اشتراک صفحه',
+          'Share screen preview':'اشتراک‌گذاری صفحه','Share full monitor':'اشتراک‌گذاری نمایشگر کامل','Stop screen preview':'توقف اشتراک صفحه',
+          'Test mouse movement':'آزمایش حرکت موس',
+          'After pressing, release the mouse and keyboard for about two seconds so ORBIT can take control.':'پس از فشردن، حدود دو ثانیه موس و صفحه‌کلید را رها کن تا ORBIT کنترل را به دست بگیرد.',
           'Screen preview off':'پیش‌نمایش صفحه خاموش است',
           'Screen preview active · one frame per sent message':'پیش‌نمایش فعال است · یک تصویر ثابت به هر پیام پیوست می‌شود',
           'Session inactive':'نشست غیرفعال است','Desktop runtime unavailable':'نسخه دسکتاپ در دسترس نیست',
