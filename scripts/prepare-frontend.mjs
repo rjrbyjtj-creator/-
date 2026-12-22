@@ -92,16 +92,16 @@ const profileMenuStyles = `<style id="replik-profile-menu-fix">
 .profile-popover.open{max-height:min(520px,calc(100vh - 120px))!important;opacity:1!important;pointer-events:auto!important;transform:translateY(0)!important}
 #openSettingsProfile{position:relative;z-index:46;pointer-events:auto}
 </style>`;
-if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-profile-menu-fix')) {
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, profileMenuStyles + "</head>");
+if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-profile-menu-fix')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, profileMenuStyles + "</head>");
 }
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
-  /(<button\\b[^>]*\\bid=["']openSettingsProfile["'][^>]*)(>)/i,
+  /(<button\b[^>]*\bid=["']openSettingsProfile["'][^>]*)(>)/i,
   (full, opening, close) => {
     let updated = opening;
-    if (!/\\baria-haspopup=/.test(updated)) updated += ' aria-haspopup="true"';
-    if (!/\\baria-controls=/.test(updated)) updated += ' aria-controls="profileDropdown"';
-    if (!/\\baria-expanded=/.test(updated)) updated += ' aria-expanded="false"';
+    if (!/\baria-haspopup=/.test(updated)) updated += ' aria-haspopup="true"';
+    if (!/\baria-controls=/.test(updated)) updated += ' aria-controls="profileDropdown"';
+    if (!/\baria-expanded=/.test(updated)) updated += ' aria-expanded="false"';
     return updated + close;
   }
 );
