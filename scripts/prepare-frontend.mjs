@@ -124,8 +124,8 @@ html, body, *, *::before, *::after {
   background: transparent !important;
 }
 </style>`;
-if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-scrollbar-styles')) {
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, orbitScrollbarStyles + "</head>");
+if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-scrollbar-styles')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, orbitScrollbarStyles + "</head>");
 }
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
   /(<button\b[^>]*\bid=["']openSettingsProfile["'][^>]*)(>)/i,
