@@ -33,6 +33,7 @@ struct OrbitState {
     pointer_control: bool,
     app_control: bool,
     browser_control: bool,
+    microphone_control: bool,
     pointer_owner: String,
     pointer_last_human_input: Option<Instant>,
     pointer_resume_delay_ms: u64,
@@ -46,6 +47,7 @@ struct OrbitStatus {
     pointer_control: bool,
     app_control: bool,
     browser_control: bool,
+    microphone_control: bool,
     pointer_owner: String,
     pointer_resume_delay_ms: u64,
 }
@@ -61,7 +63,7 @@ struct OrbitScreenBounds {
 
 impl Default for OrbitState {
     fn default() -> Self {
-        Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, app_control: false, browser_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
+        Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, app_control: false, browser_control: false, microphone_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
     }
 }
 
@@ -74,6 +76,7 @@ impl OrbitState {
             pointer_control: self.pointer_control,
             app_control: self.app_control,
             browser_control: self.browser_control,
+            microphone_control: self.microphone_control,
             pointer_owner: self.pointer_owner.clone(),
             pointer_resume_delay_ms: self.pointer_resume_delay_ms,
         }
@@ -92,6 +95,7 @@ impl OrbitState {
             "screen_preview" => self.screen_preview = enabled,
             "app_control" => self.app_control = enabled,
             "browser_control" => self.browser_control = enabled,
+            "microphone_control" => self.microphone_control = enabled,
             "pointer_control" => {
                 self.pointer_control = enabled;
                 self.pointer_owner = if enabled { "orbit" } else { "inactive" }.to_string();
@@ -99,7 +103,7 @@ impl OrbitState {
             },
             _ => return Err("نوع دسترسی ناشناخته است.".to_string()),
         }
-        self.enabled = self.screen_preview || self.pointer_control || self.app_control || self.browser_control;
+        self.enabled = self.screen_preview || self.pointer_control || self.app_control || self.browser_control || self.microphone_control;
         Ok(())
     }
 
@@ -110,6 +114,7 @@ impl OrbitState {
         self.pointer_control = false;
         self.app_control = false;
         self.browser_control = false;
+        self.microphone_control = false;
         self.pointer_owner = "inactive".to_string();
         self.pointer_last_human_input = None;
     }
@@ -383,7 +388,7 @@ fn orbit_stop_all(
     Ok(status)
 }
 
-use tauri::{utils::config::WebviewUrl, webview::WebviewWindowBuilder, Emitter, Manager, PhysicalPosition, PhysicalSize};
+use tauri::{utils::config::WebviewUrl, webview::{PermissionKind, PermissionResponse, WebviewWindowBuilder}, Emitter, Manager, PhysicalPosition, PhysicalSize};
 use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Serialize)]
@@ -422,12 +427,24 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click])
         .setup(|app| {
+            let orbit_permission_state = app.state::<Arc<Mutex<OrbitState>>>().inner().clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | ORBIT")
                 .inner_size(1180.0, 820.0)
                 .min_inner_size(760.0, 620.0)
                 .center()
                 .resizable(true)
+                .on_permission_request(move |_webview, kind| match kind {
+                    PermissionKind::Microphone => {
+                        match orbit_permission_state.lock() {
+                            Ok(state) if state.session_active && state.microphone_control => PermissionResponse::Allow,
+                            _ => PermissionResponse::Deny,
+                        }
+                    }
+                    // Camera and any unknown permission remain denied/default; ORBIT only needs audio input.
+                    PermissionKind::Camera => PermissionResponse::Deny,
+                    _ => PermissionResponse::Default,
+                })
                 .on_navigation(|url| {
                     let host = url.host_str().unwrap_or_default();
                     matches!(host, "tauri.localhost" | "localhost") && matches!(url.scheme(), "http" | "https" | "tauri")
