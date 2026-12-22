@@ -330,7 +330,6 @@ fn orbit_pointer_move(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Ar
 }
 
 #[tauri::command]
-#[tauri::command]
 fn orbit_pointer_move_relative(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     if orbit_input::human_override_active() {
         return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
@@ -348,6 +347,7 @@ fn orbit_pointer_move_relative(app: tauri::AppHandle, x: i32, y: i32, state: Sta
     Ok(state.status())
 }
 
+#[tauri::command]
 fn orbit_pointer_click(app: tauri::AppHandle, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
     if orbit_input::human_override_active() {
         return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
