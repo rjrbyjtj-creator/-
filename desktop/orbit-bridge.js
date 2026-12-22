@@ -14,6 +14,7 @@
   }
   const api = Object.freeze({
     getStatus() { return invoke("orbit_get_status"); },
+    getScreenBounds() { return invoke("orbit_get_screen_bounds"); },
     startSession() { return invoke("orbit_start_session"); },
     openApp(appId) { return invoke("orbit_open_app", { appId }); },
     openUrl(url) { return invoke("orbit_open_url", { url }); },
@@ -58,6 +59,10 @@
     movePointer(x, y) {
       if (!Number.isInteger(x) || !Number.isInteger(y)) return Promise.reject(new TypeError("مختصات نشانگر باید عدد صحیح باشند."));
       return invoke("orbit_pointer_move", { x, y });
+    },
+    movePointerRelative(x, y) {
+      if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 1000 || y < 0 || y > 1000) return Promise.reject(new RangeError("مختصات نسبی باید عدد صحیح بین ۰ تا ۱۰۰۰ باشند."));
+      return invoke("orbit_pointer_move_relative", { x, y });
     },
     clickPrimary() { return invoke("orbit_pointer_click"); },
     stopAll() { return invoke("orbit_stop_all"); },
