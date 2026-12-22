@@ -1494,6 +1494,7 @@
               });
               const data = await response.json().catch(() => ({}));
               if (!response.ok || !data.ok || typeof data.text !== 'string' || !data.text.trim()) throw new Error(data.message || 'تبدیل گفتار به متن ناموفق بود.');
+              window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'شنیدم: ' : 'Heard: ') + data.text.trim().slice(0, 180));
               composerInput.value = data.text.trim();
               composerInput.dispatchEvent(new Event('input', { bubbles: true }));
               await sendMessage();
@@ -1507,9 +1508,11 @@
           el('micBtn').classList.add('mic-listening');
           if (state.skydiveActive) el('skydiveStatusText').textContent = 'Listening';
           showToast('در حال ضبط صدا؛ برای پایان دوباره روی میکروفون بزن.');
+          window.REPLIK_ORBIT_HUD?.(state.settings.language === 'Persian' ? 'در حال شنیدن صدای تو…' : 'Listening to your voice…');
         } catch (error) {
           if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
           orbitVoiceStream = null;
+          window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'دسترسی میکروفون برقرار نشد: ' : 'Microphone access failed: ') + (error.message || error));
           showToast('دسترسی به میکروفون ممکن نشد: ' + (error.message || error));
         }
       });
@@ -1684,9 +1687,14 @@
           hud.id = 'replikOrbitHud';
           hud.setAttribute('role','status');
           hud.setAttribute('aria-live','polite');
-          hud.style.cssText = 'position:fixed;z-index:99999;top:14px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:9px;max-width:min(560px,calc(100vw - 28px));padding:9px 14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 8px 26px rgba(0,0,0,.22);font:500 12px/1.5 Inter, sans-serif;pointer-events:none;backdrop-filter:blur(10px)';
+          hud.style.cssText = 'position:fixed;z-index:99999;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;max-width:min(560px,calc(100vw - 28px));padding:9px 14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 8px 26px rgba(0,0,0,.22);font:500 12px/1.5 Inter, sans-serif;pointer-events:none;backdrop-filter:blur(10px)';
           hud.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#22c55e;flex:none"></span><span id="replikOrbitHudText"></span>';
           document.body.appendChild(hud);
+          window.REPLIK_ORBIT_HUD = (message, visible = true) => {
+            const textNode = document.getElementById('replikOrbitHudText');
+            if (textNode) textNode.textContent = String(message || '');
+            hud.style.display = visible ? 'flex' : 'none';
+          };
         }
         const hudText = document.getElementById('replikOrbitHudText');
         if (hudText) hudText.textContent = isFa ? 'ORBIT آماده است؛ برای فعال‌کردن کنترل و میکروفون از تنظیمات اقدام کن.' : 'ORBIT is ready. Enable control and microphone from Settings.';
