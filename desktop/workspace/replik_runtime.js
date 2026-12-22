@@ -530,12 +530,12 @@
           e.stopPropagation();
           const act = btn.getAttribute('data-profile-act');
           setProfileMenuOpen(false);
-          if (act === 'plus') showToast('Plus trial available — upgrade anytime');
+          if (act === 'plus') openSettingsTab('account');
           else if (act === 'personalization') openSettingsTab('personalization');
           else if (act === 'profile' || act === 'account') openSettingsTab('account');
           else if (act === 'settings') openSettingsTab('general');
           else if (act === 'help') showToast('Shortcuts: ⌘K Search • ⌘, Settings • ⌃Space ORBIT');
-          else if (act === 'logout') showToast('Sign-out is not connected to an account session yet.');
+          else if (act === 'logout') { if (typeof Auth !== 'undefined' && typeof Auth.logout === 'function') Auth.logout(); else showToast('Sign-out is unavailable in this runtime.'); }
         });
 
         profileTrigger.addEventListener('keydown', (e) => {
@@ -1875,11 +1875,25 @@
               <div><div class="setting-label">MCP Servers</div><div class="setting-desc">Connect custom Model Context Protocol tools</div></div>
               <button class="connector-btn ${s.connectors.mcp ? 'connected' : ''}" type="button" data-conn="mcp">${s.connectors.mcp ? 'Configured' : 'Configure'}</button>
             </div>`;
-        } else {
+        } else if (tab === 'account') {
           settingsBody.innerHTML = `
             <div class="setting-row">
-              <div><div class="setting-label">Egop Gogo-job</div><div class="setting-desc">REPLIK REPLIK Workspace • Free Plan</div></div>
-              <span class="status-chip">Active</span>
+              <div><div class="setting-label">Account profile</div><div class="setting-desc" id="accountProfileStatus">Loading your profile…</div></div>
+              <span class="status-chip" id="accountRoleBadge">Checking</span>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Name</div><div class="setting-desc" id="accountUserName">—</div></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Email</div><div class="setting-desc" id="accountUserEmail">—</div></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Plan management</div><div class="setting-desc" id="accountPlanStatus">Subscription and billing management are not connected to this workspace yet.</div></div>
+              <span class="status-chip">Unavailable</span>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Refresh account</div><div class="setting-desc">Load the latest account details from REPLIK.</div></div>
+              <button class="connector-btn" type="button" id="accountRefreshBtn">Refresh</button>
             </div>
             <div class="setting-row">
               <div><div class="setting-label">Clear recent chats</div><div class="setting-desc">Remove conversation history from sidebar</div></div>
@@ -1888,6 +1902,10 @@
             <div class="setting-row">
               <div><div class="setting-label">Reset settings to defaults</div><div class="setting-desc">Restore default theme, model, and sandbox preferences</div></div>
               <button class="connector-btn" type="button" id="resetSettingsBtn">Reset</button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Sign out</div><div class="setting-desc">Sign out of this REPLIK desktop session.</div></div>
+              <button class="connector-btn" type="button" id="accountLogoutBtn">Sign out</button>
             </div>
             <div class="setting-row">
               <div><div class="setting-label">ORBIT Shortcut</div><div class="setting-desc">Launch live voice + screen-vision HUD</div></div>
@@ -1901,12 +1919,37 @@
               <div><div class="setting-label">Toggle Sidebar</div><div class="setting-desc">Collapse or expand navigation</div></div>
               <span class="popover-item-sub">⌘ B</span>
             </div>`;
-          el('clearRecentsBtn').addEventListener('click', () => {
+          const loadAccountProfile = async () => {
+            const status = el('accountProfileStatus');
+            const name = el('accountUserName');
+            const email = el('accountUserEmail');
+            const role = el('accountRoleBadge');
+            if (!status || !name || !email || !role) return;
+            status.textContent = 'Loading your profile…';
+            try {
+              if (typeof Auth === 'undefined' || typeof Auth.me !== 'function') throw new Error('Account service is unavailable.');
+              const user = await Auth.me();
+              if (!user) throw new Error('No active sign-in was found. Sign in again to load your profile.');
+              name.textContent = user.name || 'REPLIK user';
+              email.textContent = user.email || 'No email on file';
+              role.textContent = user.role || 'Account';
+              status.textContent = user.isEmailVerified ? 'Account connected · email verified' : 'Account connected';
+            } catch (error) {
+              status.textContent = error?.message || 'Could not load the account profile.';
+              role.textContent = 'Offline';
+            }
+          };
+          el('accountRefreshBtn')?.addEventListener('click', loadAccountProfile);
+          el('accountLogoutBtn')?.addEventListener('click', () => {
+            if (typeof Auth !== 'undefined' && typeof Auth.logout === 'function') Auth.logout();
+            else showToast('Sign-out is unavailable in this runtime.');
+          });
+          el('clearRecentsBtn')?.addEventListener('click', () => {
             state.recents = [];
             el('recentsList').innerHTML = '';
             showToast('Recent chats cleared');
           });
-          el('resetSettingsBtn').addEventListener('click', () => {
+          el('resetSettingsBtn')?.addEventListener('click', () => {
             try { localStorage.removeItem(PREFS_KEY); } catch (_) {}
             applyColorMode('Dark');
             applyTheme('Midnight');
@@ -1922,6 +1965,9 @@
             renderSettingsBody();
             showToast('Settings restored to defaults');
           });
+          loadAccountProfile();
+        } else {
+          settingsBody.innerHTML = '<div class="setting-desc">Choose a settings section from the sidebar.</div>';
         }
 
         // ORBIT native controls are available only in the signed desktop runtime.
