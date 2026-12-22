@@ -85,6 +85,28 @@ test("existing ORBIT HUD connects to the native session and existing microphone 
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
+test("ORBIT microphone capture requires explicit UI consent and native microphone capability", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
+  const bridge = await readFile(new URL("../desktop/orbit-bridge.js", import.meta.url), "utf8");
+  assert.match(runtime, /microphone_control/);
+  assert.match(runtime, /enableOrbitMicrophonePermission/);
+  assert.match(runtime, /disableOrbitMicrophonePermission/);
+  assert.match(runtime, /window\.confirm\(consentMessage\)/);
+  assert.match(runtime, /navigator\.mediaDevices\?\.getUserMedia/);
+  assert.match(runtime, /setPermission\('microphone_control', true\)/);
+  assert.match(runtime, /setPermission\('microphone_control', false\)/);
+  assert.match(runtime, /orbitVoiceWakeBtn/);
+  assert.match(runtime, /speechSynthesis\.speak/);
+  assert.match(bridge, /"microphone_control"/);
+  assert.match(native, /on_permission_request/);
+  assert.match(native, /PermissionKind::Microphone/);
+  assert.match(native, /state\.microphone_control/);
+  assert.match(native, /PermissionResponse::Allow/);
+  assert.match(native, /PermissionResponse::Deny/);
+  new vm.Script(runtime, { filename: "replik_runtime.js" });
+});
+
 test("Windows workspace exposes explicit ORBIT session, mouse permission, and emergency stop controls", async () => {
   const html = await readFile(workspacePath, "utf8");
   assert.match(html, /id="orbitStartBtn"/);
