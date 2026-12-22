@@ -5454,12 +5454,13 @@
         const command = (match[1] || 'help').trim().toLowerCase();
         const api = window.REPLIK_ORBIT;
         if (!api) return 'فرمان‌های ORBIT فقط در نسخه دسکتاپ REPLIK در دسترس هستند.';
-        if (command === 'help') return 'فرمان‌های ORBIT: /orbit status ، /orbit start ، /orbit pointer on ، /orbit pointer off ، /orbit stop';
+        if (command === 'help') return 'فرمان‌های ORBIT: /orbit status ، /orbit start ، /orbit apps on ، /orbit apps off ، /orbit open chrome|telegram|notepad|calculator|explorer|paint ، /orbit search عبارت ، /orbit url https://… ، /orbit pointer on/off ، /orbit stop';
         if (command === 'status') {
           const s = await api.getStatus();
           return [
             'وضعیت ORBIT:',
             'نشست: ' + (s.session_active ? 'فعال' : 'غیرفعال'),
+            'اجرای برنامه‌ها: ' + (s.app_control ? 'فعال' : 'خاموش'),
             'کنترل موس: ' + (s.pointer_control ? (s.pointer_owner === 'user' ? 'مجاز، در اختیار کاربر' : 'مجاز، در اختیار ORBIT') : 'خاموش'),
             'پیش‌نمایش صفحه: ' + (s.screen_preview ? 'فعال' : 'خاموش'),
             'توقف اضطراری: /orbit stop'
@@ -5468,6 +5469,34 @@
         if (command === 'start') {
           const s = await api.startSession();
           return s.session_active ? 'نشست ORBIT فعال شد. هیچ دسترسی‌ای به‌صورت خودکار روشن نشده است.' : 'نشست ORBIT فعال نشد.';
+        }
+        if (command === 'apps off') {
+          await api.setPermission('app_control', false);
+          return 'مجوز اجرای برنامه‌ها لغو شد.';
+        }
+        if (command === 'apps on') {
+          const s = await api.getStatus();
+          if (!s.session_active) return 'ابتدا /orbit start را اجرا کن.';
+          if (!window.confirm('اجازه می‌دهی ORBIT برنامه‌های مجاز ویندوز و نشانی‌های وب را باز کند؟')) return 'فعال‌سازی اجرای برنامه‌ها لغو شد.';
+          await api.setPermission('app_control', true);
+          return 'مجوز اجرای برنامه‌ها فعال شد.';
+        }
+        if (command.startsWith('open ')) {
+          const appId = command.slice(5).trim();
+          if (!['chrome','google','telegram','notepad','calculator','calc','explorer','paint','mspaint'].includes(appId)) return 'نام برنامه در فهرست مجاز نیست.';
+          await api.openApp(appId);
+          return 'درخواست بازکردن برنامه ارسال شد: ' + appId;
+        }
+        if (command.startsWith('search ')) {
+          const query = rawCommand.trim().replace(/^\/orbit\\s+/i, '').slice(7).trim();
+          if (!query) return 'عبارت جست‌وجو را بعد از search بنویس.';
+          await api.googleSearch(query);
+          return 'جست‌وجوی گوگل باز شد: ' + query;
+        }
+        if (command.startsWith('url ')) {
+          const url = rawCommand.trim().replace(/^\/orbit\\s+/i, '').slice(4).trim();
+          await api.openUrl(url);
+          return 'درخواست بازکردن نشانی ارسال شد.';
         }
         if (command === 'pointer off') {
           await api.setPermission('pointer_control', false);
@@ -5854,7 +5883,7 @@
             <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px;">
               <div>
                 <div class="setting-label">ORBIT Desktop Control</div>
-                <div class="setting-desc">Start a session, explicitly grant mouse control, and revoke it instantly. All permissions start disabled.</div>
+                <div class="setting-desc">Start a session, then separately allow app launching, mouse control, or screen preview. All permissions start disabled.</div>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                 <span id="orbitSessionStatus" class="status-chip" role="status">Checking desktop connection…</span>
@@ -5862,6 +5891,7 @@
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="connector-btn" type="button" id="orbitStartBtn">Start session</button>
+                <button class="connector-btn" type="button" id="orbitAppControlBtn" disabled>Enable app launching</button>
                 <button class="connector-btn" type="button" id="orbitPointerBtn" disabled>Enable mouse control</button>
                 <button class="connector-btn" type="button" id="orbitStopBtn" disabled>Emergency stop</button>
               </div>
@@ -6059,12 +6089,13 @@
         const orbitMessage = el('orbitControlMessage');
         const orbitStart = el('orbitStartBtn');
         const orbitPointer = el('orbitPointerBtn');
+        const orbitAppControl = el('orbitAppControlBtn');
         const orbitStop = el('orbitStopBtn');
         const orbitRefresh = el('orbitRefreshBtn');
         const orbitScreenButton = el('orbitScreenPreviewBtn');
         const orbitScreenStatus = el('orbitScreenPreviewStatus');
         const orbitScreenVideo = el('orbitScreenPreviewVideo');
-        if (orbitStatus && orbitMessage && orbitStart && orbitPointer && orbitStop && orbitRefresh) {
+        if (orbitStatus && orbitMessage && orbitStart && orbitPointer && orbitAppControl && orbitStop && orbitRefresh) {
           const showOrbitError = (error) => {
             orbitMessage.textContent = error?.message || String(error || 'ORBIT action failed.');
           };
@@ -6074,6 +6105,7 @@
               orbitMessage.textContent = 'Open this workspace in the REPLIK Windows desktop app to use native ORBIT controls.';
               orbitStart.disabled = true;
               orbitPointer.disabled = true;
+              orbitAppControl.disabled = true;
               orbitStop.disabled = true;
               return;
             }
@@ -6086,6 +6118,8 @@
                   : 'Session active · mouse permission off';
               orbitStart.disabled = !!status.session_active;
               orbitPointer.disabled = !status.session_active;
+              orbitAppControl.disabled = !status.session_active;
+              orbitAppControl.textContent = status.app_control ? 'Revoke app launching' : 'Enable app launching';
               orbitPointer.textContent = status.pointer_control ? 'Revoke mouse control' : 'Enable mouse control';
               orbitStop.disabled = !status.session_active && !status.enabled;
             } catch (error) {
@@ -6097,6 +6131,19 @@
             orbitStart.disabled = true;
             try { await orbitApi.startSession(); orbitMessage.textContent = 'ORBIT session started. No capability has been enabled.'; }
             catch (error) { showOrbitError(error); }
+            await refreshOrbitStatus();
+          });
+          orbitAppControl?.addEventListener('click', async () => {
+            orbitAppControl.disabled = true;
+            try {
+              const status = await orbitApi.getStatus();
+              if (!status.app_control && !window.confirm('اجازه می‌دهی ORBIT برنامه‌های مجاز ویندوز و نشانی‌های وب را باز کند؟')) {
+                orbitMessage.textContent = 'فعال‌سازی اجرای برنامه‌ها لغو شد.';
+              } else {
+                await orbitApi.setPermission('app_control', !status.app_control);
+                orbitMessage.textContent = status.app_control ? 'مجوز اجرای برنامه‌ها لغو شد.' : 'مجوز اجرای برنامه‌ها فعال شد؛ فقط برنامه‌های مجاز قابل اجرا هستند.';
+              }
+            } catch (error) { showOrbitError(error); }
             await refreshOrbitStatus();
           });
           orbitPointer?.addEventListener('click', async () => {
