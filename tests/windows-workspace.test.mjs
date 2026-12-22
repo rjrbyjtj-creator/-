@@ -75,16 +75,16 @@ test("Windows workspace sends text to the authenticated REPLIK chat API", async 
 });
 
 test("Windows chat exposes approval-gated pointer proposals with display and ownership checks", async () => {
-  const html = await readFile(workspacePath, "utf8");
-  assert.match(html, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
-  assert.match(html, /orbitActionMode: true/);
-  assert.match(html, /orbitAppMode: true/);
-  assert.match(html, /function renderOrbitActionProposal\(proposal\)/);
-  assert.match(html, /data\.orbitActionProposal/);
-  assert.match(html, /این فقط پیشنهاد است و هنوز اجرا نشده/);
-  const start = html.indexOf("function renderOrbitActionProposal(proposal)");
-  const end = html.indexOf("async function sendMessage()", start);
-  const renderer = html.slice(start, end);
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
+  assert.match(runtime, /orbitActionMode: true/);
+  assert.match(runtime, /orbitAppMode: true/);
+  assert.match(runtime, /function renderOrbitActionProposal\(proposal\)/);
+  assert.match(runtime, /data\.orbitActionProposal/);
+  assert.match(runtime, /این فقط پیشنهاد است و هنوز اجرا نشده/);
+  const start = runtime.indexOf("function renderOrbitActionProposal(proposal)");
+  const end = runtime.indexOf("async function sendMessage()", start);
+  const renderer = runtime.slice(start, end);
   assert.match(renderer, /movePointerRelative\(proposal\.x, proposal\.y\)/);
   assert.match(renderer, /clickPrimary\(\)/);
   assert.match(renderer, /pointer_owner !== 'orbit'/);
