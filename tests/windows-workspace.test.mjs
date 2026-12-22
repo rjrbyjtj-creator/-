@@ -27,6 +27,17 @@ test("Windows desktop build installs the supplied design and local Skydive image
   assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.png"\)/);
 });
 
+test("Windows workspace exposes explicit ORBIT session, mouse permission, and emergency stop controls", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /id="orbitStartBtn"/);
+  assert.match(html, /id="orbitPointerBtn"/);
+  assert.match(html, /id="orbitStopBtn"/);
+  assert.match(html, /startSession\(\)/);
+  assert.match(html, /setPermission\('pointer_control'/);
+  assert.match(html, /stopAll\(\)/);
+  assert.match(html, /All permissions start disabled/);
+});
+
 test("Windows workspace sends text to the authenticated REPLIK chat API", async () => {
   const html = await readFile(workspacePath, "utf8");
   const start = html.indexOf("async function sendMessage()");
