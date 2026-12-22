@@ -6171,12 +6171,13 @@
         const orbitStart = el('orbitStartBtn');
         const orbitPointer = el('orbitPointerBtn');
         const orbitAppControl = el('orbitAppControlBtn');
+        const orbitBrowserControl = el('orbitBrowserControlBtn');
         const orbitStop = el('orbitStopBtn');
         const orbitRefresh = el('orbitRefreshBtn');
         const orbitScreenButton = el('orbitScreenPreviewBtn');
         const orbitScreenStatus = el('orbitScreenPreviewStatus');
         const orbitScreenVideo = el('orbitScreenPreviewVideo');
-        if (orbitStatus && orbitMessage && orbitStart && orbitPointer && orbitAppControl && orbitStop && orbitRefresh) {
+        if (orbitStatus && orbitMessage && orbitStart && orbitPointer && orbitAppControl && orbitBrowserControl && orbitStop && orbitRefresh) {
           const showOrbitError = (error) => {
             orbitMessage.textContent = error?.message || String(error || 'ORBIT action failed.');
           };
@@ -6187,6 +6188,7 @@
               orbitStart.disabled = true;
               orbitPointer.disabled = true;
               orbitAppControl.disabled = true;
+              orbitBrowserControl.disabled = true;
               orbitStop.disabled = true;
               return;
             }
@@ -6201,6 +6203,8 @@
               orbitPointer.disabled = !status.session_active;
               orbitAppControl.disabled = !status.session_active;
               orbitAppControl.textContent = status.app_control ? 'Revoke app launching' : 'Enable app launching';
+              orbitBrowserControl.disabled = !status.session_active;
+              orbitBrowserControl.textContent = status.browser_control ? 'Revoke browser control' : 'Enable browser control';
               orbitPointer.textContent = status.pointer_control ? 'Revoke mouse control' : 'Enable mouse control';
               orbitStop.disabled = !status.session_active && !status.enabled;
             } catch (error) {
@@ -6223,6 +6227,19 @@
               } else {
                 await orbitApi.setPermission('app_control', !status.app_control);
                 orbitMessage.textContent = status.app_control ? 'مجوز اجرای برنامه‌ها لغو شد.' : 'مجوز اجرای برنامه‌ها فعال شد؛ فقط برنامه‌های مجاز قابل اجرا هستند.';
+              }
+            } catch (error) { showOrbitError(error); }
+            await refreshOrbitStatus();
+          });
+          orbitBrowserControl?.addEventListener('click', async () => {
+            orbitBrowserControl.disabled = true;
+            try {
+              const status = await orbitApi.getStatus();
+              if (!status.browser_control && !window.confirm('اجازه می‌دهی ORBIT در Chrome اختصاصی خود تب‌ها و عناصر قابل‌مشاهده را بررسی کند و در کادرهای متنی تایپ کند؟ ORBIT بدون تأیید جداگانه هیچ پیامی ارسال یا فرمی را ثبت نمی‌کند.')) {
+                orbitMessage.textContent = 'فعال‌سازی کنترل مرورگر لغو شد.';
+              } else {
+                await orbitApi.setPermission('browser_control', !status.browser_control);
+                orbitMessage.textContent = status.browser_control ? 'مجوز کنترل مرورگر لغو شد.' : 'مجوز کنترل مرورگر فعال شد.';
               }
             } catch (error) { showOrbitError(error); }
             await refreshOrbitStatus();
