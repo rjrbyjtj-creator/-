@@ -187,7 +187,7 @@ pub(crate) fn navigate(target_id: &str, url: &str) -> Result<Value, String> {
 }
 
 pub(crate) fn inspect(target_id: &str) -> Result<Value, String> {
-    let expression = r#"(() => { const textSelector='input:not([type]),input[type="text"],input[type="search"],input[type="email"],input[type="url"],input[type="tel"],input[type="number"],textarea,[contenteditable="true"],[role="textbox"]'; const textboxes=Array.from(document.querySelectorAll(textSelector)).filter(e => { const r=e.getBoundingClientRect(),s=getComputedStyle(e); return r.width>0 && r.height>0 && s.visibility!=='hidden' && s.display!=='none' && !e.disabled && !e.readOnly; }).slice(0,60); const nodes=Array.from(document.querySelectorAll('input,textarea,[contenteditable="true"],[role="textbox"],button,[role="button"],a')).filter(e => { const r=e.getBoundingClientRect(), s=getComputedStyle(e); return !e.matches('input[type="password"]') && r.width>0 && r.height>0 && s.visibility!=='hidden' && s.display!=='none'; }).slice(0,60); return nodes.map((e,index) => { const item={index,tag:e.tagName.toLowerCase(),role:e.getAttribute('role')||'',type:e.getAttribute('type')||'',name:(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().slice(0,120),disabled:!!e.disabled}; const textboxIndex=textboxes.indexOf(e); if(textboxIndex>=0) item.textbox_index=textboxIndex; return item; }); })()"#;
+    let expression = r#"(() => { const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';}; const textSelector='input:not([type]),input[type="text"],input[type="search"],input[type="email"],input[type="url"],input[type="tel"],input[type="number"],textarea,[contenteditable="true"],[role="textbox"]'; const textboxes=Array.from(document.querySelectorAll(textSelector)).filter(e=>visible(e)&&!e.disabled&&!e.readOnly).slice(0,60); const buttons=Array.from(document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]')).filter(e=>visible(e)&&!e.disabled).slice(0,60); const nodes=Array.from(document.querySelectorAll('input,textarea,[contenteditable="true"],[role="textbox"],button,[role="button"],a')).filter(e=>!e.matches('input[type="password"]')&&visible(e)).slice(0,60); return {page_text:(document.body?.innerText||'').replace(/\\n{3,}/g,'\\n\\n').slice(0,12000),controls:nodes.map((e,index)=>{const item={index,tag:e.tagName.toLowerCase(),role:e.getAttribute('role')||'',type:e.getAttribute('type')||'',name:(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\\s+/g,' ').slice(0,120),disabled:!!e.disabled};const ti=textboxes.indexOf(e),bi=buttons.indexOf(e);if(ti>=0)item.textbox_index=ti;if(bi>=0)item.click_index=bi;return item;})}; })()"#;
     let result = cdp(target_id, "Runtime.evaluate", json!({
         "expression": expression,
         "returnByValue": true,
@@ -210,6 +210,27 @@ pub(crate) fn fill_textbox(target_id: &str, index: usize, text: &str) -> Result<
         "awaitPromise": true
     }))?;
     Ok(result.pointer("/result/value").cloned().unwrap_or(Value::Null))
+}
+
+pub(crate) fn click_control(target_id: &str, index: usize, label: &str, confirmation: &str) -> Result<Value, String> {
+    if index > 59 || label.trim().is_empty() || label.chars().count() > 120
+        || confirmation.trim().chars().count() < 8 || confirmation.chars().count() > 500 {
+        return Err("شماره دکمه، عنوان یا خلاصه تأیید معتبر نیست.".into());
+    }
+    let label_json = serde_json::to_string(label.trim()).map_err(|error| error.to_string())?;
+    let expression = format!(
+        r#"(() => {{ const visible=e=>{{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';}}; const nodes=Array.from(document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]')).filter(e=>visible(e)&&!e.disabled); const e=nodes[{index}]; if(!e) return {{ok:false,reason:'button_not_found'}}; const actual=(e.getAttribute('aria-label')||e.innerText||e.value||e.getAttribute('title')||'').trim().replace(/\s+/g,' '); const expected={label_json}.trim().replace(/\s+/g,' '); if(actual.toLocaleLowerCase()!==expected.toLocaleLowerCase()) return {{ok:false,reason:'button_label_changed',actual:actual.slice(0,120)}}; const send=/^(send|send message|ارسال|ارسال پیام)$/i.test(actual); const risky=/(delete|remove|purchase|pay|payment|transfer|security|permission|حذف|پاک کردن|خرید|پرداخت|انتقال|امنیت|مجوز)/i.test(actual); if(risky&&!send) return {{ok:false,reason:'restricted_button'}}; e.scrollIntoView({{block:'center',inline:'center'}}); const r=e.getBoundingClientRect(); return {{ok:true,x:r.left+r.width/2,y:r.top+r.height/2,label:actual,send}}; }})()"#
+    );
+    let inspected = cdp(target_id, "Runtime.evaluate", json!({"expression": expression, "returnByValue": true}))?;
+    let value = inspected.pointer("/result/value").cloned().unwrap_or(Value::Null);
+    if value.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Ok(value);
+    }
+    let x = value.get("x").and_then(Value::as_f64).ok_or_else(|| "مختصات دکمه معتبر نیست.".to_string())?;
+    let y = value.get("y").and_then(Value::as_f64).ok_or_else(|| "مختصات دکمه معتبر نیست.".to_string())?;
+    cdp(target_id, "Input.dispatchMouseEvent", json!({"type":"mousePressed","x":x,"y":y,"button":"left","clickCount":1}))?;
+    cdp(target_id, "Input.dispatchMouseEvent", json!({"type":"mouseReleased","x":x,"y":y,"button":"left","clickCount":1}))?;
+    Ok(json!({"ok":true,"clicked":value.get("label").cloned().unwrap_or(Value::Null),"send_button":value.get("send").and_then(Value::as_bool).unwrap_or(false),"confirmation_required":confirmation.trim()}))
 }
 
 #[cfg(test)]
