@@ -174,7 +174,13 @@ fn cdp(target_id: &str, method: &str, params: Value) -> Result<Value, String> {
 
 fn safe_url(url: &str) -> bool {
     let lower = url.trim().to_ascii_lowercase();
-    (lower.starts_with("https://") || lower.starts_with("http://"))
+    let Some((scheme, remainder)) = lower.split_once("://") else { return false; };
+    if scheme != "http" && scheme != "https" { return false; }
+    let authority = remainder.split(|c| matches!(c, '/' | '?' | '#')).next().unwrap_or("");
+    !authority.is_empty()
+        && !authority.starts_with(':')
+        && !authority.ends_with(':')
+        && !authority.contains('@')
         && !url.chars().any(|c| c.is_control() || matches!(c, '\\' | ' ' | '"' | '<' | '>' | '|'))
 }
 
@@ -269,6 +275,9 @@ mod tests {
         assert!(safe_url("https://web.telegram.org/"));
         assert!(safe_url("http://localhost:3000"));
         assert!(!safe_url("javascript:alert(1)"));
+        assert!(!safe_url("https://"));
+        assert!(!safe_url("https://?q=empty-host"));
+        assert!(!safe_url("https://user@example.com"));
         assert!(!safe_url("https://example.com/path with spaces"));
         assert!(!safe_url("https://example.com/\" onclick=\"x"));
         assert!(!safe_url("https://example.com\\path"));
