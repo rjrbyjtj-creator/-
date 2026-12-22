@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-test("ORBIT AudioWorklet emits continuous 16 kHz PCM16 frames at 20 ms", async () => {
+async function loadProcessor(sampleRate, frames) {
   const source = await readFile(new URL("../desktop/orbit-audio-worklet.js", import.meta.url), "utf8");
-  const frames = [];
   let ProcessorClass = null;
 
   class AudioWorkletProcessorMock {
@@ -22,7 +21,7 @@ test("ORBIT AudioWorklet emits continuous 16 kHz PCM16 frames at 20 ms", async (
 
   vm.runInNewContext(source, {
     AudioWorkletProcessor: AudioWorkletProcessorMock,
-    sampleRate: 48000,
+    sampleRate,
     registerProcessor(name, ctor) {
       assert.equal(name, "replik-orbit-pcm16");
       ProcessorClass = ctor;
@@ -32,7 +31,12 @@ test("ORBIT AudioWorklet emits continuous 16 kHz PCM16 frames at 20 ms", async (
   }, { filename: "orbit-audio-worklet.js" });
 
   assert.equal(typeof ProcessorClass, "function");
-  const processor = new ProcessorClass();
+  return new ProcessorClass();
+}
+
+test("ORBIT AudioWorklet emits exact 20 ms PCM16 frames at 48 kHz", async () => {
+  const frames = [];
+  const processor = await loadProcessor(48000, frames);
   const inputBlock = new Float32Array(128).fill(0.5);
   const outputBlock = new Float32Array(128);
 
@@ -47,4 +51,24 @@ test("ORBIT AudioWorklet emits continuous 16 kHz PCM16 frames at 20 ms", async (
 
   processor.port.onmessage({ data: { type: "stop" } });
   assert.equal(processor.process([[inputBlock]], [[outputBlock]]), false);
+});
+
+test("ORBIT AudioWorklet keeps frame cadence at 44.1 kHz with a partial final block", async () => {
+  const frames = [];
+  const processor = await loadProcessor(44100, frames);
+  const totalSamples = 44100;
+  let processedSamples = 0;
+
+  while (processedSamples < totalSamples) {
+    const blockLength = Math.min(128, totalSamples - processedSamples);
+    const inputBlock = new Float32Array(blockLength).fill(0.25);
+    const outputBlock = new Float32Array(blockLength);
+    assert.equal(processor.process([[inputBlock]], [[outputBlock]]), true);
+    processedSamples += blockLength;
+  }
+
+  assert.equal(processedSamples, totalSamples);
+  assert.equal(frames.length, 50);
+  assert.ok(frames.every(frame => frame.length === 320));
+  assert.ok(frames.flatMap(frame => Array.from(frame)).every(sample => sample >= 8190 && sample <= 8194));
 });
