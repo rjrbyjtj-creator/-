@@ -1409,11 +1409,24 @@
               const status = await api.getStatus();
               const isBrowserAction = proposal.action.startsWith('browser_');
               const isPointerAction = proposal.action === 'move_pointer' || proposal.action === 'click_primary';
-              if (!status.session_active || (isPointerAction ? (!status.pointer_control || status.pointer_owner !== 'orbit') : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست یا مجوز موس فعال نیست، یا کنترل در اختیار کاربر است.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
+              if (!status.session_active || (isPointerAction ? !status.pointer_control : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست یا مجوز موس فعال نیست.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
               const approvalText = [action.textContent, reason.textContent, confirmation.textContent].filter(Boolean).join('\n');
               if (!window.confirm('این اقدام را با جزئیات زیر اجرا کنم؟\n\n' + approvalText)) throw new Error('اجرای پیشنهاد لغو شد.');
               let result = null;
               if (isPointerAction) {
+                // The approval button and confirmation dialog are physical user
+                // input, so the native hook deliberately hands the pointer to
+                // the user. Wait for the configured idle hand-back instead of
+                // rejecting every approved pointer action immediately.
+                const handBackDeadline = Date.now() + 7000;
+                let pointerStatus = await api.getStatus();
+                while (pointerStatus.session_active && pointerStatus.pointer_control && pointerStatus.pointer_owner !== 'orbit' && Date.now() < handBackDeadline) {
+                  await new Promise(resolve => setTimeout(resolve, 120));
+                  pointerStatus = await api.getStatus();
+                }
+                if (!pointerStatus.session_active || !pointerStatus.pointer_control || pointerStatus.pointer_owner !== 'orbit') {
+                  throw new Error('کنترل موس هنوز در اختیار کاربر است. پس از تأیید، موس و صفحه‌کلید را حدود دو ثانیه رها کن و دوباره تلاش کن.');
+                }
                 if (!Number.isInteger(proposal.x) || !Number.isInteger(proposal.y) || proposal.x < 0 || proposal.x > 1000 || proposal.y < 0 || proposal.y > 1000) throw new Error('مختصات هدف معتبر نیست؛ مدل باید x و y عدد صحیح بین ۰ تا ۱۰۰۰ ارائه کند.');
                 if (!orbitScreenStream || orbitScreenCaptureSurface !== 'monitor') throw new Error('برای کنترل نشانگر، پیش‌نمایش یک نمایشگر کامل را از تنظیمات ORBIT فعال کن؛ ضبط پنجره یا تب پشتیبانی نمی‌شود.');
                 const video = el('orbitScreenPreviewVideo');
