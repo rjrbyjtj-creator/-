@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ORBIT · Desktop HUD</title>
+<style>
+:root{color-scheme:dark;font-family:Segoe UI,Tahoma,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent}
+body{padding:7px}
+.panel{width:100%;height:100%;border:1px solid rgba(255,255,255,.16);border-radius:17px;background:rgba(24,27,34,.96);box-shadow:0 10px 32px rgba(0,0,0,.35);color:#f4f4f5;padding:12px 14px;display:flex;flex-direction:column;gap:9px}
+.header{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:24px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:750;font-size:13px;letter-spacing:.2px}
+.dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.12)}
+.status{font-size:12px;color:#d4d4d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.45}
+.actions{display:flex;align-items:center;gap:7px}
+button{font:inherit;border:1px solid rgba(255,255,255,.14);border-radius:9px;padding:6px 10px;background:rgba(255,255,255,.07);color:#f4f4f5;font-size:11px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.14)}
+button:focus-visible{outline:2px solid #fb923c;outline-offset:2px}
+.stop{background:rgba(239,68,68,.16);border-color:rgba(248,113,113,.36);color:#fecaca}
+.open{background:rgba(251,146,60,.16);border-color:rgba(251,146,60,.35);color:#fed7aa}
+.spacer{flex:1}
+#message{font-size:11px;color:#a1a1aa;line-height:1.3}
+</style>
+</head>
+<body>
+<main class="panel">
+  <div class="header" data-tauri-drag-region>
+    <div class="brand"><span class="dot" aria-hidden="true"></span><span>ORBIT · دستیار دسکتاپ REPLIK</span></div>
+    <div class="spacer"></div>
+    <button id="hide" type="button" title="پنهان‌کردن پنل">×</button>
+  </div>
+  <div id="status" class="status" role="status" aria-live="polite">ORBIT آماده است.</div>
+  <div class="header">
+    <span id="message">برای توقف فوری، دکمه توقف را بزن.</span>
+    <div class="actions">
+      <button id="open" class="open" type="button">بازکردن REPLIK</button>
+      <button id="stop" class="stop" type="button">توقف ORBIT</button>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const invoke = window.__TAURI__?.core?.invoke;
+  const listen = window.__TAURI__?.event?.listen;
+  const status = document.getElementById('status');
+  const message = document.getElementById('message');
+  const call = async (name, args) => {
+    if (typeof invoke !== 'function') throw new Error('اتصال بومی ORBIT در دسترس نیست.');
+    return invoke(name, args);
+  };
+  if (typeof listen === 'function') {
+    void listen('orbit-hud-status', event => {
+      status.textContent = String(event.payload || '').slice(0, 240);
+    });
+  }
+  document.getElementById('hide').addEventListener('click', async () => {
+    try { await call('orbit_hud_set_state', { visible: false, statusText: status.textContent }); }
+    catch (error) { message.textContent = error?.message || String(error); }
+  });
+  document.getElementById('open').addEventListener('click', async () => {
+    try { await call('orbit_hud_show_main'); }
+    catch (error) { message.textContent = error?.message || String(error); }
+  });
+  document.getElementById('stop').addEventListener('click', async () => {
+    const button = document.getElementById('stop');
+    button.disabled = true;
+    message.textContent = 'در حال آزادسازی منابع ORBIT…';
+    try {
+      await call('orbit_hud_emergency_stop');
+      status.textContent = 'ORBIT متوقف شد';
+      message.textContent = 'میکروفون، نمایشگر، موس و مرورگر ORBIT متوقف شدند.';
+    } catch (error) {
+      message.textContent = error?.message || String(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
