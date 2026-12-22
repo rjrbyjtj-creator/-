@@ -51,7 +51,8 @@
         openrouter: { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra', provider: 'OpenRouter' },
         cloudflare: { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash', provider: 'Cloudflare' },
         huggingface: { id: 'meta-llama/Llama-3.3-70B-Instruct', label: 'Llama 3.3 70B', provider: 'Hugging Face' },
-        coarena: { id: 'gemini-3-8-flash', label: 'Gemini 3.8 Flash', provider: 'CoArena' }
+        coarena: { id: 'gemini-3-8-flash', label: 'Gemini 3.8 Flash', provider: 'CoArena' },
+        custom: { id: 'local-model', label: 'Custom Model', provider: 'Custom API' }
       };
       const el = (id) => document.getElementById(id);
       const sidebar = el('sidebar');
@@ -461,7 +462,7 @@
           const provider = btn.getAttribute('data-model');
           if (!modelCatalog[provider]) return;
           state.model = provider;
-          state.modelId = btn.getAttribute('data-model-id') || modelCatalog[provider].id;
+          state.modelId = provider === 'custom' ? (state.model === 'custom' ? state.modelId : modelCatalog.custom.id) : (btn.getAttribute('data-model-id') || modelCatalog[provider].id);
           state.modelLabel = btn.getAttribute('data-model-label') || modelCatalog[provider].label;
           state.effort = btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -1526,7 +1527,7 @@
           const parsed = JSON.parse(raw);
           const savedProvider = modelCatalog[parsed.model] ? parsed.model : 'gemini';
           state.model = savedProvider;
-          state.modelId = modelCatalog[savedProvider].id;
+          state.modelId = savedProvider === 'custom' && typeof parsed.modelId === 'string' && parsed.modelId.trim() ? parsed.modelId.trim().slice(0, 160) : modelCatalog[savedProvider].id;
           state.modelLabel = modelCatalog[savedProvider].label;
           state.effort = modelCatalog[savedProvider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -1691,12 +1692,17 @@
                 <option value="openrouter" ${state.model === 'openrouter' ? 'selected' : ''}>OpenRouter · Nemotron 3 Ultra</option>
                 <option value="cloudflare" ${state.model === 'cloudflare' ? 'selected' : ''}>Cloudflare · GLM 4.7 Flash</option>
                 <option value="huggingface" ${state.model === 'huggingface' ? 'selected' : ''}>Hugging Face · Llama 3.3 70B</option>
+                <option value="custom" ${state.model === 'custom' ? 'selected' : ''}>Custom / Self-hosted API</option>
                 <option value="coarena" ${state.model === 'coarena' ? 'selected' : ''}>CoArena · Gemini 3.8 Flash</option>
               </select>
             </div>
+            <div class="setting-row" style="flex-direction:column;align-items:stretch;">
+              <div><div class="setting-label">Custom model ID</div><div class="setting-desc">نام دقیق مدل روی سرور سازگار با OpenAI API؛ آدرس و کلید دسترسی فقط در تنظیمات سرور قرار می‌گیرند.</div></div>
+              <input class="setting-select" id="customModelIdInput" type="text" maxlength="160" value="${state.model === 'custom' ? state.modelId.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') : modelCatalog.custom.id}" placeholder="مثلاً Qwen3-235B-A22B-Instruct" />
+            </div>
             <div class="setting-row">
               <div><div class="setting-label">Provider availability</div><div class="setting-desc">Availability depends on the API credentials configured on the server.</div></div>
-              <span class="status-chip">Server managed</span>
+              <span class="status-chip">Server managed · API key stays private</span>
             </div>`;
         } else if (tab === 'approval') {
           settingsBody.innerHTML = `
@@ -1978,11 +1984,19 @@
         if (mModel) mModel.addEventListener('change', () => {
           const provider = modelCatalog[mModel.value] ? mModel.value : 'gemini';
           state.model = provider;
-          state.modelId = modelCatalog[provider].id;
+          state.modelId = provider === 'custom' ? (state.model === 'custom' ? state.modelId : modelCatalog.custom.id) : modelCatalog[provider].id;
           state.modelLabel = modelCatalog[provider].label;
           state.effort = modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
           el('modelEffort').textContent = state.effort;
+          savePrefs();
+        });
+
+        const customModelInput = el('customModelIdInput');
+        if (customModelInput) customModelInput.addEventListener('change', () => {
+          const modelId = customModelInput.value.trim().slice(0, 160);
+          if (!modelId || /[\r\n]/.test(modelId)) { showToast('Custom model ID is invalid'); return; }
+          if (state.model === 'custom') state.modelId = modelId;
           savePrefs();
         });
 
