@@ -2,7 +2,7 @@
 //! The hook exists only while the user has explicitly enabled pointer_control.
 
 use std::{
-    sync::{mpsc::{sync_channel, SyncSender, TryRecvError}, Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}},
+    sync::{mpsc::{sync_channel, SyncSender, TryRecvError}, Arc, Mutex, OnceLock, atomic::{AtomicBool, AtomicU64, Ordering}},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -20,8 +20,24 @@ use windows_sys::Win32::{
 };
 
 use super::OrbitState;
+use tauri::{AppHandle, Emitter};
 
 static ACTIVITY_SENDER: OnceLock<Mutex<Option<SyncSender<()>>>> = OnceLock::new();
+static HUMAN_OVERRIDE_ACTIVE: AtomicBool = AtomicBool::new(false);
+static HUMAN_INPUT_EPOCH: AtomicU64 = AtomicU64::new(0);
+static PROCESSED_INPUT_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+fn override_gate_is_active(active: bool, input_epoch: u64, processed_epoch: u64) -> bool {
+    active || input_epoch != processed_epoch
+}
+
+pub(crate) fn human_override_active() -> bool {
+    override_gate_is_active(
+        HUMAN_OVERRIDE_ACTIVE.load(Ordering::Acquire),
+        HUMAN_INPUT_EPOCH.load(Ordering::Acquire),
+        PROCESSED_INPUT_EPOCH.load(Ordering::Acquire),
+    )
+}
 
 fn sender_slot() -> &'static Mutex<Option<SyncSender<()>>> {
     ACTIVITY_SENDER.get_or_init(|| Mutex::new(None))
@@ -44,6 +60,9 @@ unsafe extern "system" fn low_level_mouse_proc(code: i32, w_param: WPARAM, l_par
     if code >= 0 {
         let event = &*(l_param as *const MSLLHOOKSTRUCT);
         if is_human_mouse_activity(w_param as u32, event.flags) {
+            // Set the lock-free action gate before notifying the state worker.
+            HUMAN_INPUT_EPOCH.fetch_add(1, Ordering::AcqRel);
+            HUMAN_OVERRIDE_ACTIVE.store(true, Ordering::Release);
             if let Ok(slot) = sender_slot().lock() {
                 if let Some(sender) = slot.as_ref() {
                     // Coalesce bursts: one pending event is enough to yield ownership.
@@ -61,7 +80,10 @@ pub(crate) struct MouseHookHandle {
 }
 
 impl MouseHookHandle {
-    pub(crate) fn start(state: Arc<Mutex<OrbitState>>) -> Result<Self, String> {
+    pub(crate) fn start(state: Arc<Mutex<OrbitState>>, app: AppHandle) -> Result<Self, String> {
+        HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
+        let current_epoch = HUMAN_INPUT_EPOCH.load(Ordering::Acquire);
+        PROCESSED_INPUT_EPOCH.store(current_epoch, Ordering::Release);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
         let (ready_tx, ready_rx) = sync_channel::<Result<(), String>>(1);
@@ -103,13 +125,37 @@ impl MouseHookHandle {
 
                     loop {
                         match activity_rx.try_recv() {
-                            Ok(()) => if let Ok(mut current) = state.lock() { current.note_human_input(); },
+                            Ok(()) => {
+                                // Snapshot before updating state. Any event arriving after this
+                                // read remains visible as an unprocessed epoch to the action gate.
+                                let observed_epoch = HUMAN_INPUT_EPOCH.load(Ordering::Acquire);
+                                if let Ok(mut current) = state.lock() { current.note_human_input(); }
+                                PROCESSED_INPUT_EPOCH.store(observed_epoch, Ordering::Release);
+                                let _ = app.emit_to("orbit-overlay", "orbit-pointer-hide", ());
+                            },
                             Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => break,
                         }
                     }
 
                     if last_idle_check.elapsed() >= Duration::from_millis(40) {
-                        if let Ok(mut current) = state.lock() { current.resume_pointer_if_idle(); }
+                        // Never resume from a stale idle timestamp while an input notification
+                        // is still pending. The epoch comparison also catches input arriving
+                        // after this snapshot but before the ownership transition completes.
+                        let observed_epoch = HUMAN_INPUT_EPOCH.load(Ordering::Acquire);
+                        if observed_epoch == PROCESSED_INPUT_EPOCH.load(Ordering::Acquire) {
+                            if let Ok(mut current) = state.lock() {
+                                if current.resume_pointer_if_idle() {
+                                    HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
+                                    if HUMAN_INPUT_EPOCH.load(Ordering::Acquire) != observed_epoch {
+                                        HUMAN_OVERRIDE_ACTIVE.store(true, Ordering::Release);
+                                        let _ = app.emit_to("orbit-overlay", "orbit-pointer-hide", ());
+                                    } else if let Ok((x, y)) = super::orbit_pointer::cursor_position() {
+                                        let (overlay_x, overlay_y) = super::orbit_pointer::overlay_position(x, y);
+                                        let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", serde_json::json!({"x": overlay_x, "y": overlay_y}));
+                                    }
+                                }
+                            }
+                        }
                         last_idle_check = Instant::now();
                     }
                     thread::sleep(Duration::from_millis(8));
@@ -130,6 +176,7 @@ impl MouseHookHandle {
 
 impl Drop for MouseHookHandle {
     fn drop(&mut self) {
+        HUMAN_OVERRIDE_ACTIVE.store(false, Ordering::Release);
         self.stop.store(true, Ordering::Release);
         if let Some(worker) = self.thread.take() { let _ = worker.join(); }
     }
@@ -140,6 +187,13 @@ mod tests {
     use super::{is_human_mouse_activity, is_mouse_activity};
     use windows_sys::Win32::UI::WindowsAndMessaging::{LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED};
     use windows_sys::Win32::UI::WindowsAndMessaging::{WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_MOUSEWHEEL};
+
+    #[test]
+    fn unprocessed_human_input_epoch_keeps_action_gate_closed() {
+        assert!(super::override_gate_is_active(false, 8, 7));
+        assert!(super::override_gate_is_active(true, 7, 7));
+        assert!(!super::override_gate_is_active(false, 7, 7));
+    }
 
     #[test]
     fn recognizes_pointer_activity_without_treating_keyboard_as_mouse() {

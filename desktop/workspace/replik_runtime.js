@@ -1,0 +1,2043 @@
+
+    (function () {
+      const state = {
+        activeNav: 'chat',
+        selectedProject: '',
+        approval: 'Ask for approval',
+        model: 'gemini',
+        modelId: 'gemini-3.8-flash',
+        modelLabel: 'Gemini 3.8 Flash',
+        effort: 'Google',
+        planMode: false,
+        micListening: false,
+        skydiveActive: false,
+        skydiveTier: 'Default',
+        skydiveMic: true,
+        attachments: [],
+        recents: [],
+        messages: [],
+        settingsTab: 'general',
+        settings: {
+          colorMode: 'Dark',
+          theme: 'Midnight',
+          language: 'English',
+          soundEffects: true,
+          autoUpdate: true,
+          skydiveVision: true,
+          customInstructions: 'Prefer clean modular code, concise explanations, and verify tests after edits.',
+          memoryEnabled: true,
+          setupScript: 'npm install && npm run build',
+          autoCleanWorktrees: true,
+          streamResponses: true,
+          sandboxNetwork: false,
+          shellConfirm: true,
+          connectors: {
+            codexSecurity: true,
+            github: false,
+            linear: false,
+            drive: false,
+            mcp: false
+          }
+        },
+        scheduledTasks: [
+          { title: 'Daily codebase summary', desc: 'Runs every day at 09:00 AM', active: true },
+          { title: 'Dependency security audit', desc: 'Runs every Monday at 08:00 AM', active: false }
+        ]
+      };
+
+      const modelCatalog = {
+        gemini: { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', provider: 'Google' },
+        groq: { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B', provider: 'Groq' },
+        openrouter: { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra', provider: 'OpenRouter' },
+        cloudflare: { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash', provider: 'Cloudflare' },
+        huggingface: { id: 'meta-llama/Llama-3.3-70B-Instruct', label: 'Llama 3.3 70B', provider: 'Hugging Face' },
+        coarena: { id: 'gemini-3-8-flash', label: 'Gemini 3.8 Flash', provider: 'CoArena' }
+      };
+      const el = (id) => document.getElementById(id);
+      const sidebar = el('sidebar');
+      const mainArea = el('mainArea');
+      const emptyHero = el('emptyHero');
+      const chatThread = el('chatThread');
+      const subviewPanel = el('subviewPanel');
+      const composerDock = el('composerDock');
+      const composerInput = el('composerInput');
+      const composerChips = el('composerChips');
+      const fileAttachInput = el('fileAttachInput');
+      const sendIconWave = el('sendIconWave');
+      const sendIconArrow = el('sendIconArrow');
+      const settingsModal = el('settingsModal');
+      const settingsBody = el('settingsBody');
+      const settingsModalTitle = el('settingsModalTitle');
+      const searchModal = el('searchModal');
+      const searchPaletteInput = el('searchPaletteInput');
+      const searchResults = el('searchResults');
+      const profileDropdown = el('profileDropdown');
+      const composerCurtain = el('composerCurtain');
+      const curtainTitle = el('curtainTitle');
+      const curtainGrid = el('curtainGrid');
+      const skydiveHud = el('skydiveHud');
+      const skydiveBtn = el('skydiveBtn');
+      const skydivePointer = el('skydivePointer');
+      let curtainMode = null;
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const t = el('toast');
+        t.textContent = msg;
+        t.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { t.hidden = true; }, 2400);
+      }
+
+      function closeCurtain() {
+        if (!composerCurtain) return;
+        curtainMode = null;
+        composerCurtain.classList.remove('open');
+        composerCurtain.setAttribute('aria-hidden', 'true');
+        ['attachBtn', 'approvalBtn', 'chooseProjectBtn'].forEach((id) => {
+          const b = el(id);
+          if (b) b.setAttribute('aria-expanded', 'false');
+        });
+      }
+
+      function openCurtain(mode) {
+        if (curtainMode === mode && composerCurtain.classList.contains('open')) {
+          closeCurtain();
+          return;
+        }
+        closeAllDropdowns();
+        curtainMode = mode;
+
+        if (mode === 'attach') {
+          curtainTitle.textContent = 'Add to prompt';
+          curtainGrid.innerHTML = `
+            <button class="curtain-item" type="button" data-curtain-act="files">
+              <span class="curtain-item-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                <span>Upload file</span>
+              </span>
+              <span class="popover-item-sub">⌘U</span>
+            </button>
+            <button class="curtain-item" type="button" data-curtain-act="screen">
+              <span class="curtain-item-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                <span>Share screen</span>
+              </span>
+              <span class="popover-item-sub">Live</span>
+            </button>
+            <button class="curtain-item" type="button" data-curtain-act="screenshot">
+              <span class="curtain-item-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                <span>Capture screenshot</span>
+              </span>
+              <span class="popover-item-sub">⌘⇧S</span>
+            </button>
+            <button class="curtain-item" type="button" data-curtain-act="image">
+              <span class="curtain-item-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                <span>Attach image</span>
+              </span>
+              <span class="popover-item-sub">Photo</span>
+            </button>
+            <button class="curtain-item ${state.selectedProject ? 'active' : ''}" type="button" data-curtain-act="project">
+              <span class="curtain-item-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                <span>${state.selectedProject ? 'Project: ' + state.selectedProject : 'Choose project'}</span>
+              </span>
+              <span class="popover-item-sub">Folder</span>
+            </button>
+            <button class="curtain-item ${state.planMode ? 'active' : ''}" type="button" data-curtain-act="plan">
+              <span class="curtain-item-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                <span>${state.planMode ? 'Plan mode on' : 'Plan mode'}</span>
+              </span>
+              <span class="popover-item-sub">⇧Tab</span>
+            </button>
+          `;
+          el('attachBtn').setAttribute('aria-expanded', 'true');
+        } else if (mode === 'approval') {
+          curtainTitle.textContent = 'Approval policy';
+          const policies = [
+            { val: 'Ask for approval', sub: 'Default' },
+            { val: 'Auto-approve edits', sub: 'Files only' },
+            { val: 'Full Auto', sub: 'Sandboxed' }
+          ];
+          curtainGrid.innerHTML = policies.map((p) => `
+            <button class="curtain-item ${state.approval === p.val ? 'active' : ''}" type="button" data-curtain-approval="${p.val}">
+              <span>${p.val}</span>
+              <span class="popover-item-sub">${p.sub}</span>
+            </button>
+          `).join('');
+          el('approvalBtn').setAttribute('aria-expanded', 'true');
+        } else if (mode === 'project') {
+          curtainTitle.textContent = 'Choose project';
+          const projects = [
+            { val: '', label: 'No project', sub: 'Scratchpad' },
+            { val: 'replic-ai-web', label: 'replic-ai-web', sub: 'Local' },
+            { val: 'luno-assistant', label: 'luno-assistant', sub: 'GitHub' },
+            { val: '__folder__', label: '+ Add local folder...', sub: 'Browse' }
+          ];
+          curtainGrid.innerHTML = projects.map((p) => `
+            <button class="curtain-item ${p.val !== '__folder__' && state.selectedProject === p.val ? 'active' : ''}" type="button" data-curtain-project="${p.val}">
+              <span class="curtain-item-left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                <span>${p.label}</span>
+              </span>
+              <span class="popover-item-sub">${p.sub}</span>
+            </button>
+          `).join('');
+          el('chooseProjectBtn').setAttribute('aria-expanded', 'true');
+        }
+
+        curtainGrid.querySelectorAll('[data-curtain-act]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const act = btn.getAttribute('data-curtain-act');
+            if (act === 'project') {
+              openCurtain('project');
+              return;
+            }
+            closeCurtain();
+            if (act === 'files') fileAttachInput.click();
+            else if (act === 'image') el('imageAttachInput').click();
+            else if (act === 'screen') {
+              const existing = state.attachments.find((a) => a.id === 'att-screen-live');
+              if (!existing) {
+                const screenFile = registerArtifactFile({
+                  id: 'att-screen-live',
+                  name: 'WorkspaceScreen.html',
+                  icon: '🖥️',
+                  kind: 'html',
+                  badge: 'SCREEN',
+                  meta: 'Live share • 1280×884',
+                  content: '<div style="min-height:100vh;background:#0f1013;color:#f4f4f6;font-family:Inter,sans-serif;display:grid;place-items:center;padding:20px;"><div style="padding:24px 28px;border-radius:14px;background:#191a1f;border:1px solid rgba(255,255,255,0.1);text-align:center;"><div style="font-size:13px;color:#3b82f6;font-weight:600;margin-bottom:6px;">Live Screen Capture</div><div style="font-size:15px;font-weight:600;">REPLIK Workspace • 1280×884</div><div style="font-size:12px;color:#8e909e;margin-top:6px;">Ready for inspection</div></div></div>'
+                });
+                state.attachments.push(screenFile);
+                renderChips();
+              }
+              showToast('Screen sharing attached');
+            } else if (act === 'screenshot') {
+              const existing = state.attachments.find((a) => a.id === 'att-screenshot-ws');
+              if (!existing) {
+                const shotFile = registerArtifactFile({
+                  id: 'att-screenshot-ws',
+                  name: 'Workspace-Screenshot.png',
+                  icon: '📸',
+                  kind: 'html',
+                  badge: 'IMAGE',
+                  meta: 'Captured • 1280×884',
+                  content: '<div style="min-height:100vh;background:#0b0c10;color:#f4f4f6;font-family:Inter,sans-serif;padding:24px;"><div style="border-radius:14px;border:1px solid rgba(255,255,255,0.12);background:#151518;padding:20px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;"><span style="font-size:13px;font-weight:600;">Workspace Screenshot</span><span style="font-size:11px;color:#10b981;">1280×884</span></div><div style="height:140px;border-radius:10px;background:linear-gradient(135deg,#191a1f,#121826);border:1px solid rgba(255,255,255,0.08);display:grid;place-items:center;color:#a4a6b3;font-size:12px;">Captured REPLIK Viewport Preview</div></div></div>'
+                });
+                state.attachments.push(shotFile);
+                renderChips();
+              }
+              showToast('Screenshot captured & attached');
+            } else if (act === 'plan') {
+              togglePlanMode();
+            }
+          });
+        });
+
+        curtainGrid.querySelectorAll('[data-curtain-approval]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.approval = btn.getAttribute('data-curtain-approval');
+            el('approvalLabel').textContent = state.approval;
+            closeCurtain();
+          });
+        });
+
+        curtainGrid.querySelectorAll('[data-curtain-project]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const proj = btn.getAttribute('data-curtain-project');
+            closeCurtain();
+            if (proj === '__folder__') {
+              showToast('Folder picker opened');
+              return;
+            }
+            state.selectedProject = proj;
+            el('projectBar').hidden = !proj;
+            el('chooseProjectLabel').textContent = proj || 'Choose project';
+            el('chooseProjectBtn').classList.toggle('selected', Boolean(proj));
+            el('activeProjectPill').hidden = !proj;
+            el('activeProjectPillName').textContent = proj;
+            el('sidebarProjectsList').textContent = proj || 'No projects';
+            if (proj) showToast('Project selected: ' + proj);
+          });
+        });
+
+        composerCurtain.classList.add('open');
+        composerCurtain.setAttribute('aria-hidden', 'false');
+      }
+
+      function closeAllDropdowns() {
+        document.querySelectorAll('.popover-menu').forEach((m) => { m.hidden = true; });
+        if (profileDropdown) {
+          profileDropdown.classList.remove('open');
+          profileDropdown.setAttribute('aria-hidden', 'true');
+          const profBtn = el('openSettingsProfile');
+          if (profBtn) profBtn.setAttribute('aria-expanded', 'false');
+        }
+        closeCurtain();
+      }
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.popover-menu') &&
+            !e.target.closest('#profileDropdown') &&
+            !e.target.closest('#openSettingsProfile') &&
+            !e.target.closest('#composerCurtain') &&
+            !e.target.closest('#brandMenuBtn') &&
+            !e.target.closest('#notifBtn') &&
+            !e.target.closest('#attachBtn') &&
+            !e.target.closest('#chooseProjectBtn') &&
+            !e.target.closest('#approvalBtn') &&
+            !e.target.closest('#modelBtn')) {
+          closeAllDropdowns();
+        }
+      });
+
+      // Toggle Sidebar with smooth animation
+      function toggleSidebar() {
+        sidebar.classList.toggle('collapsed');
+      }
+      el('toggleSidebarBtn').addEventListener('click', toggleSidebar);
+
+      // Dropdown toggles
+      function toggleDropdown(btnId, menuId) {
+        el(btnId).addEventListener('click', (e) => {
+          e.stopPropagation();
+          const menu = el(menuId);
+          const wasHidden = menu.hidden;
+          closeAllDropdowns();
+          menu.hidden = !wasHidden;
+        });
+      }
+      toggleDropdown('brandMenuBtn', 'brandDropdown');
+      toggleDropdown('notifBtn', 'notifDropdown');
+      toggleDropdown('modelBtn', 'modelDropdown');
+
+      el('attachBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCurtain('attach');
+      });
+      el('approvalBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCurtain('approval');
+      });
+      el('chooseProjectBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCurtain('project');
+      });
+      el('curtainCloseBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeCurtain();
+      });
+
+      // Notifications mark read
+      el('markNotifReadBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        el('notifList').innerHTML = '<div class="empty-muted" style="padding:8px 9px;">All caught up</div>';
+        showToast('Notifications marked as read');
+      });
+
+      // Artifact / File Registry & Right-Side Split Panel
+      const fileRegistry = new Map();
+      let fileSeq = 1;
+      let activeArtifactId = null;
+      let activeArtifactTab = 'preview';
+
+      function formatFileSize(bytes) {
+        if (!bytes && bytes !== 0) return 'File';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      function registerArtifactFile(fileObj) {
+        const id = fileObj.id || ('file-' + (fileSeq++));
+        const record = {
+          id,
+          name: fileObj.name || 'untitled.txt',
+          icon: fileObj.icon || '📄',
+          kind: fileObj.kind || 'code',
+          badge: fileObj.badge || 'FILE',
+          meta: fileObj.meta || 'Document',
+          content: fileObj.content || '',
+          dataUrl: fileObj.dataUrl || ''
+        };
+        fileRegistry.set(id, record);
+        return record;
+      }
+
+      function attachLocalFile(file, isImage) {
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const isHtml = ext === 'html' || ext === 'htm';
+        const isMd = ext === 'md' || ext === 'markdown';
+        const isTextLike = isHtml || isMd || ['txt', 'js', 'ts', 'jsx', 'tsx', 'css', 'json', 'py', 'svg', 'csv', 'yml', 'yaml', 'xml', 'sh'].includes(ext);
+
+        const rec = registerArtifactFile({
+          name: file.name,
+          icon: isImage ? '🖼️' : '📄',
+          kind: isImage ? 'image' : (isHtml ? 'html' : (isMd ? 'markdown' : 'code')),
+          badge: isImage ? 'IMAGE' : (ext ? ext.toUpperCase() : 'FILE'),
+          meta: formatFileSize(file.size),
+          content: isImage ? ('Image file: ' + file.name + ' (' + formatFileSize(file.size) + ')') : ('Loading ' + file.name + '...')
+        });
+
+        state.attachments.push(rec);
+        renderChips();
+
+        if (isImage) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            rec.dataUrl = String(reader.result || '');
+            if (activeArtifactId === rec.id) renderArtifactBody();
+          };
+          reader.readAsDataURL(file);
+        } else if (isTextLike) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            rec.content = String(reader.result || '');
+            if (activeArtifactId === rec.id) renderArtifactBody();
+          };
+          reader.readAsText(file);
+        } else {
+          rec.content = 'Binary file: ' + file.name + '\nSize: ' + formatFileSize(file.size) + '\nType: ' + (file.type || 'application/octet-stream');
+        }
+      }
+
+      // Composer + Menu & Attachment Chips
+      function renderChips() {
+        if (state.attachments.length === 0) {
+          composerChips.hidden = true;
+          composerChips.innerHTML = '';
+          return;
+        }
+        composerChips.hidden = false;
+        composerChips.innerHTML = state.attachments.map((item, idx) =>
+          '<span class="attach-chip">' +
+            '<span>' + item.icon + ' ' + item.name.replace(/</g, '&lt;') + '</span>' +
+            '<button type="button" data-rm-chip="' + idx + '" aria-label="Remove attachment">×</button>' +
+          '</span>'
+        ).join('');
+        composerChips.querySelectorAll('[data-rm-chip]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.attachments.splice(Number(btn.getAttribute('data-rm-chip')), 1);
+            renderChips();
+          });
+        });
+      }
+
+      fileAttachInput.addEventListener('change', () => {
+        Array.from(fileAttachInput.files || []).forEach((f) => {
+          attachLocalFile(f, f.type && f.type.startsWith('image/'));
+        });
+        fileAttachInput.value = '';
+      });
+
+      el('imageAttachInput').addEventListener('change', () => {
+        Array.from(el('imageAttachInput').files || []).forEach((f) => {
+          attachLocalFile(f, true);
+        });
+        el('imageAttachInput').value = '';
+      });
+
+      document.querySelectorAll('[data-suggest]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          composerInput.value = btn.getAttribute('data-suggest');
+          composerInput.dispatchEvent(new Event('input'));
+          sendMessage();
+        });
+      });
+
+      function togglePlanMode() {
+        state.planMode = !state.planMode;
+        el('planModePill').hidden = !state.planMode;
+        showToast(state.planMode ? 'Plan mode enabled' : 'Plan mode disabled');
+      }
+      el('planModePill').addEventListener('click', togglePlanMode);
+
+      document.querySelectorAll('[data-model]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const provider = btn.getAttribute('data-model');
+          if (!modelCatalog[provider]) return;
+          state.model = provider;
+          state.modelId = btn.getAttribute('data-model-id') || modelCatalog[provider].id;
+          state.modelLabel = btn.getAttribute('data-model-label') || modelCatalog[provider].label;
+          state.effort = btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
+          el('modelName').textContent = state.modelLabel;
+          el('modelEffort').textContent = state.effort;
+          savePrefs();
+          closeAllDropdowns();
+        });
+      });
+
+      // Theme switcher (Dark/Light color mode + 4 accent palettes)
+      const themes = {
+        Midnight: { main: '#0f1013', sidebar: '#151518', surface: '#191a1f', composer: '#18191e', accent: '#3b82f6', glow: 'rgba(59, 130, 246, 0.08)', lightGlow: 'rgba(59, 130, 246, 0.06)' },
+        Nordic:   { main: '#0e141b', sidebar: '#121a24', surface: '#17212d', composer: '#161f2b', accent: '#38bdf8', glow: 'rgba(56, 189, 248, 0.09)', lightGlow: 'rgba(14, 165, 233, 0.07)' },
+        Emerald:  { main: '#0c1311', sidebar: '#111a17', surface: '#16221e', composer: '#15201c', accent: '#10b981', glow: 'rgba(16, 185, 129, 0.08)', lightGlow: 'rgba(16, 185, 129, 0.06)' },
+        Amethyst: { main: '#110f17', sidebar: '#171420', surface: '#1d1928', composer: '#1b1825', accent: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.09)', lightGlow: 'rgba(139, 92, 246, 0.07)' }
+      };
+
+      function applyTheme(name) {
+        const t = themes[name] || themes.Midnight;
+        state.settings.theme = name;
+        const isLight = state.settings.colorMode === 'Light';
+        const root = document.documentElement.style;
+        root.setProperty('--bg-shell', isLight ? '#e3e7ee' : '#09090b');
+        root.setProperty('--bg-main', isLight ? '#f4f6f9' : t.main);
+        root.setProperty('--bg-sidebar', isLight ? '#ebeff5' : t.sidebar);
+        root.setProperty('--bg-surface', isLight ? '#fafbfd' : t.surface);
+        root.setProperty('--bg-composer', isLight ? '#fafbfd' : t.composer);
+        root.setProperty('--accent-blue', t.accent);
+        root.setProperty('--accent-glow', isLight ? t.lightGlow : t.glow);
+      }
+
+      function applyColorMode(mode) {
+        const normalized = mode === 'Light' ? 'Light' : 'Dark';
+        state.settings.colorMode = normalized;
+        document.documentElement.classList.toggle('light', normalized === 'Light');
+        document.documentElement.classList.toggle('dark', normalized !== 'Light');
+        applyTheme(state.settings.theme);
+      }
+
+      // Profile Upward Curtain Drawer
+      el('openSettingsProfile').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = profileDropdown.classList.contains('open');
+        closeAllDropdowns();
+        if (!isOpen) {
+          profileDropdown.classList.add('open');
+          profileDropdown.setAttribute('aria-hidden', 'false');
+          el('openSettingsProfile').setAttribute('aria-expanded', 'true');
+        }
+      });
+
+      profileDropdown.querySelectorAll('[data-profile-act]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const act = btn.getAttribute('data-profile-act');
+          closeAllDropdowns();
+          if (act === 'plus') showToast('Plus trial available — upgrade anytime');
+          else if (act === 'personalization') openSettingsTab('personalization');
+          else if (act === 'profile' || act === 'account') openSettingsTab('account');
+          else if (act === 'settings') openSettingsTab('general');
+          else if (act === 'help') showToast('Shortcuts: ⌘K Search • ⌘, Settings • ⌃Space ORBIT');
+          else if (act === 'logout') showToast('Signed out of Egop Gogo-job');
+        });
+      });
+
+      // REPLIK ORBIT Mode (Compact Top-Center HUD)
+      function toggleORBIT(force) {
+        state.skydiveActive = typeof force === 'boolean' ? force : !state.skydiveActive;
+        skydiveHud.hidden = !state.skydiveActive;
+        skydiveBtn.classList.toggle('active', state.skydiveActive);
+        mainArea.classList.toggle('skydive-watching', state.skydiveActive && state.settings.skydiveVision);
+        if (state.skydiveActive) {
+          el('skydiveStatusText').textContent = 'Listening';
+          if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
+        } else {
+          skydivePointer.hidden = true;
+        }
+      }
+
+      skydiveBtn.addEventListener('click', () => toggleORBIT());
+      el('skydiveStopBtn').addEventListener('click', () => toggleORBIT(false));
+      if (el('skydiveUsageClose')) {
+        el('skydiveUsageClose').addEventListener('click', () => {
+          el('skydiveUsagePill').hidden = true;
+        });
+      }
+
+      // Interactive Sidebar Subviews
+      function renderSubview(nav) {
+        if (nav === 'prs') {
+          subviewPanel.innerHTML = `
+            <div class="subview-header">
+              <h2 class="subview-title">Pull requests</h2>
+              <button class="composer-pill-btn" type="button" id="backToChatBtn">Back to chat</button>
+            </div>
+            <div class="subview-grid">
+              <div class="subview-card">
+                <span class="status-chip">Ready for review</span>
+                <div class="subview-card-title">feat: add dark settings modal</div>
+                <div class="subview-card-desc">replic-ai-web • #142 opened 2h ago</div>
+                <button class="connector-btn" style="margin-top:8px;width:fit-content;" type="button" data-review-pr="Review PR #142 in replic-ai-web">Review with REPLIK</button>
+              </div>
+              <div class="subview-card">
+                <span class="status-chip">Checks passed</span>
+                <div class="subview-card-title">fix: RTL layout alignment in lobby</div>
+                <div class="subview-card-desc">luno-assistant • #89 opened yesterday</div>
+                <button class="connector-btn" style="margin-top:8px;width:fit-content;" type="button" data-review-pr="Review PR #89 in luno-assistant">Review with REPLIK</button>
+              </div>
+            </div>`;
+          subviewPanel.querySelectorAll('[data-review-pr]').forEach((b) => {
+            b.addEventListener('click', () => {
+              switchView('chat');
+              composerInput.value = b.getAttribute('data-review-pr');
+              composerInput.dispatchEvent(new Event('input'));
+              sendMessage();
+            });
+          });
+        } else if (nav === 'scheduled') {
+          subviewPanel.innerHTML = `
+            <div class="subview-header">
+              <h2 class="subview-title">Scheduled tasks</h2>
+              <button class="composer-pill-btn" type="button" id="backToChatBtn">Back to chat</button>
+            </div>
+            <div class="subview-grid">
+              ${state.scheduledTasks.map((t, i) => `
+                <div class="subview-card">
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span class="status-chip">${t.active ? 'Active' : 'Paused'}</span>
+                    <button class="toggle-switch ${t.active ? 'on' : ''}" type="button" data-sched-toggle="${i}"><span class="toggle-knob"></span></button>
+                  </div>
+                  <div class="subview-card-title">${t.title}</div>
+                  <div class="subview-card-desc">${t.desc}</div>
+                </div>
+              `).join('')}
+            </div>`;
+          subviewPanel.querySelectorAll('[data-sched-toggle]').forEach((b) => {
+            b.addEventListener('click', () => {
+              const i = Number(b.getAttribute('data-sched-toggle'));
+              state.scheduledTasks[i].active = !state.scheduledTasks[i].active;
+              renderSubview('scheduled');
+            });
+          });
+        } else if (nav === 'plugins') {
+          const items = [
+            { key: 'codexSecurity', title: 'REPLIK Security', desc: 'Scan code for vulnerabilities and remediation evidence' },
+            { key: 'github', title: 'GitHub', desc: 'Triage PRs, review diffs, and run CI checks' },
+            { key: 'linear', title: 'Linear', desc: 'Sync issues, summarize sprints, and link commits' },
+            { key: 'drive', title: 'Google Drive', desc: 'Read architecture docs and product specs' }
+          ];
+          subviewPanel.innerHTML = `
+            <div class="subview-header">
+              <h2 class="subview-title">Plugins & Integrations</h2>
+              <button class="composer-pill-btn" type="button" id="backToChatBtn">Back to chat</button>
+            </div>
+            <div class="subview-grid">
+              ${items.map((p) => {
+                const on = state.settings.connectors[p.key];
+                return `
+                  <div class="subview-card">
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                      <span class="status-chip">${on ? 'Enabled' : 'Available'}</span>
+                      <button class="connector-btn ${on ? 'connected' : ''}" type="button" data-plugin-key="${p.key}">${on ? 'Enabled' : 'Enable'}</button>
+                    </div>
+                    <div class="subview-card-title">${p.title}</div>
+                    <div class="subview-card-desc">${p.desc}</div>
+                  </div>`;
+              }).join('')}
+            </div>`;
+          subviewPanel.querySelectorAll('[data-plugin-key]').forEach((b) => {
+            b.addEventListener('click', () => {
+              const k = b.getAttribute('data-plugin-key');
+              state.settings.connectors[k] = !state.settings.connectors[k];
+              renderSubview('plugins');
+            });
+          });        } else if (nav === 'explore') {
+          const templates = [
+            { title: 'Full-stack Next.js starter', desc: 'Scaffold routes, auth, and Postgres schema', prompt: 'Scaffold a Next.js App Router starter with auth and database schema' },
+            { title: 'Automated PR reviewer', desc: 'Inspect diffs for edge cases and tests', prompt: 'Review my latest pull request for edge cases and missing tests' },
+            { title: 'REPLIK Security scan', desc: 'Audit workspace for vulnerabilities', prompt: 'Run a read-only REPLIK Security scan on this project' },
+            { title: 'Refactor & add tests', desc: 'Clean up modules and add unit coverage', prompt: 'Refactor core utilities and write unit tests' }
+          ];
+          subviewPanel.innerHTML = `
+            <div class="subview-header">
+              <h2 class="subview-title">Explore templates</h2>
+              <button class="composer-pill-btn" type="button" id="backToChatBtn">Back to chat</button>
+            </div>
+            <div class="subview-grid">
+              ${templates.map((t) => `
+                <div class="subview-card">
+                  <span class="status-chip">Template</span>
+                  <div class="subview-card-title">${t.title}</div>
+                  <div class="subview-card-desc">${t.desc}</div>
+                  <button class="connector-btn" style="margin-top:8px;width:fit-content;" type="button" data-use-tpl="${t.prompt}">Use template</button>
+                </div>
+              `).join('')}
+            </div>`;
+          subviewPanel.querySelectorAll('[data-use-tpl]').forEach((b) => {
+            b.addEventListener('click', () => {
+              switchView('chat');
+              composerInput.value = b.getAttribute('data-use-tpl');
+              composerInput.dispatchEvent(new Event('input'));
+              composerInput.focus();
+            });
+          });
+        }
+        el('backToChatBtn').addEventListener('click', () => switchView('chat'));
+      }
+
+      function switchView(nav) {
+        state.activeNav = nav;
+        document.querySelectorAll('.nav-item').forEach((n) => {
+          n.classList.toggle('active', n.getAttribute('data-nav') === nav);
+        });
+
+        if (nav === 'chat') {
+          subviewPanel.hidden = true;
+          composerDock.hidden = false;
+          const isEmpty = state.messages.length === 0;
+          mainArea.classList.toggle('is-empty-chat', isEmpty);
+          emptyHero.hidden = !isEmpty;
+          chatThread.hidden = isEmpty;
+        } else {
+          mainArea.classList.remove('is-empty-chat');
+          emptyHero.hidden = true;
+          chatThread.hidden = true;
+          composerDock.hidden = true;
+          renderSubview(nav);
+          subviewPanel.hidden = false;
+        }
+      }
+
+      document.querySelectorAll('.nav-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nav = btn.getAttribute('data-nav');
+          if (nav === 'chat' && state.activeNav === 'chat' && state.messages.length > 0) {
+            replikConversationId = null;
+            state.messages = [];
+            chatThread.innerHTML = '';
+            closeArtifactPanel();
+          }
+          switchView(nav);
+        });
+      });
+
+      // Right-Side Split-Screen Artifact / File Panel Controller
+      const artifactPanel = el('artifactPanel');
+      const artifactTitle = el('artifactTitle');
+      const artifactBadge = el('artifactBadge');
+      const artifactBody = el('artifactBody');
+      const artifactTabPreview = el('artifactTabPreview');
+      const artifactTabCode = el('artifactTabCode');
+      const artifactCopyBtn = el('artifactCopyBtn');
+      const artifactCloseBtn = el('artifactCloseBtn');
+
+      function renderArtifactBody() {
+        const file = fileRegistry.get(activeArtifactId);
+        if (!file) return;
+
+        artifactTabPreview.classList.toggle('active', activeArtifactTab === 'preview');
+        artifactTabCode.classList.toggle('active', activeArtifactTab === 'code');
+
+        if (activeArtifactTab === 'code') {
+          const pre = document.createElement('pre');
+          pre.className = 'artifact-code-view';
+          pre.textContent = file.content || ('// ' + file.name + ' (' + file.meta + ')');
+          artifactBody.innerHTML = '';
+          artifactBody.appendChild(pre);
+          return;
+        }
+
+        if (file.kind === 'image' && file.dataUrl) {
+          artifactBody.innerHTML =
+            '<div class="artifact-preview-frame" style="text-align:center;">' +
+              '<img class="artifact-image-preview" src="' + file.dataUrl + '" alt="' + file.name.replace(/"/g, '&quot;') + '" />' +
+              '<div style="margin-top:10px;font-size:12px;color:var(--text-secondary);">' + file.name.replace(/</g, '&lt;') + ' • ' + file.meta + '</div>' +
+            '</div>';
+        } else if (file.kind === 'html') {
+          const frame = document.createElement('iframe');
+          frame.className = 'artifact-preview-frame';
+          frame.style.width = '100%';
+          frame.style.height = '100%';
+          frame.style.minHeight = '420px';
+          frame.style.padding = '0';
+          frame.style.border = '1px solid var(--border-subtle)';
+          frame.setAttribute('sandbox', 'allow-scripts');
+          const rawHtml = file.content || '';
+          frame.srcdoc = /<html/i.test(rawHtml)
+            ? rawHtml
+            : ['<!doctype ht', 'ml><ht', 'ml><bo', 'dy style="margin:0;background:#0f1013;color:#f4f4f6;font-family:Inter,sans-serif;">', rawHtml, '</bo', 'dy></ht', 'ml>'].join('');
+          artifactBody.innerHTML = '';
+          artifactBody.appendChild(frame);
+        } else if (file.kind === 'markdown') {
+          const lines = (file.content || '').split('\n').map((ln) => {
+            const safe = ln.replace(/</g, '&lt;');
+            if (safe.startsWith('# ')) return '<h3 style="margin:0 0 10px;font-size:16px;">' + safe.slice(2) + '</h3>';
+            if (safe.startsWith('## ')) return '<h4 style="margin:14px 0 6px;font-size:13.5px;color:#93c5fd;">' + safe.slice(3) + '</h4>';
+            if (safe.startsWith('- ')) return '<div style="margin:4px 0;padding-left:10px;color:var(--text-secondary);">• ' + safe.slice(2) + '</div>';
+            if (!safe.trim()) return '<div style="height:8px;"></div>';
+            return '<p style="margin:0 0 8px;line-height:1.65;font-size:13px;color:var(--text-primary);">' + safe + '</p>';
+          }).join('');
+          artifactBody.innerHTML = '<div class="artifact-preview-frame">' + lines + '</div>';
+        } else {
+          const pre = document.createElement('pre');
+          pre.className = 'artifact-code-view';
+          pre.textContent = file.content || ('// ' + file.name);
+          artifactBody.innerHTML = '';
+          artifactBody.appendChild(pre);
+        }
+      }
+
+      function openArtifactPanel(fileId) {
+        const file = fileRegistry.get(fileId);
+        if (!file) return;
+        activeArtifactId = fileId;
+        activeArtifactTab = file.kind === 'code' ? 'code' : 'preview';
+        artifactTitle.textContent = file.name;
+        artifactBadge.textContent = file.badge || 'FILE';
+        artifactPanel.hidden = false;
+
+        document.querySelectorAll('.chat-file-card').forEach((card) => {
+          card.classList.toggle('active', card.getAttribute('data-file-id') === fileId);
+        });
+        renderArtifactBody();
+      }
+
+      function closeArtifactPanel() {
+        if (!artifactPanel) return;
+        artifactPanel.hidden = true;
+        activeArtifactId = null;
+        document.querySelectorAll('.chat-file-card.active').forEach((card) => card.classList.remove('active'));
+      }
+
+      if (artifactTabPreview) {
+        artifactTabPreview.addEventListener('click', () => {
+          activeArtifactTab = 'preview';
+          renderArtifactBody();
+        });
+      }
+      if (artifactTabCode) {
+        artifactTabCode.addEventListener('click', () => {
+          activeArtifactTab = 'code';
+          renderArtifactBody();
+        });
+      }
+      if (artifactCopyBtn) {
+        artifactCopyBtn.addEventListener('click', () => {
+          const file = fileRegistry.get(activeArtifactId);
+          if (!file) return;
+          const payload = file.content || file.name;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(payload).catch(() => {});
+          }
+          showToast('Copied ' + file.name);
+        });
+      }
+      if (artifactCloseBtn) {
+        artifactCloseBtn.addEventListener('click', closeArtifactPanel);
+      }
+
+      function renderFileCardsHtml(files) {
+        if (!files || !files.length) return '';
+        return '<div class="chat-files-row" dir="ltr">' + files.map((f) =>
+          '<button class="chat-file-card" type="button" data-file-id="' + f.id + '">' +
+            '<span class="chat-file-icon">' + f.icon + '</span>' +
+            '<span class="chat-file-meta">' +
+              '<span class="chat-file-name">' + f.name.replace(/</g, '&lt;') + '</span>' +
+              '<span class="chat-file-sub">' + f.badge + ' • ' + f.meta + '</span>' +
+            '</span>' +
+          '</button>'
+        ).join('') + '</div>';
+      }
+
+      function bindFileCards(container) {
+        container.querySelectorAll('.chat-file-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            const fid = card.getAttribute('data-file-id');
+            if (activeArtifactId === fid && !artifactPanel.hidden) {
+              closeArtifactPanel();
+            } else {
+              openArtifactPanel(fid);
+            }
+          });
+        });
+      }
+
+      // Composer input & send
+      composerInput.addEventListener('input', () => {
+        composerInput.style.height = 'auto';
+        composerInput.style.height = Math.min(composerInput.scrollHeight, 140) + 'px';
+        const hasText = composerInput.value.trim().length > 0;
+        sendIconWave.hidden = hasText;
+        sendIconArrow.hidden = !hasText;
+      });
+
+      const replikAvatarHtml = '<img src="./skydive-logo.png" alt="REPLIK" width="18" height="18" style="object-fit:contain;">';
+
+      const msgActionsHtml =
+        '<div class="msg-actions" dir="ltr">' +
+          '<button class="msg-action-btn" type="button" data-msg-act="copy" title="Copy" aria-label="Copy response">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' +
+          '</button>' +
+          '<button class="msg-action-btn" type="button" data-msg-act="like" title="Good response" aria-label="Good response">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>' +
+          '</button>' +
+          '<button class="msg-action-btn" type="button" data-msg-act="dislike" title="Bad response" aria-label="Bad response">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"></path></svg>' +
+          '</button>' +
+          '<button class="msg-action-btn" type="button" data-msg-act="regen" title="Regenerate" aria-label="Regenerate response">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>' +
+          '</button>' +
+        '</div>';
+
+      function bindMsgActions(bodyEl, replyText, origPrompt, origAtts) {
+        const copyBtn = bodyEl.querySelector('[data-msg-act="copy"]');
+        const likeBtn = bodyEl.querySelector('[data-msg-act="like"]');
+        const dislikeBtn = bodyEl.querySelector('[data-msg-act="dislike"]');
+        const regenBtn = bodyEl.querySelector('[data-msg-act="regen"]');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', () => {
+            const plain = bodyEl.querySelector('.msg-reply-text')?.textContent || '';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(plain).catch(() => {});
+            }
+            showToast('Copied to clipboard');
+          });
+        }
+        if (likeBtn && dislikeBtn) {
+          likeBtn.addEventListener('click', () => {
+            likeBtn.classList.toggle('active');
+            dislikeBtn.classList.remove('active');
+          });
+          dislikeBtn.addEventListener('click', () => {
+            dislikeBtn.classList.toggle('active');
+            likeBtn.classList.remove('active');
+          });
+        }
+        if (regenBtn) {
+          regenBtn.addEventListener('click', () => {
+            composerInput.value = origPrompt || '';
+            composerInput.dispatchEvent(new Event('input'));
+            sendMessage();
+          });
+        }
+      }
+
+      let replikConversationId = null;
+      let replikBusy = false;
+      let orbitBrowserContext = "";
+      const replikApi = () => {
+        if (typeof API_BASE_URL === 'undefined' || typeof Auth === 'undefined' || !Auth.get()) {
+          showToast('برای استفاده از چت ابتدا وارد حساب REPLIK شو.');
+          if (typeof Auth === 'undefined' || !Auth.get()) location.href = '/auth.html';
+          throw new Error('ورود به حساب لازم است.');
+        }
+        return API_BASE_URL;
+      };
+      function renderReplikMessage(role, text) {
+        const node = document.createElement('div');
+        if (role === 'user') {
+          node.className = 'msg-user';
+          node.dir = /[\\u0600-\\u06FF]/.test(text) ? 'rtl' : 'auto';
+          node.textContent = text;
+        } else {
+          node.className = 'msg-assistant';
+          const avatar = document.createElement('div');
+          avatar.className = 'msg-avatar';
+          avatar.innerHTML = replikAvatarHtml;
+          const body = document.createElement('div');
+          body.className = 'msg-body';
+          body.dir = /[\\u0600-\\u06FF]/.test(text) ? 'rtl' : 'auto';
+          const content = document.createElement('div');
+          content.className = 'msg-reply-text';
+          content.style.whiteSpace = 'pre-wrap';
+          content.textContent = text;
+          body.appendChild(content);
+          node.append(avatar, body);
+        }
+        chatThread.appendChild(node);
+        chatThread.scrollTop = chatThread.scrollHeight;
+      }
+      function renderReplikRecents(items) {
+        state.chatRecords = items || [];
+        state.recents = state.chatRecords.slice(0, 8).map(item => item.title || 'گفتگوی جدید');
+        const host = el('recentsList');
+        if (!host) return;
+        host.replaceChildren();
+        state.chatRecords.slice(0, 8).forEach(item => {
+          const button = document.createElement('button');
+          button.className = 'recent-item';
+          button.type = 'button';
+          button.textContent = item.title || 'گفتگوی جدید';
+          button.addEventListener('click', () => loadReplikConversation(item._id));
+          host.appendChild(button);
+        });
+      }
+      async function loadReplikHistory() {
+        try {
+          const base = replikApi();
+          const response = await fetch(base + '/ai/conversations', { headers: Auth.headers(), cache: 'no-store' });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.message || 'بارگذاری تاریخچه گفتگوها ناموفق بود.');
+          renderReplikRecents(data.conversations || []);
+        } catch (error) {
+          if (error.message !== 'ورود به حساب لازم است.') showToast(error.message || 'تاریخچه گفتگوها دریافت نشد.');
+        }
+      }
+      async function loadReplikConversation(id) {
+        if (replikBusy) return;
+        try {
+          const base = replikApi();
+          const response = await fetch(base + '/ai/conversations/' + encodeURIComponent(id), { headers: Auth.headers(), cache: 'no-store' });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.conversation) throw new Error(data.message || 'بازکردن گفتگو ناموفق بود.');
+          replikConversationId = id;
+          state.messages = [];
+          chatThread.replaceChildren();
+          (data.conversation.messages || []).forEach(message => {
+            const role = message.role === 'user' ? 'user' : 'assistant';
+            renderReplikMessage(role, message.content || '');
+            state.messages.push({ role, text: message.content || '' });
+          });
+          mainArea.classList.remove('is-empty-chat');
+          emptyHero.hidden = true;
+          chatThread.hidden = false;
+          switchView('chat');
+          showToast('گفتگو بارگذاری شد.');
+        } catch (error) { showToast(error.message || 'بارگذاری گفتگو انجام نشد.'); }
+      }
+      // Screen sharing stays local until a chat message is sent. Only one still frame is uploaded per message.
+      let orbitScreenStream = null;
+      let orbitScreenStopping = false;
+      function stopOrbitScreenPreview() {
+        const stream = orbitScreenStream;
+        orbitScreenStream = null;
+        const video = el('orbitScreenPreviewVideo');
+        if (video) { video.pause(); video.srcObject = null; video.hidden = true; }
+        const status = el('orbitScreenPreviewStatus');
+        if (status) status.textContent = 'Screen preview off';
+        const button = el('orbitScreenPreviewBtn');
+        if (button) button.textContent = 'Share screen preview';
+        if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+        const api = window.REPLIK_ORBIT;
+        if (api && !orbitScreenStopping) {
+          orbitScreenStopping = true;
+          Promise.resolve(api.setPermission('screen_preview', false)).catch(() => {}).finally(() => { orbitScreenStopping = false; });
+        }
+      }
+      async function captureOrbitScreenFrame() {
+        const video = el('orbitScreenPreviewVideo');
+        if (!orbitScreenStream || !video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
+        const scale = Math.min(1, 1280 / video.videoWidth, 720 / video.videoHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        const context = canvas.getContext('2d', { alpha: false });
+        if (!context) return null;
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.65);
+      }
+
+      async function runOrbitChatCommand(rawCommand) {
+        const match = rawCommand.trim().match(/^\/orbit(?:\s+(.*))?$/i);
+        if (!match) return null;
+        const command = (match[1] || 'help').trim().toLowerCase();
+        const api = window.REPLIK_ORBIT;
+        if (!api) return 'فرمان‌های ORBIT فقط در نسخه دسکتاپ REPLIK در دسترس هستند.';
+        if (command === 'help') return 'فرمان‌های ORBIT: /orbit status ، /orbit start ، /orbit apps on ، /orbit apps off ، /orbit open chrome|telegram|notepad|calculator|explorer|paint ، /orbit search عبارت ، /orbit url https://… ، /orbit browser start ، /orbit browser tabs ، /orbit browser inspect <tabId> ، /orbit browser go <tabId> <url> ، /orbit browser fill <tabId> <index> <text> ، /orbit pointer on/off ، /orbit stop';
+        if (command === 'status') {
+          const s = await api.getStatus();
+          return [
+            'وضعیت ORBIT:',
+            'نشست: ' + (s.session_active ? 'فعال' : 'غیرفعال'),
+            'اجرای برنامه‌ها: ' + (s.app_control ? 'فعال' : 'خاموش'),
+            'کنترل مرورگر: ' + (s.browser_control ? 'فعال' : 'خاموش'),
+            'کنترل موس: ' + (s.pointer_control ? (s.pointer_owner === 'user' ? 'مجاز، در اختیار کاربر' : 'مجاز، در اختیار ORBIT') : 'خاموش'),
+            'پیش‌نمایش صفحه: ' + (s.screen_preview ? 'فعال' : 'خاموش'),
+            'توقف اضطراری: /orbit stop'
+          ].join('\n');
+        }
+        if (command === 'start') {
+          const s = await api.startSession();
+          return s.session_active ? 'نشست ORBIT فعال شد. هیچ دسترسی‌ای به‌صورت خودکار روشن نشده است.' : 'نشست ORBIT فعال نشد.';
+        }
+        if (command === 'apps off') {
+          await api.setPermission('app_control', false);
+          return 'مجوز اجرای برنامه‌ها لغو شد.';
+        }
+        if (command === 'apps on') {
+          const s = await api.getStatus();
+          if (!s.session_active) return 'ابتدا /orbit start را اجرا کن.';
+          if (!window.confirm('اجازه می‌دهی ORBIT برنامه‌های مجاز ویندوز و نشانی‌های وب را باز کند؟')) return 'فعال‌سازی اجرای برنامه‌ها لغو شد.';
+          await api.setPermission('app_control', true);
+          return 'مجوز اجرای برنامه‌ها فعال شد.';
+        }
+        if (command.startsWith('open ')) {
+          const appId = command.slice(5).trim();
+          if (!['chrome','google','telegram','notepad','calculator','calc','explorer','paint','mspaint'].includes(appId)) return 'نام برنامه در فهرست مجاز نیست.';
+          await api.openApp(appId);
+          return 'درخواست بازکردن برنامه ارسال شد: ' + appId;
+        }
+        if (command.startsWith('search ')) {
+          const query = rawCommand.trim().replace(/^\/orbit\s+/i, '').slice(7).trim();
+          if (!query) return 'عبارت جست‌وجو را بعد از search بنویس.';
+          await api.googleSearch(query);
+          return 'جست‌وجوی گوگل باز شد: ' + query;
+        }
+        if (command.startsWith('url ')) {
+          const url = rawCommand.trim().replace(/^\/orbit\s+/i, '').slice(4).trim();
+          await api.openUrl(url);
+          return 'درخواست بازکردن نشانی ارسال شد.';
+        }
+        if (command === 'browser start') {
+          const s = await api.getStatus();
+          if (!s.session_active || !s.browser_control) return 'ابتدا نشست را فعال و مجوز مستقل کنترل مرورگر را از تنظیمات ORBIT روشن کن.';
+          await api.startBrowser();
+          return 'Chrome اختصاصی ORBIT آماده شد. این مرورگر از پروفایل جداگانه استفاده می‌کند.';
+        }
+        if (command === 'browser tabs') {
+          const tabs = await api.browserTabs();
+          return 'تب‌های Chrome:\n' + JSON.stringify(tabs, null, 2);
+        }
+        if (command.startsWith('browser inspect ')) {
+          const tabId = rawCommand.trim().split(/\s+/)[3];
+          if (!tabId) return 'شناسه تب را وارد کن: /orbit browser inspect <tabId>';
+          const controls = await api.browserInspect(tabId);
+          return 'عناصر قابل‌مشاهده صفحه (حداکثر ۶۰ مورد):\n' + JSON.stringify(controls, null, 2);
+        }
+        if (command.startsWith('browser go ')) {
+          const parts = rawCommand.trim().split(/\s+/);
+          if (parts.length < 5) return 'نشانی را کامل وارد کن: /orbit browser go <tabId> <https://...>';
+          await api.browserNavigate(parts[3], parts.slice(4).join(' '));
+          return 'درخواست جابه‌جایی تب به نشانی داده شد.';
+        }
+        if (command.startsWith('browser fill ')) {
+          const parts = rawCommand.trim().split(/\s+/);
+          if (parts.length < 6) return 'متن را کامل وارد کن: /orbit browser fill <tabId> <index> <text>';
+          const index = Number(parts[4]);
+          if (!Number.isInteger(index)) return 'شماره کادر باید عدد صحیح باشد.';
+          const result = await api.browserFillTextbox(parts[3], index, parts.slice(5).join(' '));
+          if (!result?.ok) return 'کادر متنی پیدا نشد یا قابل ویرایش نبود: ' + JSON.stringify(result);
+          return 'متن در کادر وارد شد؛ هیچ دکمه‌ای فشرده و هیچ پیامی ارسال نشد.';
+        }
+        if (command === 'pointer off') {
+          await api.setPermission('pointer_control', false);
+          return 'مجوز کنترل موس لغو شد.';
+        }
+        if (command === 'pointer on') {
+          const s = await api.getStatus();
+          if (!s.session_active) return 'ابتدا /orbit start را اجرا کن.';
+          if (!window.confirm('اجازه می‌دهی ORBIT نشانگر موس را کنترل کند؟ هر حرکت انسانی فوراً کنترل را به تو برمی‌گرداند.')) {
+            return 'فعال‌سازی کنترل موس لغو شد.';
+          }
+          await api.setPermission('pointer_control', true);
+          return 'مجوز کنترل موس فعال شد. هر زمان موس را حرکت بدهی، کنترل فوراً به تو واگذار می‌شود.';
+        }
+        if (command === 'stop') {
+          orbitBrowserContext = '';
+          stopOrbitScreenPreview();
+          await api.stopAll();
+          return 'توقف اضطراری انجام شد؛ نشست و همه مجوزهای ORBIT خاموش شدند.';
+        }
+        return 'فرمان ناشناخته است. برای راهنما /orbit help را بفرست.';
+      }
+
+      function renderOrbitActionProposal(proposal) {
+        if (!proposal || !['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) return;
+        const card = document.createElement('section');
+        card.className = 'msg-assistant';
+        card.style.cssText = 'margin:12px 0;padding:14px;border:1px solid var(--border-color,rgba(255,255,255,.16));border-radius:12px;background:var(--surface-secondary,rgba(255,255,255,.04));';
+        const title = document.createElement('strong');
+        title.textContent = 'پیشنهاد اقدام ORBIT · نیازمند بررسی';
+        const action = document.createElement('p');
+        const actionLabels = {
+          move_pointer: 'حرکت نشانگر به مختصات نسبی تصویر: ' + proposal.x + '، ' + proposal.y,
+          click_primary: 'کلیک روی هدف دیداری: ' + proposal.target,
+          open_app: 'بازکردن برنامه: ' + proposal.app_id,
+          google_search: 'جست‌وجوی گوگل: ' + proposal.query,
+          open_url: 'بازکردن نشانی: ' + proposal.url,
+          browser_start: 'راه‌اندازی Chrome اختصاصی ORBIT',
+          browser_list_tabs: 'دریافت فهرست تب‌های Chrome',
+          browser_navigate: 'رفتن به نشانی در تب ' + proposal.target_id + ': ' + proposal.url,
+          browser_inspect: 'بررسی عناصر قابل‌مشاهده تب ' + proposal.target_id,
+          browser_fill_textbox: 'واردکردن متن در کادر ' + proposal.index + ' از تب ' + proposal.target_id + ': ' + proposal.text,
+          browser_click_control: 'کلیک روی دکمه «' + proposal.label + '» در تب ' + proposal.target_id
+        };
+        action.textContent = actionLabels[proposal.action];
+        const target = document.createElement('p');
+        target.textContent = proposal.target ? 'هدف: ' + proposal.target : '';
+        const reason = document.createElement('p');
+        reason.textContent = 'دلیل: ' + proposal.reason;
+        const confirmation = document.createElement('p');
+        confirmation.textContent = proposal.confirmation ? 'خلاصه اقدام برای تأیید نهایی: ' + proposal.confirmation : '';
+        confirmation.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600;';
+        const note = document.createElement('p');
+        note.textContent = 'این فقط پیشنهاد است و هنوز اجرا نشده. برای اجرای آن باید خودت تأیید کنی.';
+        note.style.opacity = '.75';
+        card.append(title, action);
+        if (target.textContent) card.appendChild(target);
+        card.append(reason);
+        if (confirmation.textContent) card.appendChild(confirmation);
+        card.append(note);
+        if (['open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) {
+          const controls = document.createElement('div');
+          controls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
+          const approve = document.createElement('button');
+          approve.type = 'button';
+          approve.className = 'connector-btn';
+          approve.textContent = 'تأیید و اجرا';
+          const reject = document.createElement('button');
+          reject.type = 'button';
+          reject.className = 'connector-btn';
+          reject.textContent = 'رد پیشنهاد';
+          approve.addEventListener('click', async () => {
+            approve.disabled = true;
+            reject.disabled = true;
+            try {
+              const api = window.REPLIK_ORBIT;
+              const status = await api.getStatus();
+              const isBrowserAction = proposal.action.startsWith('browser_');
+              if (!status.session_active || (isBrowserAction ? !status.browser_control : !status.app_control)) throw new Error(isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
+              const approvalText = [action.textContent, reason.textContent, confirmation.textContent].filter(Boolean).join('\n');
+              if (!window.confirm('این اقدام را با جزئیات زیر اجرا کنم؟\n\n' + approvalText)) throw new Error('اجرای پیشنهاد لغو شد.');
+              let result = null;
+              if (proposal.action === 'open_app') await api.openApp(proposal.app_id);
+              else if (proposal.action === 'google_search') await api.googleSearch(proposal.query);
+              else if (proposal.action === 'open_url') await api.openUrl(proposal.url);
+              else if (proposal.action === 'browser_start') await api.startBrowser();
+              else if (proposal.action === 'browser_list_tabs') result = await api.browserTabs();
+              else if (proposal.action === 'browser_navigate') result = await api.browserNavigate(proposal.target_id, proposal.url);
+              else if (proposal.action === 'browser_inspect') result = await api.browserInspect(proposal.target_id);
+              else if (proposal.action === 'browser_fill_textbox') result = await api.browserFillTextbox(proposal.target_id, proposal.index, proposal.text);
+              else if (proposal.action === 'browser_click_control') result = await api.browserClickControl(proposal.target_id, proposal.index, proposal.label, proposal.confirmation);
+              note.textContent = result === null ? 'درخواست اجرا به Chrome ارسال شد.' : 'نتیجه: ' + JSON.stringify(result);
+              if (isBrowserAction) orbitBrowserContext = JSON.stringify({ action: proposal.action, result: result ?? { completed: true } }).slice(0, 24000);
+              if (proposal.action === 'browser_fill_textbox' && result?.ok) note.textContent += ' (متن فقط وارد شد؛ ارسال نشد.)';
+            } catch (error) {
+              note.textContent = 'اجرا انجام نشد: ' + (error?.message || String(error));
+              approve.disabled = false;
+            }
+          });
+          reject.addEventListener('click', () => {
+            approve.disabled = true;
+            reject.disabled = true;
+            note.textContent = 'پیشنهاد توسط کاربر رد شد؛ هیچ اقدامی اجرا نشد.';
+          });
+          controls.append(approve, reject);
+          card.appendChild(controls);
+        } else {
+          const note2 = document.createElement('p');
+          note2.textContent = 'اجرای تعامل دیداری هنوز فعال نیست؛ تشخیص دقیق کنترل‌ها و اتصال امن به رابط کاربری در مرحله بعد تکمیل می‌شود.';
+          card.appendChild(note2);
+        }
+        chatThread.appendChild(card);
+        chatThread.scrollTop = chatThread.scrollHeight;
+      }
+
+      async function sendMessage() {
+        const text = composerInput.value.trim();
+        const attachments = state.attachments.slice();
+        if (!text && !attachments.length) return;
+        if (attachments.length) {
+          showToast('ارسال فایل از این رابط هنوز به اتصال پیوست REPLIK وصل نشده است؛ فعلاً پیام متنی بفرست.');
+          return;
+        }
+        if (replikBusy) return;
+        if (/^\/orbit(?:\s|$)/i.test(text)) {
+          replikBusy = true;
+          state.messages.push({ role: 'user', text });
+          renderReplikMessage('user', text);
+          composerInput.value = '';
+          composerInput.style.height = 'auto';
+          mainArea.classList.remove('is-empty-chat');
+          emptyHero.hidden = true;
+          chatThread.hidden = false;
+          const pendingOrbit = document.createElement('div');
+          pendingOrbit.className = 'msg-assistant';
+          pendingOrbit.textContent = 'در حال اجرای فرمان محلی ORBIT…';
+          chatThread.appendChild(pendingOrbit);
+          el('sendBtn').disabled = true;
+          try {
+            const reply = await runOrbitChatCommand(text);
+            if (reply === null) throw new Error('فرمان ORBIT شناسایی نشد.');
+            state.messages.push({ role: 'assistant', text: reply });
+            pendingOrbit.remove();
+            renderReplikMessage('assistant', reply);
+          } catch (error) {
+            pendingOrbit.remove();
+            const reply = 'اجرای فرمان ORBIT ناموفق بود: ' + (error?.message || String(error));
+            state.messages.push({ role: 'assistant', text: reply });
+            renderReplikMessage('assistant', reply);
+          } finally {
+            replikBusy = false;
+            el('sendBtn').disabled = false;
+            composerInput.focus();
+          }
+          return;
+        }
+        let base;
+        try { base = replikApi(); } catch (_) { return; }
+        replikBusy = true;
+        const prompt = text;
+        state.messages.push({ role: 'user', text: prompt });
+        renderReplikMessage('user', prompt);
+        composerInput.value = '';
+        composerInput.style.height = 'auto';
+        mainArea.classList.remove('is-empty-chat');
+        emptyHero.hidden = true;
+        chatThread.hidden = false;
+        sendIconWave.hidden = true;
+        sendIconArrow.hidden = false;
+        const pending = document.createElement('div');
+        pending.className = 'msg-assistant';
+        pending.textContent = 'در حال دریافت پاسخ از REPLIK…';
+        chatThread.appendChild(pending);
+        chatThread.scrollTop = chatThread.scrollHeight;
+        el('sendBtn').disabled = true;
+        try {
+          let screenFrame = null;
+          let orbitActionMode = false;
+          let orbitAppMode = false;
+          let orbitBrowserMode = false;
+          if (orbitScreenStream) {
+            try { screenFrame = await captureOrbitScreenFrame(); }
+            catch (captureError) { showToast('گرفتن فریم از پیش‌نمایش صفحه ناموفق بود؛ پیام فقط متنی ارسال می‌شود.'); }
+            if (!screenFrame) showToast('فریم صفحه آماده نبود؛ پیام فقط متنی ارسال می‌شود.');
+          }
+          if (window.REPLIK_ORBIT) {
+            try {
+              const orbitStatus = await window.REPLIK_ORBIT.getStatus();
+              orbitAppMode = Boolean(orbitStatus.session_active && orbitStatus.app_control);
+              orbitBrowserMode = Boolean(orbitStatus.session_active && orbitStatus.browser_control);
+              orbitActionMode = orbitAppMode || orbitBrowserMode || Boolean(screenFrame && orbitStatus.session_active && orbitStatus.pointer_control);
+            } catch (_) { orbitActionMode = false; orbitAppMode = false; orbitBrowserMode = false; }
+          }
+          const response = await fetch(base + '/ai/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...Auth.headers() },
+            body: JSON.stringify({
+              ...(replikConversationId ? { conversationId: replikConversationId } : {}),
+              message: prompt,
+              ...(screenFrame ? { screenFrame } : {}),
+              ...(orbitActionMode ? { orbitActionMode: true } : {}),
+              ...(orbitAppMode ? { orbitAppMode: true } : {}),
+              ...(orbitBrowserMode ? { orbitBrowserMode: true } : {}),
+              ...(orbitBrowserMode && orbitBrowserContext ? { orbitBrowserContext } : {}),
+              persona: 'buddy',
+              model: state.model,
+              modelId: state.modelId,
+              localDate: new Date().toISOString().slice(0, 10),
+              timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+            })
+          });
+          let data = await response.json().catch(() => ({}));
+          if (response.status === 202 && data.jobId) {
+            const deadline = Date.now() + 570000;
+            while (Date.now() < deadline) {
+              await new Promise(resolve => setTimeout(resolve, 3000));
+              const jobResponse = await fetch(base + '/ai/jobs/' + encodeURIComponent(data.jobId), { headers: Auth.headers(), cache: 'no-store' });
+              const job = await jobResponse.json().catch(() => ({}));
+              if (!jobResponse.ok) throw new Error(job.message || 'وضعیت پاسخ دریافت نشد.');
+              if (job.status === 'failed') throw new Error(job.error || 'پردازش درخواست ناموفق بود.');
+              if (job.status === 'completed' && job.result) { data = job.result; break; }
+            }
+          }
+          if (!response.ok && response.status !== 202) throw new Error(data.message || 'ارسال پیام به REPLIK ناموفق بود.');
+          if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('پاسخ معتبری از سرور دریافت نشد.');
+          replikConversationId = data.conversationId || replikConversationId;
+          state.messages.push({ role: 'assistant', text: data.reply });
+          pending.remove();
+          renderReplikMessage('assistant', data.reply);
+          if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
+          await loadReplikHistory();
+        } catch (error) {
+          pending.remove();
+          showToast(error.message || 'ارتباط با سرویس چت برقرار نشد.');
+          state.messages.pop();
+        } finally {
+          replikBusy = false;
+          el('sendBtn').disabled = false;
+          sendIconWave.hidden = false;
+          sendIconArrow.hidden = true;
+          composerInput.focus();
+        }
+      }
+
+      el('sendBtn').addEventListener('click', sendMessage);
+      composerInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage();
+        }
+      });
+
+      // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // Mic toggle
+      el('micBtn').addEventListener('click', () => {
+        state.micListening = !state.micListening;
+        el('micBtn').classList.toggle('mic-listening', state.micListening);
+        showToast(state.micListening ? 'Listening for voice prompt...' : 'Microphone stopped');
+      });
+
+      // Search Command Palette (Chats, Files, Settings Tabs, Projects, Commands)
+      let searchActiveIdx = 0;
+      let currentSearchItems = [];
+
+      function selectProject(proj) {
+        state.selectedProject = proj;
+        el('projectBar').hidden = !proj;
+        el('chooseProjectLabel').textContent = proj || 'Choose project';
+        el('chooseProjectBtn').classList.toggle('selected', Boolean(proj));
+        el('activeProjectPill').hidden = !proj;
+        el('activeProjectPillName').textContent = proj;
+        el('sidebarProjectsList').textContent = proj || 'No projects';
+        showToast(proj ? 'Project selected: ' + proj : 'Project cleared');
+      }
+
+      function startNewChat() {
+        replikConversationId = null;
+        orbitBrowserContext = "";
+        state.messages = [];
+        chatThread.innerHTML = '';
+        closeArtifactPanel();
+        switchView('chat');
+      }
+
+      function highlightSearchItem() {
+        searchResults.querySelectorAll('[data-sr]').forEach((btn, i) => {
+          btn.style.background = i === searchActiveIdx ? 'rgba(255, 255, 255, 0.08)' : '';
+        });
+      }
+
+      function renderSearchResults(q) {
+        const query = (q || '').toLowerCase().trim();
+        const commands = [
+          { label: 'New chat', sub: '⌘N', run: startNewChat },
+          { label: 'Toggle ORBIT Live Mode', sub: '⌃Space', run: () => toggleORBIT() },
+          { label: 'Toggle Plan mode', sub: '⇧Tab', run: togglePlanMode },
+          { label: 'Toggle Sidebar', sub: '⌘B', run: toggleSidebar },
+          { label: 'Open Settings', sub: '⌘,', run: () => openSettingsTab('general') },
+          { label: 'Settings: General & Theme', sub: 'Settings', run: () => openSettingsTab('general') },
+          { label: 'Settings: Personalization (AGENTS.md)', sub: 'Settings', run: () => openSettingsTab('personalization') },
+          { label: 'Settings: Local Environments', sub: 'Settings', run: () => openSettingsTab('environments') },
+          { label: 'Settings: Models & Reasoning', sub: 'Settings', run: () => openSettingsTab('models') },
+          { label: 'Settings: Approval & Sandbox', sub: 'Settings', run: () => openSettingsTab('approval') },
+          { label: 'Settings: Plugins & Connectors', sub: 'Settings', run: () => openSettingsTab('connectors') },
+          { label: 'Settings: Data & Account', sub: 'Settings', run: () => openSettingsTab('account') },
+          { label: 'Pull requests', sub: 'View', run: () => switchView('prs') },
+          { label: 'Scheduled tasks', sub: 'View', run: () => switchView('scheduled') },
+          { label: 'Plugins & Integrations', sub: 'View', run: () => switchView('plugins') },
+          { label: 'Explore templates', sub: 'View', run: () => switchView('explore') },
+          { label: 'Project: replic-ai-web', sub: 'Project', run: () => selectProject('replic-ai-web') },
+          { label: 'Project: luno-assistant', sub: 'Project', run: () => selectProject('luno-assistant') }
+        ];
+        const fileItems = Array.from(fileRegistry.values()).map((f) => ({
+          label: f.icon + ' ' + f.name,
+          sub: f.badge || 'File',
+          run: () => openArtifactPanel(f.id)
+        }));
+        const recents = state.recents.map((r) => ({ label: r, sub: 'Recent', run: () => switchView('chat') }));
+        currentSearchItems = [...recents, ...fileItems, ...commands].filter(
+          (item) => !query || item.label.toLowerCase().includes(query) || item.sub.toLowerCase().includes(query)
+        );
+        searchActiveIdx = 0;
+
+        searchResults.innerHTML = currentSearchItems.length
+          ? currentSearchItems.map((item, idx) =>
+              '<button class="popover-item" type="button" data-sr="' + idx + '">' +
+                '<span>' + item.label.replace(/</g, '&lt;') + '</span>' +
+                '<span class="popover-item-sub">' + item.sub + '</span>' +
+              '</button>'
+            ).join('')
+          : '<div class="empty-muted" style="padding:12px;">No matching commands, files, or chats</div>';
+
+        searchResults.querySelectorAll('[data-sr]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-sr'));
+            searchModal.hidden = true;
+            if (currentSearchItems[idx]) currentSearchItems[idx].run();
+          });
+        });
+        highlightSearchItem();
+      }
+
+      function openSearch() {
+        closeAllDropdowns();
+        searchModal.hidden = false;
+        searchPaletteInput.value = '';
+        renderSearchResults('');
+        setTimeout(() => searchPaletteInput.focus(), 20);
+      }
+
+      el('searchBtn').addEventListener('click', openSearch);
+      searchPaletteInput.addEventListener('input', () => renderSearchResults(searchPaletteInput.value));
+      searchPaletteInput.addEventListener('keydown', (e) => {
+        if (!currentSearchItems.length) return;
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          searchActiveIdx = (searchActiveIdx + 1) % currentSearchItems.length;
+          highlightSearchItem();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          searchActiveIdx = (searchActiveIdx - 1 + currentSearchItems.length) % currentSearchItems.length;
+          highlightSearchItem();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const chosen = currentSearchItems[searchActiveIdx];
+          searchModal.hidden = true;
+          if (chosen) chosen.run();
+        }
+      });
+      searchModal.addEventListener('click', (e) => {
+        if (e.target === searchModal) searchModal.hidden = true;
+      });
+
+      // Preferences Persistence & Language Application
+      const PREFS_KEY = 'replik_workspace_prefs_v2';
+      function savePrefs() {
+        try {
+          localStorage.setItem(PREFS_KEY, JSON.stringify({
+            model: state.model,
+            modelId: state.modelId,
+            modelLabel: state.modelLabel,
+            effort: state.effort,
+            approval: state.approval,
+            settings: state.settings
+          }));
+        } catch (_) {}
+      }
+
+      function applyLanguage(lang) {
+        state.settings.language = lang;
+        const isFa = lang === 'Persian';
+        const heroHeading = document.querySelector('.hero-heading');
+        if (heroHeading) heroHeading.textContent = isFa ? 'امروز چه چیزی بسازیم؟' : 'What should we build?';
+        composerInput.placeholder = isFa ? 'هر دستوری بنویسید...' : 'Do anything';
+      }
+
+      function loadPrefs() {
+        try {
+          const raw = localStorage.getItem(PREFS_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          const savedProvider = modelCatalog[parsed.model] ? parsed.model : 'gemini';
+          state.model = savedProvider;
+          state.modelId = modelCatalog[savedProvider].id;
+          state.modelLabel = modelCatalog[savedProvider].label;
+          state.effort = modelCatalog[savedProvider].provider;
+          el('modelName').textContent = state.modelLabel;
+          el('modelEffort').textContent = state.effort;
+          if (parsed.approval) {
+            state.approval = parsed.approval;
+            el('approvalLabel').textContent = state.approval;
+          }
+          if (parsed.settings) {
+            Object.assign(state.settings, parsed.settings);
+            if (parsed.settings.connectors) {
+              Object.assign(state.settings.connectors, parsed.settings.connectors);
+            }
+          }
+          applyColorMode(state.settings.colorMode || 'Dark');
+          applyTheme(state.settings.theme);
+          applyLanguage(state.settings.language);
+        } catch (_) {}
+      }
+      loadPrefs();
+
+      // REPLIK REPLIK 8-Tab Settings Modal
+      const tabTitles = {
+        general: 'General',
+        appearance: 'Appearance',
+        personalization: 'Personalization',
+        environments: 'Local Environments',
+        models: 'Models & Reasoning',
+        approval: 'Approval & Sandbox',
+        connectors: 'Plugins & Connectors',
+        account: 'Data & Account'
+      };
+
+      function renderSettingsBody() {
+        const tab = state.settingsTab;
+        settingsModalTitle.textContent = tabTitles[tab];
+        const s = state.settings;
+
+        if (tab === 'general') {
+          settingsBody.innerHTML = `
+            <div class="setting-row">
+              <div><div class="setting-label">Language</div><div class="setting-desc">Workspace display language</div></div>
+              <select class="setting-select" id="modalLangSelect">
+                <option ${s.language === 'English' ? 'selected' : ''}>English</option>
+                <option ${s.language === 'Persian' ? 'selected' : ''}>Persian</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">ORBIT Live Screen Vision</div><div class="setting-desc">Show live screen-watching indicator in ORBIT HUD</div></div>
+              <button class="toggle-switch ${s.skydiveVision ? 'on' : ''}" type="button" data-toggle="skydiveVision"><span class="toggle-knob"></span></button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Sound effects</div><div class="setting-desc">Play subtle audio cues on task completion</div></div>
+              <button class="toggle-switch ${s.soundEffects ? 'on' : ''}" type="button" data-toggle="soundEffects"><span class="toggle-knob"></span></button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Automatically check for updates</div><div class="setting-desc">Keep REPLIK desktop and CLI up to date</div></div>
+              <button class="toggle-switch ${s.autoUpdate ? 'on' : ''}" type="button" data-toggle="autoUpdate"><span class="toggle-knob"></span></button>
+            </div>
+            <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px;">
+              <div>
+                <div class="setting-label">ORBIT Desktop Control</div>
+                <div class="setting-desc">Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.</div>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span id="orbitSessionStatus" class="status-chip" role="status">Checking desktop connection…</span>
+                <button class="connector-btn" type="button" id="orbitRefreshBtn">Refresh status</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="connector-btn" type="button" id="orbitStartBtn">Start session</button>
+                <button class="connector-btn" type="button" id="orbitAppControlBtn" disabled>Enable app launching</button>
+                <button class="connector-btn" type="button" id="orbitBrowserControlBtn" disabled>Enable browser control</button>
+                <button class="connector-btn" type="button" id="orbitPointerBtn" disabled>Enable mouse control</button>
+                <button class="connector-btn" type="button" id="orbitStopBtn" disabled>Emergency stop</button>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button class="connector-btn" type="button" id="orbitScreenPreviewBtn">Share screen preview</button>
+                <span id="orbitScreenPreviewStatus" class="setting-desc" role="status">Screen preview off</span>
+              </div>
+              <video id="orbitScreenPreviewVideo" muted autoplay playsinline hidden style="width:100%;max-height:220px;object-fit:contain;background:#08090b;border:1px solid var(--border-subtle);border-radius:8px;"></video>
+              <div class="setting-desc">With your permission, one still frame is attached to each chat message sent while preview is active. No continuous video or audio is uploaded. Stop sharing here or use Emergency stop.</div>
+              <div id="orbitControlMessage" class="setting-desc" role="status" aria-live="polite">Mouse control remains off until you enable it here.</div>
+            </div>`;
+        } else if (tab === 'appearance') {
+          settingsBody.innerHTML = `
+            <div class="setting-row" style="flex-direction:column;align-items:stretch;">
+              <div>
+                <div class="setting-label">Color Mode</div>
+                <div class="setting-desc">Switch between Dark and Light workspace appearance</div>
+              </div>
+              <div class="color-mode-grid">
+                <button class="color-mode-card ${s.colorMode !== 'Light' ? 'active' : ''}" type="button" data-color-mode="Dark">
+                  <span class="color-mode-preview is-dark" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                  </span>
+                  <span class="color-mode-meta">
+                    <span class="color-mode-title">Dark</span>
+                    <span class="color-mode-sub">Charcoal studio surface</span>
+                  </span>
+                </button>
+                <button class="color-mode-card ${s.colorMode === 'Light' ? 'active' : ''}" type="button" data-color-mode="Light">
+                  <span class="color-mode-preview is-light" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+                  </span>
+                  <span class="color-mode-meta">
+                    <span class="color-mode-title">Light</span>
+                    <span class="color-mode-sub">Crisp daylight canvas</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Accent &amp; Palette</div><div class="setting-desc">Curated studio accent &amp; subtle glow</div></div>
+              <div class="theme-swatches">
+                <button class="theme-swatch-btn ${s.theme === 'Midnight' ? 'active' : ''}" type="button" data-theme-pick="Midnight"><span class="swatch-dot" style="background:#3b82f6"></span>Midnight</button>
+                <button class="theme-swatch-btn ${s.theme === 'Nordic' ? 'active' : ''}" type="button" data-theme-pick="Nordic"><span class="swatch-dot" style="background:#38bdf8"></span>Nordic</button>
+                <button class="theme-swatch-btn ${s.theme === 'Emerald' ? 'active' : ''}" type="button" data-theme-pick="Emerald"><span class="swatch-dot" style="background:#10b981"></span>Emerald</button>
+                <button class="theme-swatch-btn ${s.theme === 'Amethyst' ? 'active' : ''}" type="button" data-theme-pick="Amethyst"><span class="swatch-dot" style="background:#8b5cf6"></span>Amethyst</button>
+              </div>
+            </div>`;
+        } else if (tab === 'personalization') {
+          settingsBody.innerHTML = `
+            <div class="setting-row" style="flex-direction:column;align-items:stretch;">
+              <div>
+                <div class="setting-label">Custom Instructions (AGENTS.md)</div>
+                <div class="setting-desc">Global rules REPLIK follows across all projects and chats</div>
+              </div>
+              <textarea id="customInstInput" class="setting-textarea">${s.customInstructions}</textarea>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Memory & History</div><div class="setting-desc">Remember project conventions across sessions</div></div>
+              <button class="toggle-switch ${s.memoryEnabled ? 'on' : ''}" type="button" data-toggle="memoryEnabled"><span class="toggle-knob"></span></button>
+            </div>`;
+          el('customInstInput').addEventListener('input', (e) => {
+            s.customInstructions = e.target.value;
+            savePrefs();
+          });
+        } else if (tab === 'environments') {
+          settingsBody.innerHTML = `
+            <div class="setting-row" style="flex-direction:column;align-items:stretch;">
+              <div>
+                <div class="setting-label">Worktree Setup Script</div>
+                <div class="setting-desc">Command executed when spinning up an isolated local environment</div>
+              </div>
+              <textarea id="setupScriptInput" class="setting-textarea" style="font-family:var(--font-mono);min-height:54px;">${s.setupScript}</textarea>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Auto-clean completed worktrees</div><div class="setting-desc">Remove temporary Git worktrees after merging or closing</div></div>
+              <button class="toggle-switch ${s.autoCleanWorktrees ? 'on' : ''}" type="button" data-toggle="autoCleanWorktrees"><span class="toggle-knob"></span></button>
+            </div>`;
+          el('setupScriptInput').addEventListener('input', (e) => {
+            s.setupScript = e.target.value;
+            savePrefs();
+          });
+        } else if (tab === 'models') {
+          settingsBody.innerHTML = `
+            <div class="setting-row">
+              <div><div class="setting-label">Default AI provider</div><div class="setting-desc">The selected provider and model ID are sent to the REPLIK AI service.</div></div>
+              <select class="setting-select" id="modalModelSelect">
+                <option value="gemini" ${state.model === 'gemini' ? 'selected' : ''}>Google Gemini · 3.8 Flash</option>
+                <option value="groq" ${state.model === 'groq' ? 'selected' : ''}>Groq · GPT-OSS 120B</option>
+                <option value="openrouter" ${state.model === 'openrouter' ? 'selected' : ''}>OpenRouter · Nemotron 3 Ultra</option>
+                <option value="cloudflare" ${state.model === 'cloudflare' ? 'selected' : ''}>Cloudflare · GLM 4.7 Flash</option>
+                <option value="huggingface" ${state.model === 'huggingface' ? 'selected' : ''}>Hugging Face · Llama 3.3 70B</option>
+                <option value="coarena" ${state.model === 'coarena' ? 'selected' : ''}>CoArena · Gemini 3.8 Flash</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Provider availability</div><div class="setting-desc">Availability depends on the API credentials configured on the server.</div></div>
+              <span class="status-chip">Server managed</span>
+            </div>`;
+        } else if (tab === 'approval') {
+          settingsBody.innerHTML = `
+            <div class="setting-row">
+              <div><div class="setting-label">Default Approval Policy</div><div class="setting-desc">When REPLIK should ask before running shell commands</div></div>
+              <select class="setting-select" id="modalApprovalSelect">
+                <option ${state.approval === 'Ask for approval' ? 'selected' : ''}>Ask for approval</option>
+                <option ${state.approval === 'Auto-approve edits' ? 'selected' : ''}>Auto-approve edits</option>
+                <option ${state.approval === 'Full Auto' ? 'selected' : ''}>Full Auto</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Allow network in sandbox</div><div class="setting-desc">Permit outbound package installs during execution</div></div>
+              <button class="toggle-switch ${s.sandboxNetwork ? 'on' : ''}" type="button" data-toggle="sandboxNetwork"><span class="toggle-knob"></span></button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Confirm destructive shell commands</div><div class="setting-desc">Require confirmation for rm, reset, or force push</div></div>
+              <button class="toggle-switch ${s.shellConfirm ? 'on' : ''}" type="button" data-toggle="shellConfirm"><span class="toggle-knob"></span></button>
+            </div>`;
+        } else if (tab === 'connectors') {
+          settingsBody.innerHTML = `
+            <div class="setting-row">
+              <div><div class="setting-label">REPLIK Security Plugin</div><div class="setting-desc">Read-only vulnerability scanner & remediation</div></div>
+              <button class="connector-btn ${s.connectors.codexSecurity ? 'connected' : ''}" type="button" data-conn="codexSecurity">${s.connectors.codexSecurity ? 'Enabled' : 'Enable'}</button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">GitHub</div><div class="setting-desc">Repositories, pull requests, and @codex review</div></div>
+              <button class="connector-btn ${s.connectors.github ? 'connected' : ''}" type="button" data-conn="github">${s.connectors.github ? 'Connected' : 'Connect'}</button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Linear</div><div class="setting-desc">Issues, cycles, and sprint tracking</div></div>
+              <button class="connector-btn ${s.connectors.linear ? 'connected' : ''}" type="button" data-conn="linear">${s.connectors.linear ? 'Connected' : 'Connect'}</button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Google Drive</div><div class="setting-desc">Docs, plans, and architecture specs</div></div>
+              <button class="connector-btn ${s.connectors.drive ? 'connected' : ''}" type="button" data-conn="drive">${s.connectors.drive ? 'Connected' : 'Connect'}</button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">MCP Servers</div><div class="setting-desc">Connect custom Model Context Protocol tools</div></div>
+              <button class="connector-btn ${s.connectors.mcp ? 'connected' : ''}" type="button" data-conn="mcp">${s.connectors.mcp ? 'Configured' : 'Configure'}</button>
+            </div>`;
+        } else {
+          settingsBody.innerHTML = `
+            <div class="setting-row">
+              <div><div class="setting-label">Egop Gogo-job</div><div class="setting-desc">REPLIK REPLIK Workspace • Free Plan</div></div>
+              <span class="status-chip">Active</span>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Clear recent chats</div><div class="setting-desc">Remove conversation history from sidebar</div></div>
+              <button class="connector-btn" type="button" id="clearRecentsBtn">Clear</button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Reset settings to defaults</div><div class="setting-desc">Restore default theme, model, and sandbox preferences</div></div>
+              <button class="connector-btn" type="button" id="resetSettingsBtn">Reset</button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">ORBIT Shortcut</div><div class="setting-desc">Launch live voice + screen-vision HUD</div></div>
+              <span class="popover-item-sub">⌃ Space</span>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Quick Search</div><div class="setting-desc">Open command palette</div></div>
+              <span class="popover-item-sub">⌘ K</span>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Toggle Sidebar</div><div class="setting-desc">Collapse or expand navigation</div></div>
+              <span class="popover-item-sub">⌘ B</span>
+            </div>`;
+          el('clearRecentsBtn').addEventListener('click', () => {
+            state.recents = [];
+            el('recentsList').innerHTML = '';
+            showToast('Recent chats cleared');
+          });
+          el('resetSettingsBtn').addEventListener('click', () => {
+            try { localStorage.removeItem(PREFS_KEY); } catch (_) {}
+            applyColorMode('Dark');
+            applyTheme('Midnight');
+            applyLanguage('English');
+            state.model = 'gemini';
+            state.modelId = modelCatalog.gemini.id;
+            state.modelLabel = modelCatalog.gemini.label;
+            state.effort = modelCatalog.gemini.provider;
+            state.approval = 'Ask for approval';
+            el('modelName').textContent = state.modelLabel;
+            el('modelEffort').textContent = state.effort;
+            el('approvalLabel').textContent = state.approval;
+            renderSettingsBody();
+            showToast('Settings restored to defaults');
+          });
+        }
+
+        // ORBIT native controls are available only in the signed desktop runtime.
+        const orbitApi = window.REPLIK_ORBIT;
+        const orbitStatus = el('orbitSessionStatus');
+        const orbitMessage = el('orbitControlMessage');
+        const orbitStart = el('orbitStartBtn');
+        const orbitPointer = el('orbitPointerBtn');
+        const orbitAppControl = el('orbitAppControlBtn');
+        const orbitBrowserControl = el('orbitBrowserControlBtn');
+        const orbitStop = el('orbitStopBtn');
+        const orbitRefresh = el('orbitRefreshBtn');
+        const orbitScreenButton = el('orbitScreenPreviewBtn');
+        const orbitScreenStatus = el('orbitScreenPreviewStatus');
+        const orbitScreenVideo = el('orbitScreenPreviewVideo');
+        if (orbitStatus && orbitMessage && orbitStart && orbitPointer && orbitAppControl && orbitBrowserControl && orbitStop && orbitRefresh) {
+          const showOrbitError = (error) => {
+            orbitMessage.textContent = error?.message || String(error || 'ORBIT action failed.');
+          };
+          const refreshOrbitStatus = async () => {
+            if (!orbitApi) {
+              orbitStatus.textContent = 'Desktop runtime unavailable';
+              orbitMessage.textContent = 'Open this workspace in the REPLIK Windows desktop app to use native ORBIT controls.';
+              orbitStart.disabled = true;
+              orbitPointer.disabled = true;
+              orbitAppControl.disabled = true;
+              orbitBrowserControl.disabled = true;
+              orbitStop.disabled = true;
+              return;
+            }
+            try {
+              const status = await orbitApi.getStatus();
+              orbitStatus.textContent = !status.session_active
+                ? 'Session inactive'
+                : status.pointer_control
+                  ? (status.pointer_owner === 'user' ? 'Mouse control: user' : 'Mouse control: ORBIT')
+                  : 'Session active · mouse permission off';
+              orbitStart.disabled = !!status.session_active;
+              orbitPointer.disabled = !status.session_active;
+              orbitAppControl.disabled = !status.session_active;
+              orbitAppControl.textContent = status.app_control ? 'Revoke app launching' : 'Enable app launching';
+              orbitBrowserControl.disabled = !status.session_active;
+              orbitBrowserControl.textContent = status.browser_control ? 'Revoke browser control' : 'Enable browser control';
+              orbitPointer.textContent = status.pointer_control ? 'Revoke mouse control' : 'Enable mouse control';
+              orbitStop.disabled = !status.session_active && !status.enabled;
+            } catch (error) {
+              orbitStatus.textContent = 'Connection error';
+              showOrbitError(error);
+            }
+          };
+          orbitStart?.addEventListener('click', async () => {
+            orbitStart.disabled = true;
+            try { await orbitApi.startSession(); orbitMessage.textContent = 'ORBIT session started. No capability has been enabled.'; }
+            catch (error) { showOrbitError(error); }
+            await refreshOrbitStatus();
+          });
+          orbitAppControl?.addEventListener('click', async () => {
+            orbitAppControl.disabled = true;
+            try {
+              const status = await orbitApi.getStatus();
+              if (!status.app_control && !window.confirm('اجازه می‌دهی ORBIT برنامه‌های مجاز ویندوز و نشانی‌های وب را باز کند؟')) {
+                orbitMessage.textContent = 'فعال‌سازی اجرای برنامه‌ها لغو شد.';
+              } else {
+                await orbitApi.setPermission('app_control', !status.app_control);
+                orbitMessage.textContent = status.app_control ? 'مجوز اجرای برنامه‌ها لغو شد.' : 'مجوز اجرای برنامه‌ها فعال شد؛ فقط برنامه‌های مجاز قابل اجرا هستند.';
+              }
+            } catch (error) { showOrbitError(error); }
+            await refreshOrbitStatus();
+          });
+          orbitBrowserControl?.addEventListener('click', async () => {
+            orbitBrowserControl.disabled = true;
+            try {
+              const status = await orbitApi.getStatus();
+              if (!status.browser_control && !window.confirm('اجازه می‌دهی ORBIT در Chrome اختصاصی خود تب‌ها و عناصر قابل‌مشاهده را بررسی کند و در کادرهای متنی تایپ کند؟ ORBIT بدون تأیید جداگانه هیچ پیامی ارسال یا فرمی را ثبت نمی‌کند. با لغو این مجوز، Chrome اختصاصی ORBIT بسته می‌شود.')) {
+                orbitMessage.textContent = 'فعال‌سازی کنترل مرورگر لغو شد.';
+              } else {
+                if (status.browser_control) orbitBrowserContext = '';
+                await orbitApi.setPermission('browser_control', !status.browser_control);
+                orbitMessage.textContent = status.browser_control ? 'مجوز کنترل مرورگر لغو شد.' : 'مجوز کنترل مرورگر فعال شد.';
+              }
+            } catch (error) { showOrbitError(error); }
+            await refreshOrbitStatus();
+          });
+          orbitPointer?.addEventListener('click', async () => {
+            orbitPointer.disabled = true;
+            try {
+              const status = await orbitApi.getStatus();
+              await orbitApi.setPermission('pointer_control', !status.pointer_control);
+              orbitMessage.textContent = status.pointer_control ? 'Mouse control permission revoked.' : 'Mouse control explicitly enabled. Move your mouse at any time to take control back.';
+            } catch (error) { showOrbitError(error); }
+            await refreshOrbitStatus();
+          });
+          orbitStop?.addEventListener('click', async () => {
+            orbitStop.disabled = true;
+            try { stopOrbitScreenPreview(); await orbitApi.stopAll(); orbitMessage.textContent = 'Emergency stop completed. All ORBIT permissions are off.'; }
+            catch (error) { showOrbitError(error); }
+            await refreshOrbitStatus();
+          });
+          orbitScreenButton?.addEventListener('click', () => {
+            if (orbitScreenStream) { stopOrbitScreenPreview(); return; }
+            if (!navigator.mediaDevices?.getDisplayMedia) {
+              if (orbitScreenStatus) orbitScreenStatus.textContent = 'Screen capture is unavailable in this runtime.';
+              return;
+            }
+            // Launch the native picker synchronously within this click gesture.
+            const picker = navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+            picker.then(async (stream) => {
+              try {
+                const session = await orbitApi.getStatus();
+                if (!session.session_active) {
+                  stream.getTracks().forEach(track => track.stop());
+                  if (orbitScreenStatus) orbitScreenStatus.textContent = 'Start an ORBIT session before sharing.';
+                  return;
+                }
+                await orbitApi.setPermission('screen_preview', true);
+                orbitScreenStream = stream;
+                if (orbitScreenVideo) {
+                  orbitScreenVideo.srcObject = stream;
+                  orbitScreenVideo.hidden = false;
+                  await orbitScreenVideo.play().catch(() => {});
+                }
+                if (orbitScreenStatus) orbitScreenStatus.textContent = 'Screen preview active · one frame per sent message';
+                if (orbitScreenButton) orbitScreenButton.textContent = 'Stop screen preview';
+                stream.getVideoTracks().forEach(track => track.addEventListener('ended', stopOrbitScreenPreview, { once: true }));
+              } catch (error) {
+                stream.getTracks().forEach(track => track.stop());
+                stopOrbitScreenPreview();
+                showOrbitError(error);
+              }
+            }).catch(error => {
+              if (orbitScreenStatus) orbitScreenStatus.textContent = error?.name === 'NotAllowedError' ? 'Screen sharing cancelled.' : (error?.message || 'Could not start screen sharing.');
+            });
+          });
+          orbitRefresh?.addEventListener('click', refreshOrbitStatus);
+          refreshOrbitStatus();
+        }
+
+        // Bind dynamic controls inside modal
+        settingsBody.querySelectorAll('[data-color-mode]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mode = btn.getAttribute('data-color-mode');
+            applyColorMode(mode);
+            savePrefs();
+            renderSettingsBody();
+            showToast('Mode: ' + mode);
+          });
+        });
+
+        settingsBody.querySelectorAll('[data-theme-pick]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const name = btn.getAttribute('data-theme-pick');
+            applyTheme(name);
+            savePrefs();
+            renderSettingsBody();
+            showToast('Theme: ' + name);
+          });
+        });
+
+        const mLang = el('modalLangSelect');
+        if (mLang) mLang.addEventListener('change', () => {
+          applyLanguage(mLang.value);
+          savePrefs();
+          showToast('Language: ' + mLang.value);
+        });
+
+        settingsBody.querySelectorAll('[data-toggle]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-toggle');
+            s[key] = !s[key];
+            if (key === 'skydiveVision' && state.skydiveActive) {
+              mainArea.classList.toggle('skydive-watching', s.skydiveVision);
+            }
+            savePrefs();
+            renderSettingsBody();
+          });
+        });
+
+        settingsBody.querySelectorAll('[data-conn]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const c = btn.getAttribute('data-conn');
+            s.connectors[c] = !s.connectors[c];
+            savePrefs();
+            renderSettingsBody();
+            showToast(c + (s.connectors[c] ? ' enabled' : ' disabled'));
+          });
+        });
+
+        const mModel = el('modalModelSelect');
+        if (mModel) mModel.addEventListener('change', () => {
+          const provider = modelCatalog[mModel.value] ? mModel.value : 'gemini';
+          state.model = provider;
+          state.modelId = modelCatalog[provider].id;
+          state.modelLabel = modelCatalog[provider].label;
+          state.effort = modelCatalog[provider].provider;
+          el('modelName').textContent = state.modelLabel;
+          el('modelEffort').textContent = state.effort;
+          savePrefs();
+        });
+
+        const mEffort = el('modalEffortSelect');
+        if (mEffort) mEffort.addEventListener('change', () => {
+          state.effort = mEffort.value;
+          el('modelEffort').textContent = state.effort;
+          savePrefs();
+        });
+
+        const mApproval = el('modalApprovalSelect');
+        if (mApproval) mApproval.addEventListener('change', () => {
+          state.approval = mApproval.value;
+          el('approvalLabel').textContent = state.approval;
+          savePrefs();
+        });
+      }
+
+      function openSettingsTab(tab) {
+        state.settingsTab = tab || 'general';
+        document.querySelectorAll('.settings-tab-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-stab') === state.settingsTab);
+        });
+        openSettings();
+      }
+
+      function openSettings() {
+        closeAllDropdowns();
+        settingsModal.hidden = false;
+        renderSettingsBody();
+      }
+
+      el('openSettingsBtn').addEventListener('click', () => openSettingsTab('general'));
+      el('closeSettingsBtn').addEventListener('click', () => { settingsModal.hidden = true; });
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) settingsModal.hidden = true;
+      });
+
+      document.querySelectorAll('.settings-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.settingsTab = btn.getAttribute('data-stab');
+          document.querySelectorAll('.settings-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+          renderSettingsBody();
+        });
+      });
+
+      document.querySelectorAll('[data-action]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const act = btn.getAttribute('data-action');
+          closeAllDropdowns();
+          if (act === 'open-settings') openSettings();
+          if (act === 'new-chat') startNewChat();
+          if (act === 'toast') showToast(btn.getAttribute('data-msg'));
+        });
+      });
+
+      // Global Keyboard Shortcuts
+      document.addEventListener('keydown', (e) => {
+        const mod = e.metaKey || e.ctrlKey;
+        if (e.ctrlKey && e.code === 'Space') {
+          e.preventDefault();
+          toggleORBIT();
+        } else if (mod && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          openSearch();
+        } else if (mod && e.key === ',') {
+          e.preventDefault();
+          openSettings();
+        } else if (mod && e.key.toLowerCase() === 'b') {
+          e.preventDefault();
+          toggleSidebar();
+        } else if (mod && e.key.toLowerCase() === 'n') {
+          e.preventDefault();
+          startNewChat();
+        } else if (e.key === 'Escape') {
+          settingsModal.hidden = true;
+          searchModal.hidden = true;
+          closeAllDropdowns();
+        }
+      });
+    })();
+  

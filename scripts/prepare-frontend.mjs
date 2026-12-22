@@ -1,5 +1,6 @@
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { brotliDecompressSync } from "node:zlib";
 import { injectDesktopScripts } from "./desktop-script-injection.mjs";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +11,7 @@ const updaterSource = path.join(root, "desktop", "desktop-updater.js");
 const orbitBridgeSource = path.join(root, "desktop", "orbit-bridge.js");
 
 try { await readdir(source); } catch {
-  throw new Error("پوشه frontend-source پیدا نشد. مخزن rjrbyjtj-creator/Madar-F را در این مسیر دریافت کنید.");
+  throw new Error("پوشه frontend-source پیدا نشد. مخزن رابط کاربری REPLIK را در این مسیر دریافت کنید.");
 }
 
 await rm(dist, { recursive: true, force: true });
@@ -60,21 +61,87 @@ const launcher = [
 await writeFile(path.join(dist, "index.html"), launcher, "utf8");
 await writeFile(path.join(dist, "desktop-updater.js"), await readFile(updaterSource, "utf8"), "utf8");
 await writeFile(path.join(dist, "orbit-bridge.js"), await readFile(orbitBridgeSource, "utf8"), "utf8");
+await cp(path.join(root, "desktop", "orbit-overlay.html"), path.join(dist, "orbit-overlay.html"));
 
-// Bundle the supplied workspace design and its adjacent local Skydive image.
+// Bundle the supplied workspace design and the user-provided local brand assets.
 const windowsWorkspaceDist = path.join(dist, "desktop", "workspace");
 await mkdir(windowsWorkspaceDist, { recursive: true });
 await cp(path.join(root, "desktop", "workspace"), windowsWorkspaceDist, { recursive: true });
-const windowsWorkspaceHtml = path.join(windowsWorkspaceDist, "codex_workspace_settings.html");
-const windowsWorkspaceContent = await readFile(windowsWorkspaceHtml, "utf8");
-await writeFile(windowsWorkspaceHtml, injectDesktopScripts(windowsWorkspaceContent), "utf8");
+const windowsWorkspaceHtml = path.join(windowsWorkspaceDist, "replik_workspace.html");
+const userAssetDir = path.join(root, "assets", "orbit-user-assets");
+await cp(path.join(userAssetDir, "لوگوی ابری شیشه_ای با دکمه پخش.png"), path.join(windowsWorkspaceDist, "skydive-logo.png"));
+await mkdir(path.join(dist, "orbit-assets"), { recursive: true });
+await cp(path.join(userAssetDir, "mouse-cursor.png"), path.join(dist, "orbit-assets", "mouse-cursor.png"));
+const runtimeScriptPath = path.join(root, "desktop", "workspace", "replik_runtime.js");
+const runtimeScript = await readFile(runtimeScriptPath, "utf8");
+if (!runtimeScript.trim()) throw new Error("REPLIK/ORBIT runtime script is empty.");
 
-// Use the supplied design as the primary Windows chat page after authentication.
+const designParts = await Promise.all(
+  Array.from({ length: 6 }, (_, index) =>
+    readFile(path.join(root, "assets", "replik-chat-design", `design.br.part${String(index + 1).padStart(2, "0")}`))
+  )
+);
+const submittedDesign = brotliDecompressSync(Buffer.concat(designParts)).toString("utf8");
+let windowsWorkspaceContent = submittedDesign;
+if (!windowsWorkspaceContent.includes("/js/config.js")) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(
+    /<\/head>/i,
+    '<script src="/js/config.js"></script>\n<script src="/js/auth.js"></script>\n</head>'
+  );
+}
+const modelDropdownMarkup = `<div id="modelDropdown" class="popover-menu right-aligned" hidden>
+  <button class="popover-item" type="button" data-model="gemini" data-model-id="gemini-3.8-flash" data-model-label="Gemini 3.8 Flash" data-provider-label="Google">
+    <span>Gemini 3.8 Flash</span><span class="popover-item-sub">Google Gemini</span>
+  </button>
+  <button class="popover-item" type="button" data-model="groq" data-model-id="openai/gpt-oss-120b" data-model-label="GPT-OSS 120B" data-provider-label="Groq">
+    <span>GPT-OSS 120B</span><span class="popover-item-sub">Groq</span>
+  </button>
+  <button class="popover-item" type="button" data-model="openrouter" data-model-id="nvidia/nemotron-3-ultra-550b-a55b:free" data-model-label="Nemotron 3 Ultra" data-provider-label="OpenRouter">
+    <span>Nemotron 3 Ultra</span><span class="popover-item-sub">OpenRouter</span>
+  </button>
+  <button class="popover-item" type="button" data-model="cloudflare" data-model-id="@cf/zai-org/glm-4.7-flash" data-model-label="GLM 4.7 Flash" data-provider-label="Cloudflare">
+    <span>GLM 4.7 Flash</span><span class="popover-item-sub">Cloudflare Workers AI</span>
+  </button>
+  <button class="popover-item" type="button" data-model="huggingface" data-model-id="meta-llama/Llama-3.3-70B-Instruct" data-model-label="Llama 3.3 70B" data-provider-label="Hugging Face">
+    <span>Llama 3.3 70B</span><span class="popover-item-sub">Hugging Face</span>
+  </button>
+  <button class="popover-item" type="button" data-model="coarena" data-model-id="gemini-3-8-flash" data-model-label="Gemini 3.8 Flash" data-provider-label="CoArena">
+    <span>Gemini 3.8 Flash</span><span class="popover-item-sub">CoArena</span>
+  </button>
+</div>`;
+windowsWorkspaceContent = windowsWorkspaceContent.replace(
+  /<div\b(?=[^>]*\bid=["']modelDropdown["'])[^>]*>[\s\S]*?<\/div>/i,
+  modelDropdownMarkup
+);
+windowsWorkspaceContent = windowsWorkspaceContent
+  .replace(/<title>[^<]*<\/title>/i, "<title>REPLIK | گفت‌وگوی هوشمند</title>")
+  .replace(/<span id=["']modelName["'][^>]*>[^<]*<\/span>/i, '<span id="modelName">Gemini 3.8 Flash</span>')
+  .replace(/<span id=["']modelEffort["'][^>]*>[^<]*<\/span>/i, '<span id="modelEffort" class="effort">Google</span>')
+  .replaceAll("Codex", "REPLIK")
+  .replaceAll("Skydive", "ORBIT")
+  .replaceAll("ChatGPT", "REPLIK")
+  .replaceAll("Madar Robo", "REPLIK")
+  .replaceAll("Madar", "REPLIK")
+  .replaceAll("مدار", "REPLIK")
+  .replaceAll("Egop Gogo-job", "REPLIK");
+windowsWorkspaceContent = windowsWorkspaceContent
+  .replace(/<div id=["']notifList["'][^>]*>[\s\S]*?<\/div>/i, '<div id="notifList" style="padding-top:4px;"><div style="padding:12px;color:var(--muted);">No new notifications</div></div>')
+  .replace(/<button class=["']profile-menu-item accent-plus["'][\s\S]*?<\/button>/i, "")
+  .replace(/(<span class=["']profile-popover-plan["']>)[\s\S]*?(<\/span>)/i, "$1Desktop$2");
+if (!/<\/body>/i.test(windowsWorkspaceContent)) throw new Error("Submitted REPLIK design has no closing body tag.");
+windowsWorkspaceContent = windowsWorkspaceContent.replace(
+  /<\/body>/i,
+  `<script>\n${runtimeScript}\n</script>\n</body>`
+);
+windowsWorkspaceContent = injectDesktopScripts(windowsWorkspaceContent);
+await writeFile(windowsWorkspaceHtml, windowsWorkspaceContent, "utf8");
+
+// Use the submitted design with the existing authenticated chat and ORBIT runtime.
 const desktopChatPage = path.join(dist, "ai", "index.html");
-const desktopChatLogo = path.join(dist, "ai", "skydive-logo.webp");
+const desktopChatLogo = path.join(dist, "ai", "skydive-logo.png");
 await mkdir(path.dirname(desktopChatPage), { recursive: true });
-await writeFile(desktopChatPage, injectDesktopScripts(windowsWorkspaceContent), "utf8");
-await cp(path.join(windowsWorkspaceDist, "skydive-logo.webp"), desktopChatLogo);
+await writeFile(desktopChatPage, windowsWorkspaceContent, "utf8");
+await cp(path.join(windowsWorkspaceDist, "skydive-logo.png"), desktopChatLogo);
 
 const authHelper = path.join(dist, "js", "auth.js");
 const authHelperText = await readFile(authHelper, "utf8");
@@ -83,6 +150,6 @@ if (!authHelperText.includes('const LOGIN_PAGE = "/auth.html";')) {
 }
 
 try { await readFile(path.join(dist, "auth.html"), "utf8"); } catch {
-  throw new Error("صفحه auth.html در مخزن Madar-F پیدا نشد؛ بسته دسکتاپ ساخته نشد.");
+  throw new Error("صفحه auth.html در مخزن رابط کاربری پیدا نشد؛ بسته دسکتاپ ساخته نشد.");
 }
 console.log("Standalone frontend prepared:", dist);

@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Local bundled REPLIK desktop application",
   "windows": [
-    "main"
+    "main",
+    "orbit-overlay"
   ],
   "permissions": [
     "core:default",
@@ -14,6 +15,9 @@
     "allow-orbit-permissions",
     "allow-orbit-session-start",
     "allow-orbit-pointer-handoff",
-    "allow-orbit-stop"
+    "allow-orbit-stop",
+    "allow-orbit-pointer-actions",
+    "allow-orbit-app-control",
+    "allow-orbit-browser-control"
   ]
 }

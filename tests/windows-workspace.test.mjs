@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const workspacePath = new URL("../desktop/workspace/codex_workspace_settings.html", import.meta.url);
+const workspacePath = new URL("../desktop/workspace/replik_workspace.html", import.meta.url);
 const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 
 test("Windows workspace main script is syntactically valid", async () => {
@@ -15,16 +15,52 @@ test("Windows workspace main script is syntactically valid", async () => {
   const sourceEnd = html.indexOf("</script>", sourceStart);
   assert.ok(sourceEnd > sourceStart, "main workspace script should close");
   const source = html.slice(sourceStart, sourceEnd);
-  assert.doesNotThrow(() => new vm.Script(source, { filename: "windows-workspace.js" }));
+  try { new vm.Script(source, { filename: "windows-workspace.js" }); } catch (error) { console.error(error.stack); throw error; }
 });
 
 test("Windows desktop build installs the supplied design and local Skydive image", async () => {
   const html = await readFile(workspacePath, "utf8");
   const prepare = await readFile(preparePath, "utf8");
   assert.match(html, /data-theme-lock/);
-  assert.match(html, /\.\/skydive-logo\.webp/);
+  assert.match(html, /\.\/skydive-logo\.png/);
   assert.match(prepare, /path\.join\(dist, "ai", "index\.html"\)/);
-  assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.webp"\)/);
+  assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.png"\)/);
+});
+
+test("Windows workspace exposes explicit ORBIT session, mouse permission, and emergency stop controls", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /id="orbitStartBtn"/);
+  assert.match(html, /id="orbitPointerBtn"/);
+  assert.match(html, /id="orbitStopBtn"/);
+  assert.match(html, /startSession\(\)/);
+  assert.match(html, /setPermission\('pointer_control'/);
+  assert.match(html, /stopAll\(\)/);
+  assert.match(html, /All permissions start disabled/);
+});
+
+test("Windows chat exposes explicit local ORBIT status, permission, and stop commands", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /async function runOrbitChatCommand/);
+  assert.match(html, /command === 'status'/);
+  assert.match(html, /command === 'start'/);
+  assert.match(html, /command === 'pointer on'/);
+  assert.match(html, /window\.confirm\('اجازه می‌دهی ORBIT نشانگر موس را کنترل کند/);
+  assert.match(html, /command === 'pointer off'/);
+  assert.match(html, /command === 'stop'/);
+  assert.match(html, /api\.stopAll\(\)/);
+  assert.match(html, /فرمان‌های ORBIT/);
+});
+
+test("ORBIT screen preview requires an explicit picker and sends only a still frame with chat", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /getDisplayMedia\(\{ video: \{ frameRate: 15 \}, audio: false \}\)/);
+  assert.match(html, /setPermission\('screen_preview', true\)/);
+  assert.match(html, /setPermission\('screen_preview', false\)/);
+  assert.match(html, /captureOrbitScreenFrame/);
+  assert.match(html, /canvas\.toDataURL\('image\/jpeg', 0\.65\)/);
+  assert.match(html, /\.\.\.\(screenFrame \? \{ screenFrame \} : \{\}\)/);
+  assert.match(html, /stopOrbitScreenPreview\(\); await orbitApi\.stopAll\(\)/);
+  assert.match(html, /track\.stop\(\)/);
 });
 
 test("Windows workspace sends text to the authenticated REPLIK chat API", async () => {
@@ -36,4 +72,157 @@ test("Windows workspace sends text to the authenticated REPLIK chat API", async 
   assert.match(handler, /base \+ '\/ai\/chat'/);
   assert.match(handler, /Auth\.headers\(\)/);
   assert.doesNotMatch(handler, /buildSampleReply/);
+});
+
+test("Windows chat requests and displays proposal-only ORBIT actions without executing them", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
+  assert.match(html, /orbitActionMode: true/);
+  assert.match(html, /orbitAppMode: true/);
+  assert.match(html, /function renderOrbitActionProposal\(proposal\)/);
+  assert.match(html, /data\.orbitActionProposal/);
+  assert.match(html, /این فقط پیشنهاد است و هنوز اجرا نشده/);
+  const start = html.indexOf("function renderOrbitActionProposal(proposal)");
+  const end = html.indexOf("async function sendMessage()", start);
+  const renderer = html.slice(start, end);
+  assert.doesNotMatch(renderer, /movePointer\(|clickPrimary\(/);
+});
+
+test("Windows workspace exposes explicit app-control permission and allowlisted launch commands", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /id="orbitAppControlBtn"/);
+  assert.match(html, /setPermission\('app_control'/);
+  assert.match(html, /command === 'apps on'/);
+  assert.match(html, /command === 'apps off'/);
+  assert.match(html, /command\.startsWith\('open '/);
+  assert.match(html, /command\.startsWith\('search '/);
+  assert.match(html, /command\.startsWith\('url '/);
+  assert.match(html, /api\.googleSearch\(query\)/);
+});
+
+test("Windows workspace exposes bounded Chrome tab inspection and textbox filling", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /command === 'browser start'/);
+  assert.match(html, /command === 'browser tabs'/);
+  assert.match(html, /command\.startsWith\('browser inspect '/);
+  assert.match(html, /command\.startsWith\('browser go '/);
+  assert.match(html, /command\.startsWith\('browser fill '/);
+  assert.match(html, /api\.browserTabs\(\)/);
+  assert.match(html, /api\.browserInspect\(tabId\)/);
+  assert.match(html, /api\.browserNavigate\(/);
+  assert.match(html, /api\.browserFillTextbox\(/);
+  assert.match(html, /هیچ دکمه‌ای فشرده و هیچ پیامی ارسال نشد/);
+});
+
+test("Windows chat supports app-control mode without requiring a screen capture", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /let orbitAppMode = false/);
+  assert.match(html, /orbitAppMode = Boolean\(orbitStatus\.session_active && orbitStatus\.app_control\)/);
+  assert.match(html, /orbitAppMode: true/);
+  assert.match(html, /تأیید و اجرا/);
+  assert.match(html, /api\.openApp\(proposal\.app_id\)/);
+  assert.match(html, /api\.googleSearch\(proposal\.query\)/);
+});
+
+test("ORBIT browser automation has independent consent and guarded Chrome controls", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /id="orbitBrowserControlBtn"/);
+  assert.match(html, /setPermission\('browser_control'/);
+  assert.match(html, /command === 'browser start'/);
+  assert.match(html, /command === 'browser tabs'/);
+  assert.match(html, /command.startsWith\('browser inspect '/);
+  assert.match(html, /command.startsWith\('browser go '/);
+  assert.match(html, /command.startsWith\('browser fill '/);
+  assert.match(html, /api.browserTabs\(\)/);
+  assert.match(html, /api.browserInspect\(tabId\)/);
+  assert.match(html, /api.browserNavigate\(/);
+  assert.match(html, /api.browserFillTextbox\(/);
+  assert.match(html, /هیچ دکمه‌ای فشرده و هیچ پیامی ارسال نشد/);
+});
+
+test("Windows chat sends browser mode only when the separate browser permission is active", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /orbitBrowserMode = Boolean\(orbitStatus\.session_active && orbitStatus\.browser_control\)/);
+  assert.match(html, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
+  assert.match(html, /orbitBrowserMode: true/);
+  assert.match(html, /status\.browser_control/);
+  assert.match(html, /api\.browserFillTextbox\(proposal\.target_id, proposal\.index, proposal\.text\)/);
+});
+
+test("Windows chat carries only approved browser observations into the next Gemini turn", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /let orbitBrowserContext = ""/);
+  assert.match(html, /orbitBrowserMode && orbitBrowserContext \? \{ orbitBrowserContext \}/);
+  assert.match(html, /orbitBrowserContext = JSON\.stringify\(\{ action: proposal\.action, result:/);
+  assert.match(html, /orbitBrowserContext = ""/);
+});
+
+test("revoking browser permission and emergency stop close the managed Chrome session", async () => {
+  const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
+  const browser = await readFile(new URL("../src-tauri/src/orbit_browser.rs", import.meta.url), "utf8");
+  assert.match(native, /capability == "browser_control" && !enabled[\s\S]*?orbit_browser::stop_browser\(\)/);
+  assert.match(native, /orbit_browser::stop_browser\(\)\?;[\s\S]*?Ok\(status\)/);
+  assert.match(native, /matches!\(event, tauri::RunEvent::Exit\)[\s\S]*?orbit_browser::stop_browser\(\)/);
+  assert.match(browser, /"method": "Browser\.close"/);
+});
+
+test("browser button actions display the exact confirmation summary before executing", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /browser_click_control/);
+  assert.match(html, /proposal\.confirmation/);
+  assert.match(html, /api\.browserClickControl\(proposal\.target_id, proposal\.index, proposal\.label, proposal\.confirmation\)/);
+  assert.match(html, /approvalText = \[action\.textContent, reason\.textContent, confirmation\.textContent\]/);
+  const browser = await readFile(new URL("../src-tauri/src/orbit_browser.rs", import.meta.url), "utf8");
+  assert.match(browser, /fn browser_click_blocks_message_sending_and_sensitive_actions/);
+  assert.match(browser, /!safe_click_label\("Send message"\)/);
+});
+
+test("Chrome inspection exposes bounded visible page text and separate textbox/click indices", async () => {
+  const source = await readFile(new URL("../src-tauri/src/orbit_browser.rs", import.meta.url), "utf8");
+  assert.match(source, /page_text:/);
+  assert.match(source, /slice\(0,12000\)/);
+  assert.match(source, /item\.textbox_index=ti/);
+  assert.match(source, /item\.click_index=bi/);
+  assert.match(source, /safe_click_label/);
+});
+
+test("submitted REPLIK chat design is merged with the live authenticated workspace and ORBIT runtime", async () => {
+  const prepare = await readFile(preparePath, "utf8");
+  assert.match(prepare, /brotliDecompressSync/);
+  assert.match(prepare, /replik-chat-design/);
+  assert.match(prepare, /runtimeScript/);
+  assert.match(prepare, /\/js\/config\.js/);
+  assert.match(prepare, /windowsWorkspaceContent = injectDesktopScripts/);
+  assert.match(prepare, /notifList/);
+  assert.match(prepare, /profile-menu-item accent-plus/);
+  const parts = await Promise.all(Array.from({ length: 6 }, (_, i) => readFile(new URL("../assets/replik-chat-design/design.br.part" + String(i + 1).padStart(2, "0"), import.meta.url))));
+  const { brotliDecompressSync } = await import("node:zlib");
+  const design = brotliDecompressSync(Buffer.concat(parts)).toString("utf8");
+  assert.match(design, /Codex/);
+  assert.doesNotMatch(design, /buildSampleReply/);
+  const source = await readFile(workspacePath, "utf8");
+  assert.match(source, /api\.browserTabs\(\)/);
+  assert.match(source, /orbitActionProposal/);
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.doesNotMatch(runtime, /buildSampleReply|GPT-6 Astra|Codex-1/);
+});
+
+test("model selector sends real backend provider and model identifiers", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  for (const provider of ["gemini", "groq", "openrouter", "cloudflare", "huggingface", "coarena"]) {
+    assert.match(html, new RegExp("data-model=\"" + provider + "\""));
+  }
+  assert.match(html, /model: state\.model,/);
+  assert.match(html, /modelId: state\.modelId,/);
+  assert.match(html, /const modelCatalog =/);
+  assert.doesNotMatch(html, /GPT-6 Astra|Codex-1|GPT-6\.1 Sol/);
+});
+
+test("REPLIK desktop metadata and preview installer workflow use the new product identity", async () => {
+  const tauri = await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../.github/workflows/build-windows.yml", import.meta.url), "utf8");
+  assert.match(tauri, /"productName": "REPLIK"/);
+  assert.match(tauri, /"version": "0\.3\.0"/);
+  assert.match(workflow, /build-preview:/);
+  assert.match(workflow, /replik-desktop-windows-preview/);
 });

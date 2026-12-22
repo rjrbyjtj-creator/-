@@ -8,6 +8,22 @@ mod orbit_input;
 #[cfg(not(target_os = "windows"))]
 #[path = "orbit_input_stub.rs"]
 mod orbit_input;
+#[cfg(target_os = "windows")]
+mod orbit_apps;
+#[cfg(target_os = "windows")]
+mod orbit_browser;
+#[cfg(not(target_os = "windows"))]
+#[path = "orbit_browser_stub.rs"]
+mod orbit_browser;
+#[cfg(not(target_os = "windows"))]
+#[path = "orbit_apps_stub.rs"]
+mod orbit_apps;
+#[cfg(target_os = "windows")]
+mod orbit_pointer;
+#[cfg(not(target_os = "windows"))]
+#[path = "orbit_pointer_stub.rs"]
+mod orbit_pointer;
+
 use tauri::State;
 
 struct OrbitState {
@@ -15,6 +31,8 @@ struct OrbitState {
     enabled: bool,
     screen_preview: bool,
     pointer_control: bool,
+    app_control: bool,
+    browser_control: bool,
     pointer_owner: String,
     pointer_last_human_input: Option<Instant>,
     pointer_resume_delay_ms: u64,
@@ -26,13 +44,15 @@ struct OrbitStatus {
     enabled: bool,
     screen_preview: bool,
     pointer_control: bool,
+    app_control: bool,
+    browser_control: bool,
     pointer_owner: String,
     pointer_resume_delay_ms: u64,
 }
 
 impl Default for OrbitState {
     fn default() -> Self {
-        Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
+        Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, app_control: false, browser_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
     }
 }
 
@@ -43,6 +63,8 @@ impl OrbitState {
             enabled: self.enabled,
             screen_preview: self.screen_preview,
             pointer_control: self.pointer_control,
+            app_control: self.app_control,
+            browser_control: self.browser_control,
             pointer_owner: self.pointer_owner.clone(),
             pointer_resume_delay_ms: self.pointer_resume_delay_ms,
         }
@@ -59,6 +81,8 @@ impl OrbitState {
         }
         match capability {
             "screen_preview" => self.screen_preview = enabled,
+            "app_control" => self.app_control = enabled,
+            "browser_control" => self.browser_control = enabled,
             "pointer_control" => {
                 self.pointer_control = enabled;
                 self.pointer_owner = if enabled { "orbit" } else { "inactive" }.to_string();
@@ -66,7 +90,7 @@ impl OrbitState {
             },
             _ => return Err("نوع دسترسی ناشناخته است.".to_string()),
         }
-        self.enabled = self.screen_preview || self.pointer_control;
+        self.enabled = self.screen_preview || self.pointer_control || self.app_control || self.browser_control;
         Ok(())
     }
 
@@ -75,6 +99,8 @@ impl OrbitState {
         self.enabled = false;
         self.screen_preview = false;
         self.pointer_control = false;
+        self.app_control = false;
+        self.browser_control = false;
         self.pointer_owner = "inactive".to_string();
         self.pointer_last_human_input = None;
     }
@@ -113,8 +139,80 @@ fn orbit_start_session(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<Orbit
     Ok(state.status())
 }
 
+
+fn orbit_require_app_control(state: &State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.app_control {
+        return Err("برای اجرای برنامه یا جست‌وجو، نشست فعال و مجوز اجرای برنامه‌ها لازم است.".into());
+    }
+    Ok(())
+}
+
+fn orbit_require_browser_control(state: &State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.browser_control {
+        return Err("برای کنترل تب‌ها و ورود متن، نشست فعال و مجوز مستقل کنترل مرورگر لازم است.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn orbit_open_app(app_id: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    orbit_require_app_control(&state)?;
+    orbit_apps::open_app(&app_id)
+}
+
+#[tauri::command]
+fn orbit_open_url(url: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    orbit_require_app_control(&state)?;
+    orbit_apps::open_url(&url)
+}
+
+#[tauri::command]
+fn orbit_google_search(query: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    orbit_require_app_control(&state)?;
+    orbit_apps::google_search(&query)
+}
+
+#[tauri::command]
+fn orbit_browser_start(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    orbit_require_browser_control(&state)?;
+    orbit_browser::start_browser()
+}
+
+#[tauri::command]
+fn orbit_browser_tabs(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_browser_control(&state)?;
+    orbit_browser::list_tabs()
+}
+
+#[tauri::command]
+fn orbit_browser_navigate(target_id: String, url: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_browser_control(&state)?;
+    orbit_browser::navigate(&target_id, &url)
+}
+
+#[tauri::command]
+fn orbit_browser_inspect(target_id: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_browser_control(&state)?;
+    orbit_browser::inspect(&target_id)
+}
+
+#[tauri::command]
+fn orbit_browser_fill_textbox(target_id: String, index: usize, text: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_browser_control(&state)?;
+    orbit_browser::fill_textbox(&target_id, index, &text)
+}
+
+#[tauri::command]
+fn orbit_browser_click_control(target_id: String, index: usize, label: String, confirmation: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_browser_control(&state)?;
+    orbit_browser::click_control(&target_id, index, &label, &confirmation)
+}
+
 #[tauri::command]
 fn orbit_set_permission(
+    app: tauri::AppHandle,
     capability: String,
     enabled: bool,
     state: State<'_, Arc<Mutex<OrbitState>>>,
@@ -137,7 +235,7 @@ fn orbit_set_permission(
     if capability == "pointer_control" {
         let monitor = monitor.as_deref_mut().expect("pointer monitor lock is acquired above");
         if enabled && monitor.is_none() {
-            match orbit_input::MouseHookHandle::start(Arc::clone(state.inner())) {
+            match orbit_input::MouseHookHandle::start(Arc::clone(state.inner()), app.clone()) {
                 Ok(handle) => *monitor = Some(handle),
                 Err(error) => {
                     if let Ok(mut state) = state.lock() { let _ = state.set_permission("pointer_control", false); }
@@ -147,6 +245,24 @@ fn orbit_set_permission(
         } else if !enabled {
             monitor.take();
         }
+    }
+    if capability == "pointer_control" {
+        if let Some(overlay) = app.get_webview_window("orbit-overlay") {
+            if enabled {
+                overlay.show().map_err(|error| format!("نمایش نشانگر ORBIT ناموفق بود: {error}"))?;
+                if let Ok((x, y)) = orbit_pointer::cursor_position() {
+                    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y);
+                    let _ = app.emit_to("orbit-overlay", "orbit-pointer-show", serde_json::json!({"x": overlay_x, "y": overlay_y}));
+                }
+            } else {
+                let _ = overlay.hide();
+            }
+        }
+    }
+    if capability == "browser_control" && !enabled {
+        // Revoke the debugging endpoint as well as the permission bit so a
+        // dedicated Chrome session is not left remotely controllable.
+        orbit_browser::stop_browser()?;
     }
     Ok(status)
 }
@@ -173,7 +289,43 @@ fn orbit_resume_pointer_if_idle(state: State<'_, Arc<Mutex<OrbitState>>>) -> Res
 }
 
 #[tauri::command]
+fn orbit_pointer_move(app: tauri::AppHandle, x: i32, y: i32, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
+    if orbit_input::human_override_active() {
+        return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
+    }
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.pointer_control || state.pointer_owner != "orbit" {
+        return Err("برای حرکت نشانگر، نشست فعال و مجوز کنترل ORBIT لازم است.".into());
+    }
+    if orbit_input::human_override_active() {
+        return Err("ورودی انسانی اولویت دارد؛ فرمان حرکت لغو شد.".into());
+    }
+    orbit_pointer::move_pointer(x, y)?;
+    let (overlay_x, overlay_y) = orbit_pointer::overlay_position(x, y);
+    let _ = app.emit_to("orbit-overlay", "orbit-pointer-update", serde_json::json!({"x": overlay_x, "y": overlay_y}));
+    Ok(state.status())
+}
+
+#[tauri::command]
+fn orbit_pointer_click(app: tauri::AppHandle, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<OrbitStatus, String> {
+    if orbit_input::human_override_active() {
+        return Err("کنترل نشانگر در اختیار کاربر است؛ ORBIT هیچ ورودی‌ای ارسال نکرد.".into());
+    }
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.pointer_control || state.pointer_owner != "orbit" {
+        return Err("برای کلیک، نشست فعال و مجوز کنترل ORBIT لازم است.".into());
+    }
+    if orbit_input::human_override_active() {
+        return Err("ورودی انسانی اولویت دارد؛ فرمان کلیک لغو شد.".into());
+    }
+    orbit_pointer::click_primary()?;
+    let _ = app.emit_to("orbit-overlay", "orbit-pointer-click", ());
+    Ok(state.status())
+}
+
+#[tauri::command]
 fn orbit_stop_all(
+    app: tauri::AppHandle,
     state: State<'_, Arc<Mutex<OrbitState>>>,
     input_monitor: State<'_, Mutex<Option<orbit_input::MouseHookHandle>>>,
 ) -> Result<OrbitStatus, String> {
@@ -183,10 +335,13 @@ fn orbit_stop_all(
         state.status()
     };
     input_monitor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+    if let Some(overlay) = app.get_webview_window("orbit-overlay") { let _ = overlay.hide(); }
+    let _ = app.emit_to("orbit-overlay", "orbit-pointer-hide", ());
+    orbit_browser::stop_browser()?;
     Ok(status)
 }
 
-use tauri::{utils::config::WebviewUrl, webview::WebviewWindowBuilder};
+use tauri::{utils::config::WebviewUrl, webview::WebviewWindowBuilder, Emitter, Manager, PhysicalPosition, PhysicalSize};
 use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Serialize)]
@@ -223,10 +378,10 @@ fn main() {
         .manage(Arc::new(Mutex::new(OrbitState::default())))
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("REPLIK | مدار")
+                .title("REPLIK | ORBIT")
                 .inner_size(1180.0, 820.0)
                 .min_inner_size(760.0, 620.0)
                 .center()
@@ -236,10 +391,33 @@ fn main() {
                     matches!(host, "tauri.localhost" | "localhost") && matches!(url.scheme(), "http" | "https" | "tauri")
                 })
                 .build()?;
+
+            let (left, top, width, height) = orbit_pointer::virtual_screen_bounds();
+            if width > 0 && height > 0 {
+                let overlay = WebviewWindowBuilder::new(app, "orbit-overlay", WebviewUrl::App("orbit-overlay.html".into()))
+                    .title("ORBIT Pointer Overlay")
+                    .position(0.0, 0.0)
+                    .inner_size(1.0, 1.0)
+                    .transparent(true)
+                    .decorations(false)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .focusable(false)
+                    .visible(false)
+                    .build()?;
+                overlay.set_position(PhysicalPosition::new(left, top))?;
+                overlay.set_size(PhysicalSize::new(width as u32, height as u32))?;
+                overlay.set_ignore_cursor_events(true)?;
+            }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Madar Robo desktop application");
+        .build(tauri::generate_context!())
+        .expect("error while building REPLIK desktop application")
+        .run(|_app_handle, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                let _ = orbit_browser::stop_browser();
+            }
+        });
 }
 
 #[cfg(test)]
@@ -253,6 +431,7 @@ mod orbit_state_tests {
         assert!(!status.enabled);
         assert!(!status.screen_preview);
         assert!(!status.pointer_control);
+        assert!(!status.app_control);
     }
 
     #[test]
@@ -264,6 +443,7 @@ mod orbit_state_tests {
         assert!(!status.enabled);
         assert!(!status.screen_preview);
         assert!(!status.pointer_control);
+        assert!(!status.app_control);
     }
 
     #[test]
@@ -280,6 +460,7 @@ mod orbit_state_tests {
         state.start_session();
         state.set_permission("screen_preview", true).unwrap();
         state.set_permission("pointer_control", true).unwrap();
+        state.set_permission("app_control", true).unwrap();
         state.set_permission("screen_preview", false).unwrap();
 
         let status = state.status();
@@ -287,6 +468,7 @@ mod orbit_state_tests {
         assert!(status.enabled);
         assert!(!status.screen_preview);
         assert!(status.pointer_control);
+        assert!(status.app_control);
     }
 
     #[test]
@@ -349,6 +531,7 @@ mod orbit_state_tests {
         state.start_session();
         state.set_permission("screen_preview", true).unwrap();
         state.set_permission("pointer_control", true).unwrap();
+        state.set_permission("app_control", true).unwrap();
         state.stop_all();
 
         let status = state.status();

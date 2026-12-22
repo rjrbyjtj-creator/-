@@ -49,12 +49,34 @@ test("forwards valid permission changes and emergency stop", async () => {
     return Promise.resolve({});
   });
   await api.setPermission("screen_preview", true);
+  await api.setPermission("app_control", true);
+  await api.setPermission("browser_control", true);
+  await api.openApp("chrome");
+  await api.googleSearch("hello world");
+  await api.startBrowser();
+  await api.browserTabs();
+  await api.browserNavigate("tab-123", "https://web.telegram.org/");
+  await api.browserInspect("tab-123");
+  await api.browserFillTextbox("tab-123", 2, "سلام");
+  await api.browserClickControl("tab-123", 1, "ارسال", "گیرنده: سارا | متن پیام: سلام");
+  await api.openUrl("https://example.com");
   await api.setPointerResumeDelay(2200);
   await api.noteHumanInput();
   await api.resumePointerIfIdle();
   await api.stopAll();
   assert.equal(JSON.stringify(calls), JSON.stringify([
     ["orbit_set_permission", { capability: "screen_preview", enabled: true }],
+    ["orbit_set_permission", { capability: "app_control", enabled: true }],
+    ["orbit_set_permission", { capability: "browser_control", enabled: true }],
+    ["orbit_open_app", { appId: "chrome" }],
+    ["orbit_google_search", { query: "hello world" }],
+    ["orbit_browser_start", undefined],
+    ["orbit_browser_tabs", undefined],
+    ["orbit_browser_navigate", { targetId: "tab-123", url: "https://web.telegram.org/" }],
+    ["orbit_browser_inspect", { targetId: "tab-123" }],
+    ["orbit_browser_fill_textbox", { targetId: "tab-123", index: 2, text: "سلام" }],
+    ["orbit_browser_click_control", { targetId: "tab-123", index: 1, label: "ارسال", confirmation: "گیرنده: سارا | متن پیام: سلام" }],
+    ["orbit_open_url", { url: "https://example.com" }],
     ["orbit_set_pointer_resume_delay", { delayMs: 2200 }],
     ["orbit_note_human_input", undefined],
     ["orbit_resume_pointer_if_idle", undefined],
@@ -85,4 +107,25 @@ test("validates the pointer resume delay before invoking native code", async () 
   await assert.rejects(api.setPointerResumeDelay(250), /بین ۵۰۰ تا ۵۰۰۰/);
   await assert.rejects(api.setPointerResumeDelay(6000), /بین ۵۰۰ تا ۵۰۰۰/);
   await assert.rejects(api.setPointerResumeDelay(1500.5), /بین ۵۰۰ تا ۵۰۰۰/);
+});
+
+
+test("exposes bounded pointer actions through the native bridge", async () => {
+  const calls = [];
+  const api = loadBridge((command, args) => {
+    calls.push([command, args]);
+    return Promise.resolve({});
+  });
+  await api.movePointer(120, 240);
+  await api.clickPrimary();
+  assert.equal(JSON.stringify(calls), JSON.stringify([
+    ["orbit_pointer_move", { x: 120, y: 240 }],
+    ["orbit_pointer_click", undefined]
+  ]));
+  await assert.rejects(api.movePointer("120", 240), /مختصات/);
+  await assert.rejects(api.browserNavigate("bad id", "https://example.com"), /شناسه تب/);
+  await assert.rejects(api.browserNavigate("tab-1", "javascript:alert(1)"), /نشانی وب/);
+  await assert.rejects(api.browserFillTextbox("tab-1", 60, "x"), /شماره کادر/);
+  await assert.rejects(api.browserClickControl("tab-1", 60, "ارسال", "گیرنده: سارا | متن پیام: سلام"), /شماره دکمه/);
+  await assert.rejects(api.browserClickControl("tab-1", 1, "ارسال", "کوتاه"), /خلاصه تأیید/);
 });
