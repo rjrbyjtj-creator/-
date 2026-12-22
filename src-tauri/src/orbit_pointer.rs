@@ -3,6 +3,7 @@
 //! No keyboard injection, shell execution, or background task loop is provided.
 
 use windows_sys::Win32::{
+    Foundation::POINT,
     UI::{
         Input::KeyboardAndMouse::{
             SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEINPUT,
@@ -10,7 +11,7 @@ use windows_sys::Win32::{
             MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK,
         },
         WindowsAndMessaging::{
-            GetCursorPos, GetSystemMetrics, POINT, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+            GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
             SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
         },
     },
