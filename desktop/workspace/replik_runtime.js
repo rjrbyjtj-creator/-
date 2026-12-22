@@ -600,7 +600,7 @@
       let orbitLivePhaseDetail = '';
 
       const ORBIT_LIVE_TRANSITIONS = {
-        idle: ['requesting_permissions'],
+        idle: ['requesting_permissions', 'failed'],
         requesting_permissions: ['connecting', 'stopping', 'failed'],
         connecting: ['starting_media', 'stopping', 'failed'],
         starting_media: ['ready', 'stopping', 'failed'],
@@ -629,9 +629,16 @@
         const button = el('orbitVoiceWakeBtn');
         const status = el('orbitVoiceStatus');
         if (button) {
-          button.textContent = ['ready', 'stopping'].includes(next)
-            ? (isPersian ? (next === 'ready' ? 'پایان تماس زنده Gemini' : 'در حال توقف…') : (next === 'ready' ? 'End Gemini Live voice' : 'Stopping…'))
-            : (isPersian ? 'شروع گفتگوی زنده Gemini' : 'Start Gemini Live voice');
+          const buttonLabels = {
+            idle: isPersian ? 'شروع گفتگوی زنده Gemini' : 'Start Gemini Live voice',
+            requesting_permissions: isPersian ? 'در حال دریافت مجوز…' : 'Requesting permission…',
+            connecting: isPersian ? 'در حال اتصال…' : 'Connecting…',
+            starting_media: isPersian ? 'در حال آماده‌سازی…' : 'Preparing media…',
+            ready: isPersian ? 'پایان تماس زنده Gemini' : 'End Gemini Live voice',
+            stopping: isPersian ? 'در حال توقف…' : 'Stopping…',
+            failed: isPersian ? 'تلاش دوباره برای اتصال' : 'Retry connection'
+          };
+          button.textContent = buttonLabels[next];
           button.setAttribute('aria-pressed', orbitLiveCallActive ? 'true' : 'false');
         }
         if (status) status.textContent = next === 'failed' && orbitLivePhaseDetail
@@ -918,7 +925,11 @@
         }
         orbitLiveSilentGain.connect(orbitLiveInputContext.destination);
         orbitLiveMicStream.getAudioTracks().forEach(track => track.addEventListener('ended', () => {
-          if (isCurrent()) { window.REPLIK_ORBIT_HUD?.('اتصال میکروفون قطع شد.'); void stopOrbitLiveCall(); }
+          if (isCurrent()) {
+            const reason = 'اتصال میکروفون قطع شد.';
+            window.REPLIK_ORBIT_HUD?.(reason);
+            void stopOrbitLiveCall().then(() => setOrbitLivePhase('failed', reason));
+          }
         }, { once: true }));
       }
       function startOrbitLiveScreenFrames() {
@@ -977,8 +988,9 @@
             orbitLiveHeartbeatFailures += 1;
             console.warn('ORBIT Gemini Live heartbeat failed:', error);
             if (orbitLiveHeartbeatFailures >= 2) {
-              window.REPLIK_ORBIT_HUD?.('ارتباط با سرویس صوتی ناپایدار است؛ تماس متوقف می‌شود.');
-              void stopOrbitLiveCall();
+              const reason = 'ارتباط با سرویس صوتی ناپایدار است؛ تماس متوقف می‌شود.';
+              window.REPLIK_ORBIT_HUD?.(reason);
+              void stopOrbitLiveCall().then(() => setOrbitLivePhase('failed', reason));
             }
           }
           return false;
@@ -1153,8 +1165,9 @@
           const connectTimer = setTimeout(() => {
             if (orbitLiveCallActive && orbitLiveSocket === socket && !orbitLiveSetupReady) {
               orbitLiveConnectTimer = null;
-              window.REPLIK_ORBIT_HUD?.('Gemini Live پاسخ نداد؛ اتصال به‌موقع برقرار نشد.');
-              void stopOrbitLiveCall();
+              const reason = 'Gemini Live پاسخ نداد؛ اتصال به‌موقع برقرار نشد.';
+              window.REPLIK_ORBIT_HUD?.(reason);
+              void stopOrbitLiveCall().then(() => setOrbitLivePhase('failed', reason));
             }
           }, 20000);
           orbitLiveConnectTimer = connectTimer;
@@ -3233,17 +3246,7 @@
         const orbitVoiceWakeButton = el('orbitVoiceWakeBtn');
         const orbitVoiceStatusLabel = el('orbitVoiceStatus');
         const refreshOrbitVoiceControls = () => {
-          if (orbitVoiceWakeButton) {
-            orbitVoiceWakeButton.textContent = orbitWakeActive
-              ? (state.settings.language === 'Persian' ? 'پایان تماس زنده Gemini' : 'End Gemini Live voice')
-              : (state.settings.language === 'Persian' ? 'شروع گفتگوی زنده Gemini' : 'Start Gemini Live voice');
-            orbitVoiceWakeButton.setAttribute('aria-pressed', orbitWakeActive ? 'true' : 'false');
-          }
-          if (orbitVoiceStatusLabel) {
-            orbitVoiceStatusLabel.textContent = orbitWakeActive
-              ? (state.settings.language === 'Persian' ? 'تماس زنده فعال است · آماده شنیدن' : 'Gemini Live connected')
-              : (state.settings.language === 'Persian' ? 'تماس زنده خاموش است' : 'Live voice is off');
-          }
+          setOrbitLivePhase(orbitLivePhase, orbitLivePhaseDetail);
         };
         orbitVoiceWakeButton?.addEventListener('click', async () => {
           orbitVoiceWakeButton.disabled = true;
