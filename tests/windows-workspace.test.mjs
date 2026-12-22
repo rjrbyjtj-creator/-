@@ -148,3 +148,11 @@ test("Windows chat sends browser mode only when the separate browser permission 
   assert.match(html, /status\.browser_control/);
   assert.match(html, /api\.browserFillTextbox\(proposal\.target_id, proposal\.index, proposal\.text\)/);
 });
+
+test("Windows chat carries only approved browser observations into the next Gemini turn", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /let orbitBrowserContext = ""/);
+  assert.match(html, /orbitBrowserMode && orbitBrowserContext \? \{ orbitBrowserContext \}/);
+  assert.match(html, /orbitBrowserContext = JSON\.stringify\(\{ action: proposal\.action, result:/);
+  assert.match(html, /orbitBrowserContext = ""/);
+});
