@@ -38,6 +38,28 @@ fn debug_endpoint_ready(profile: &PathBuf) -> bool {
         .is_ok()
 }
 
+pub(crate) fn stop_browser() -> Result<(), String> {
+    let base = match debug_base() {
+        Ok(base) => base,
+        Err(_) => return Ok(()),
+    };
+    let response = ureq::get(&format!("{base}/json/version"))
+        .timeout_connect(Duration::from_secs(1))
+        .timeout_read(Duration::from_secs(1))
+        .call()
+        .map_err(|error| format!("اتصال کنترل‌شده Chrome برای توقف برقرار نشد: {error}"))?;
+    let version: Value = response.into_json()
+        .map_err(|error| format!("اطلاعات نشست Chrome معتبر نیست: {error}"))?;
+    let websocket = version.get("webSocketDebuggerUrl")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "نشانی توقف نشست اختصاصی Chrome پیدا نشد.".to_string())?;
+    let (mut socket, _) = connect(websocket)
+        .map_err(|error| format!("اتصال توقف Chrome ناموفق بود: {error}"))?;
+    socket.send(Message::Text(json!({"id": 1, "method": "Browser.close", "params": {}}).to_string()))
+        .map_err(|error| format!("فرمان بستن Chrome ارسال نشد: {error}"))?;
+    Ok(())
+}
+
 pub(crate) fn start_browser() -> Result<(), String> {
     let profile = chrome_profile()?;
     fs::create_dir_all(&profile).map_err(|error| format!("ساخت پروفایل اختصاصی Chrome ناموفق بود: {error}"))?;
