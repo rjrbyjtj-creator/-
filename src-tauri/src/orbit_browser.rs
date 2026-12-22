@@ -175,3 +175,18 @@ pub(crate) fn fill_textbox(target_id: &str, index: usize, text: &str) -> Result<
     }))?;
     Ok(result.pointer("/result/value").cloned().unwrap_or(Value::Null))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::safe_url;
+
+    #[test]
+    fn browser_navigation_accepts_only_safe_http_urls() {
+        assert!(safe_url("https://web.telegram.org/"));
+        assert!(safe_url("http://localhost:3000"));
+        assert!(!safe_url("javascript:alert(1)"));
+        assert!(!safe_url("https://example.com/path with spaces"));
+        assert!(!safe_url("https://example.com/\" onclick=\"x"));
+        assert!(!safe_url("https://example.com\\path"));
+    }
+}
