@@ -5579,6 +5579,9 @@
         target.textContent = proposal.target ? 'هدف: ' + proposal.target : '';
         const reason = document.createElement('p');
         reason.textContent = 'دلیل: ' + proposal.reason;
+        const confirmation = document.createElement('p');
+        confirmation.textContent = proposal.confirmation ? 'خلاصه اقدام برای تأیید نهایی: ' + proposal.confirmation : '';
+        confirmation.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600;';
         const note = document.createElement('p');
         note.textContent = 'این فقط پیشنهاد است و هنوز اجرا نشده. برای اجرای آن باید خودت تأیید کنی.';
         note.style.opacity = '.75';
@@ -5587,7 +5590,7 @@
         card.append(reason);
         if (confirmation.textContent) card.appendChild(confirmation);
         card.append(note);
-        if (['open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox'].includes(proposal.action)) {
+        if (['open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) {
           const controls = document.createElement('div');
           controls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
           const approve = document.createElement('button');
