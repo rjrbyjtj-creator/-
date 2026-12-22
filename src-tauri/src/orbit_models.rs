@@ -113,11 +113,7 @@ pub fn orbit_model_test(
     })
 }
 
-#[tauri::command]
-pub fn orbit_model_chat(
-    messages: Vec<ChatMessage>,
-    state: State<'_, Arc<Mutex<LocalModelConfig>>>,
-) -> Result<String, String> {
+fn chat_with_config(messages: Vec<ChatMessage>, config: LocalModelConfig) -> Result<String, String> {
     if messages.is_empty() || messages.len() > 32 {
         return Err("تعداد پیام‌ها باید بین ۱ تا ۳۲ باشد.".into());
     }
@@ -135,7 +131,6 @@ pub fn orbit_model_chat(
         }
     }
 
-    let config = state.lock().map_err(|_| "تنظیمات مدل محلی در دسترس نیست.".to_string())?.clone();
     if config.model.is_empty() {
         return Err("ابتدا یک مدل محلی انتخاب کن.".into());
     }
@@ -162,6 +157,17 @@ pub fn orbit_model_chat(
         return Err("پاسخ مدل محلی خالی یا بیش از حد بزرگ است.".into());
     }
     Ok(content.to_string())
+}
+
+#[tauri::command]
+pub async fn orbit_model_chat(
+    messages: Vec<ChatMessage>,
+    state: State<'_, Arc<Mutex<LocalModelConfig>>>,
+) -> Result<String, String> {
+    let config = state.lock().map_err(|_| "تنظیمات مدل محلی در دسترس نیست.".to_string())?.clone();
+    tauri::async_runtime::spawn_blocking(move || chat_with_config(messages, config))
+        .await
+        .map_err(|error| format!("اجرای مدل محلی متوقف شد: {error}"))?
 }
 
 #[cfg(test)]
