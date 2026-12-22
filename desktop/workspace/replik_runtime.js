@@ -1447,6 +1447,7 @@
             orbitVoiceChunks = [];
             state.micListening = false;
             el('micBtn').classList.remove('mic-listening');
+            if (state.skydiveActive) el('skydiveStatusText').textContent = 'Connected';
             if (discard) return;
             if (blob.size < 1024) { showToast('صدای ضبط‌شده خیلی کوتاه بود.'); return; }
             orbitVoiceBusy = true;
