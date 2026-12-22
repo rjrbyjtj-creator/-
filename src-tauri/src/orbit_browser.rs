@@ -2,7 +2,7 @@
 //! Chrome runs with a dedicated profile and a loopback-only debugging endpoint.
 //! Text entry is supported; this module never submits forms or sends messages.
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf, thread, time::{Duration, Instant}};
+use std::{fs, net::TcpListener, path::PathBuf, thread, time::{Duration, Instant}};
 use tungstenite::{connect, stream::MaybeTlsStream, Message};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -45,9 +45,14 @@ pub(crate) fn start_browser() -> Result<(), String> {
         return Ok(());
     }
     let _ = fs::remove_file(profile.join("DevToolsActivePort"));
+    let listener = TcpListener::bind(("127.0.0.1", 0))
+        .map_err(|error| format!("انتخاب درگاه محلی Chrome ناموفق بود: {error}"))?;
+    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
+    drop(listener);
     let profile_arg = profile.to_string_lossy().replace('"', "");
+    let allowed_origin = format!("http://127.0.0.1:{port}");
     let args = format!(
-        "--remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --remote-allow-origins=* --user-data-dir=\"{profile_arg}\" --no-first-run --no-default-browser-check"
+        "--remote-debugging-address=127.0.0.1 --remote-debugging-port={port} --remote-allow-origins={allowed_origin} --user-data-dir=\"{profile_arg}\" --no-first-run --no-default-browser-check"
     );
     let operation = wide("open");
     let target = wide("chrome.exe");
