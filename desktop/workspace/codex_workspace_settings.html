@@ -5520,24 +5520,71 @@
       }
 
       function renderOrbitActionProposal(proposal) {
-        if (!proposal || !['move_pointer', 'click_primary'].includes(proposal.action)) return;
+        if (!proposal || !['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url'].includes(proposal.action)) return;
         const card = document.createElement('section');
         card.className = 'msg-assistant';
         card.style.cssText = 'margin:12px 0;padding:14px;border:1px solid var(--border-color,rgba(255,255,255,.16));border-radius:12px;background:var(--surface-secondary,rgba(255,255,255,.04));';
         const title = document.createElement('strong');
         title.textContent = 'پیشنهاد اقدام ORBIT · نیازمند بررسی';
         const action = document.createElement('p');
-        action.textContent = proposal.action === 'move_pointer'
-          ? 'حرکت نشانگر به مختصات نسبی تصویر: ' + proposal.x + '، ' + proposal.y
-          : 'پیشنهاد کلیک روی هدف فعلی: ' + proposal.target;
+        const actionLabels = {
+          move_pointer: 'حرکت نشانگر به مختصات نسبی تصویر: ' + proposal.x + '، ' + proposal.y,
+          click_primary: 'کلیک روی هدف دیداری: ' + proposal.target,
+          open_app: 'بازکردن برنامه: ' + proposal.app_id,
+          google_search: 'جست‌وجوی گوگل: ' + proposal.query,
+          open_url: 'بازکردن نشانی: ' + proposal.url
+        };
+        action.textContent = actionLabels[proposal.action];
         const target = document.createElement('p');
-        target.textContent = 'هدف: ' + proposal.target;
+        target.textContent = proposal.target ? 'هدف: ' + proposal.target : '';
         const reason = document.createElement('p');
         reason.textContent = 'دلیل: ' + proposal.reason;
         const note = document.createElement('p');
-        note.textContent = 'این فقط پیشنهاد است؛ هیچ حرکت یا کلیکی اجرا نشده است. تأیید و اجرای امن هنوز در حال تکمیل است.';
+        note.textContent = 'این فقط پیشنهاد است و هنوز اجرا نشده. برای اجرای آن باید خودت تأیید کنی.';
         note.style.opacity = '.75';
-        card.append(title, action, target, reason, note);
+        card.append(title, action);
+        if (target.textContent) card.appendChild(target);
+        card.append(reason, note);
+        if (['open_app', 'google_search', 'open_url'].includes(proposal.action)) {
+          const controls = document.createElement('div');
+          controls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
+          const approve = document.createElement('button');
+          approve.type = 'button';
+          approve.className = 'connector-btn';
+          approve.textContent = 'تأیید و اجرا';
+          const reject = document.createElement('button');
+          reject.type = 'button';
+          reject.className = 'connector-btn';
+          reject.textContent = 'رد پیشنهاد';
+          approve.addEventListener('click', async () => {
+            approve.disabled = true;
+            reject.disabled = true;
+            try {
+              const api = window.REPLIK_ORBIT;
+              const status = await api.getStatus();
+              if (!status.session_active || !status.app_control) throw new Error('نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
+              if (!window.confirm('این اقدام را اجرا کنم؟\\n' + action.textContent)) throw new Error('اجرای پیشنهاد لغو شد.');
+              if (proposal.action === 'open_app') await api.openApp(proposal.app_id);
+              else if (proposal.action === 'google_search') await api.googleSearch(proposal.query);
+              else await api.openUrl(proposal.url);
+              note.textContent = 'درخواست اجرا به ویندوز ارسال شد.';
+            } catch (error) {
+              note.textContent = 'اجرا انجام نشد: ' + (error?.message || String(error));
+              approve.disabled = false;
+            }
+          });
+          reject.addEventListener('click', () => {
+            approve.disabled = true;
+            reject.disabled = true;
+            note.textContent = 'پیشنهاد توسط کاربر رد شد؛ هیچ اقدامی اجرا نشد.';
+          });
+          controls.append(approve, reject);
+          card.appendChild(controls);
+        } else {
+          const note2 = document.createElement('p');
+          note2.textContent = 'اجرای تعامل دیداری هنوز فعال نیست؛ تشخیص دقیق کنترل‌ها و اتصال امن به رابط کاربری در مرحله بعد تکمیل می‌شود.';
+          card.appendChild(note2);
+        }
         chatThread.appendChild(card);
         chatThread.scrollTop = chatThread.scrollHeight;
       }
@@ -5604,17 +5651,19 @@
         el('sendBtn').disabled = true;
         try {
           let screenFrame = null;
-          let orbitActionMode = false;
+          let orbitActionMode = false;\n          let orbitAppMode = false;
           if (orbitScreenStream) {
             try { screenFrame = await captureOrbitScreenFrame(); }
             catch (captureError) { showToast('گرفتن فریم از پیش‌نمایش صفحه ناموفق بود؛ پیام فقط متنی ارسال می‌شود.'); }
             if (!screenFrame) showToast('فریم صفحه آماده نبود؛ پیام فقط متنی ارسال می‌شود.');
-            if (screenFrame && window.REPLIK_ORBIT) {
-              try {
-                const orbitStatus = await window.REPLIK_ORBIT.getStatus();
-                orbitActionMode = Boolean(orbitStatus.session_active && orbitStatus.pointer_control);
-              } catch (_) { orbitActionMode = false; }
-            }
+          }
+          if (window.REPLIK_ORBIT) {
+            try {
+              const orbitStatus = await window.REPLIK_ORBIT.getStatus();
+              orbitAppMode = Boolean(orbitStatus.session_active && orbitStatus.app_control);
+              orbitActionMode = orbitAppMode || Boolean(screenFrame && orbitStatus.session_active && orbitStatus.pointer_control);
+            } catch (_) { orbitActionMode = false; orbitAppMode = false; }
+          }
           }
           const response = await fetch(base + '/ai/chat', {
             method: 'POST',
@@ -5623,7 +5672,7 @@
               ...(replikConversationId ? { conversationId: replikConversationId } : {}),
               message: prompt,
               ...(screenFrame ? { screenFrame } : {}),
-              ...(orbitActionMode ? { orbitActionMode: true } : {}),
+              ...(orbitActionMode ? { orbitActionMode: true } : {}),\n              ...(orbitAppMode ? { orbitAppMode: true } : {}),
               persona: 'buddy',
               model: 'gemini',
               modelId: 'gemini-3.8-flash',
