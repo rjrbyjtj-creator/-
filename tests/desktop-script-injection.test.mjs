@@ -8,15 +8,17 @@ test("injects bridge and updater after an attributed head in deterministic order
   const headEnd = output.indexOf(">", output.indexOf("<head")) + 1;
   const bridgeAt = output.indexOf('src="/orbit-bridge.js"');
   const updaterAt = output.indexOf('src="/desktop-updater.js"');
+  const orbitLiveAt = output.indexOf('src="/orbit-live.js"');
   const appAt = output.indexOf('src="/app.js"');
 
   assert.ok(bridgeAt > headEnd);
   assert.ok(updaterAt > bridgeAt);
-  assert.ok(appAt > updaterAt);
+  assert.ok(orbitLiveAt > updaterAt);
+  assert.ok(appAt > orbitLiveAt);
 });
 
-test("is idempotent when both desktop scripts are already present", () => {
-  const input = '<html><head><script src="/orbit-bridge.js"></script><script defer src="/desktop-updater.js"></script></head></html>';
+test("is idempotent when all desktop scripts are already present", () => {
+  const input = '<html><head><script src="/orbit-bridge.js"></script><script defer src="/desktop-updater.js"></script><script defer src="/orbit-live.js"></script></head></html>';
   assert.equal(injectDesktopScripts(input), input);
 });
 
@@ -25,7 +27,7 @@ test("uses the html element when a document has no head element", () => {
   const output = injectDesktopScripts(input);
   const htmlEnd = output.indexOf(">", output.indexOf("<html")) + 1;
   assert.ok(output.indexOf('src="/orbit-bridge.js"') > htmlEnd);
-  assert.ok(output.indexOf("<body>") > output.indexOf('src="/desktop-updater.js"'));
+  assert.ok(output.indexOf("<body>") > output.indexOf('src="/orbit-live.js"'));
 });
 
 test("prepends scripts when the input has no html or head element", () => {
