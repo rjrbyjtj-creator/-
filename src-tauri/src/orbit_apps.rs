@@ -31,6 +31,20 @@ fn shell_open(target: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn shell_open_with_args(target: &str, args: &str) -> Result<(), String> {
+    let operation = wide("open");
+    let target_wide = wide(target);
+    let args_wide = wide(args);
+    let result = unsafe {
+        ShellExecuteW(std::ptr::null_mut(), operation.as_ptr(), target_wide.as_ptr(),
+            args_wide.as_ptr(), std::ptr::null(), SW_SHOWNORMAL)
+    };
+    if result as isize <= 32 {
+        return Err(format!("ویندوز نتوانست {} را با نشانی درخواستی باز کند (کد {}).", target, result as isize));
+    }
+    Ok(())
+}
+
 pub(crate) fn open_app(app_id: &str) -> Result<(), String> {
     let target = app_target(app_id).ok_or_else(|| "این برنامه در فهرست مجاز ORBIT نیست.".to_string())?;
     shell_open(target)
@@ -64,7 +78,9 @@ pub(crate) fn google_search(query: &str) -> Result<(), String> {
     if query.is_empty() || query.len() > 500 {
         return Err("عبارت جست‌وجو باید بین ۱ تا ۵۰۰ نویسه باشد.".into());
     }
-    open_url(&format!("https://www.google.com/search?q={}", encode_query(query)))
+    let url = format!("https://www.google.com/search?q={}", encode_query(query));
+    // Search requests explicitly target Chrome instead of silently using the system default browser.
+    shell_open_with_args("chrome.exe", &url)
 }
 
 #[cfg(test)]
