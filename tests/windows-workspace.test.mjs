@@ -76,7 +76,7 @@ test("Windows workspace sends text to the authenticated REPLIK chat API", async 
 
 test("Windows chat requests and displays proposal-only ORBIT actions without executing them", async () => {
   const html = await readFile(workspacePath, "utf8");
-  assert.match(html, /orbitActionMode = orbitAppMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
+  assert.match(html, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
   assert.match(html, /orbitActionMode: true/);
   assert.match(html, /orbitAppMode: true/);
   assert.match(html, /function renderOrbitActionProposal\(proposal\)/);
@@ -143,7 +143,7 @@ test("ORBIT browser automation has independent consent and guarded Chrome contro
 test("Windows chat sends browser mode only when the separate browser permission is active", async () => {
   const html = await readFile(workspacePath, "utf8");
   assert.match(html, /orbitBrowserMode = Boolean\(orbitStatus\.session_active && orbitStatus\.browser_control\)/);
-  assert.match(html, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean/);
+  assert.match(html, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
   assert.match(html, /orbitBrowserMode: true/);
   assert.match(html, /status\.browser_control/);
   assert.match(html, /api\.browserFillTextbox\(proposal\.target_id, proposal\.index, proposal\.text\)/);
