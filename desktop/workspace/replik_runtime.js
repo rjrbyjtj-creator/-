@@ -991,10 +991,12 @@
       }
       // Screen sharing stays local until a chat message is sent. Only one still frame is uploaded per message.
       let orbitScreenStream = null;
+      let orbitScreenCaptureSurface = null;
       let orbitScreenStopping = false;
       function stopOrbitScreenPreview() {
         const stream = orbitScreenStream;
         orbitScreenStream = null;
+        orbitScreenCaptureSurface = null;
         const video = el('orbitScreenPreviewVideo');
         if (video) { video.pause(); video.srcObject = null; video.hidden = true; }
         const status = el('orbitScreenPreviewStatus');
@@ -1134,8 +1136,8 @@
         title.textContent = 'پیشنهاد اقدام ORBIT · نیازمند بررسی';
         const action = document.createElement('p');
         const actionLabels = {
-          move_pointer: 'حرکت نشانگر به مختصات نسبی تصویر: ' + proposal.x + '، ' + proposal.y,
-          click_primary: 'کلیک روی هدف دیداری: ' + proposal.target,
+          move_pointer: 'حرکت نشانگر به مختصات نسبی تصویر (۰ تا ۱۰۰۰): ' + proposal.x + '، ' + proposal.y,
+          click_primary: 'حرکت به هدف و کلیک اصلی: ' + proposal.target + ' · مختصات: ' + proposal.x + '، ' + proposal.y,
           open_app: 'بازکردن برنامه: ' + proposal.app_id,
           google_search: 'جست‌وجوی گوگل: ' + proposal.query,
           open_url: 'بازکردن نشانی: ' + proposal.url,
@@ -1162,7 +1164,7 @@
         card.append(reason);
         if (confirmation.textContent) card.appendChild(confirmation);
         card.append(note);
-        if (['open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) {
+        if (['move_pointer', 'click_primary', 'open_app', 'google_search', 'open_url', 'browser_start', 'browser_list_tabs', 'browser_navigate', 'browser_inspect', 'browser_fill_textbox', 'browser_click_control'].includes(proposal.action)) {
           const controls = document.createElement('div');
           controls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
           const approve = document.createElement('button');
@@ -1180,11 +1182,31 @@
               const api = window.REPLIK_ORBIT;
               const status = await api.getStatus();
               const isBrowserAction = proposal.action.startsWith('browser_');
-              if (!status.session_active || (isBrowserAction ? !status.browser_control : !status.app_control)) throw new Error(isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
+              const isPointerAction = proposal.action === 'move_pointer' || proposal.action === 'click_primary';
+              if (!status.session_active || (isPointerAction ? (!status.pointer_control || status.pointer_owner !== 'orbit') : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست یا مجوز موس فعال نیست، یا کنترل در اختیار کاربر است.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
               const approvalText = [action.textContent, reason.textContent, confirmation.textContent].filter(Boolean).join('\n');
               if (!window.confirm('این اقدام را با جزئیات زیر اجرا کنم؟\n\n' + approvalText)) throw new Error('اجرای پیشنهاد لغو شد.');
               let result = null;
-              if (proposal.action === 'open_app') await api.openApp(proposal.app_id);
+              if (isPointerAction) {
+                if (!Number.isInteger(proposal.x) || !Number.isInteger(proposal.y) || proposal.x < 0 || proposal.x > 1000 || proposal.y < 0 || proposal.y > 1000) throw new Error('مختصات هدف معتبر نیست؛ مدل باید x و y عدد صحیح بین ۰ تا ۱۰۰۰ ارائه کند.');
+                if (!orbitScreenStream || orbitScreenCaptureSurface !== 'monitor') throw new Error('برای کنترل نشانگر، پیش‌نمایش یک نمایشگر کامل را از تنظیمات ORBIT فعال کن؛ ضبط پنجره یا تب پشتیبانی نمی‌شود.');
+                const video = el('orbitScreenPreviewVideo');
+                if (!video || !video.videoWidth || !video.videoHeight) throw new Error('فریم زنده نمایشگر آماده نیست.');
+                const bounds = await api.getScreenBounds();
+                if (bounds.monitor_count !== 1) throw new Error('حرکت نشانگر نسبی فعلاً فقط با یک نمایشگر فعال پشتیبانی می‌شود.');
+                const screenAspect = bounds.width / bounds.height;
+                const captureAspect = video.videoWidth / video.videoHeight;
+                if (!Number.isFinite(screenAspect) || Math.abs(screenAspect - captureAspect) > 0.02) throw new Error('ابعاد تصویر انتخاب‌شده با نمایشگر اصلی تطبیق ندارد؛ برای جلوگیری از کلیک اشتباه، عملیات متوقف شد.');
+                await api.movePointerRelative(proposal.x, proposal.y);
+                if (proposal.action === 'click_primary') {
+                  if (typeof proposal.target !== 'string' || !proposal.target.trim() || typeof proposal.confirmation !== 'string' || proposal.confirmation.trim().length < 8) throw new Error('کلیک بدون عنوان هدف و خلاصهٔ تأیید معتبر مجاز نیست.');
+                  const latest = await api.getStatus();
+                  if (!latest.session_active || !latest.pointer_control || latest.pointer_owner !== 'orbit') throw new Error('کنترل موس در حین آماده‌سازی به کاربر واگذار شد؛ کلیک لغو شد.');
+                  await api.clickPrimary();
+                  result = { moved_to: { x: proposal.x, y: proposal.y }, clicked: proposal.target, confirmation_required: proposal.confirmation };
+                } else result = { moved_to: { x: proposal.x, y: proposal.y } };
+              }
+              else if (proposal.action === 'open_app') await api.openApp(proposal.app_id);
               else if (proposal.action === 'google_search') await api.googleSearch(proposal.query);
               else if (proposal.action === 'open_url') await api.openUrl(proposal.url);
               else if (proposal.action === 'browser_start') await api.startBrowser();
@@ -1879,6 +1901,8 @@
                 }
                 await orbitApi.setPermission('screen_preview', true);
                 orbitScreenStream = stream;
+                const selectedTrack = stream.getVideoTracks()[0];
+                orbitScreenCaptureSurface = selectedTrack?.getSettings?.().displaySurface || null;
                 if (orbitScreenVideo) {
                   orbitScreenVideo.srcObject = stream;
                   orbitScreenVideo.hidden = false;
