@@ -161,7 +161,7 @@ test("revoking browser permission and emergency stop close the managed Chrome se
   const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
   const browser = await readFile(new URL("../src-tauri/src/orbit_browser.rs", import.meta.url), "utf8");
   assert.match(native, /capability == "browser_control" && !enabled[\s\S]*?orbit_browser::stop_browser\(\)/);
-  assert.match(native, /orbit_browser::stop_browser\(\);[\s\S]*?Ok\(status\)/);
+  assert.match(native, /orbit_browser::stop_browser\(\)\?;[\s\S]*?Ok\(status\)/);
   assert.match(browser, /"method": "Browser\.close"/);
 });
 
@@ -172,4 +172,13 @@ test("browser button actions display the exact confirmation summary before execu
   assert.match(html, /api\.browserClickControl\(proposal\.target_id, proposal\.index, proposal\.label, proposal\.confirmation\)/);
   assert.match(html, /approvalText = \[action\.textContent, reason\.textContent, confirmation\.textContent\]/);
   assert.match(html, /دکمه ارسال کلیک شد؛ وضعیت ارسال را در خود صفحه بررسی کن/);
+});
+
+test("Chrome inspection exposes bounded visible page text and separate textbox/click indices", async () => {
+  const source = await readFile(new URL("../src-tauri/src/orbit_browser.rs", import.meta.url), "utf8");
+  assert.match(source, /page_text:/);
+  assert.match(source, /slice\(0,12000\)/);
+  assert.match(source, /item\.textbox_index=ti/);
+  assert.match(source, /item\.click_index=bi/);
+  assert.match(source, /safe_click_label/);
 });
