@@ -9,6 +9,11 @@ mod orbit_input;
 #[path = "orbit_input_stub.rs"]
 mod orbit_input;
 #[cfg(target_os = "windows")]
+mod orbit_apps;
+#[cfg(not(target_os = "windows"))]
+#[path = "orbit_apps_stub.rs"]
+mod orbit_apps;
+#[cfg(target_os = "windows")]
 mod orbit_pointer;
 #[cfg(not(target_os = "windows"))]
 #[path = "orbit_pointer_stub.rs"]
@@ -21,6 +26,7 @@ struct OrbitState {
     enabled: bool,
     screen_preview: bool,
     pointer_control: bool,
+    app_control: bool,
     pointer_owner: String,
     pointer_last_human_input: Option<Instant>,
     pointer_resume_delay_ms: u64,
@@ -32,13 +38,14 @@ struct OrbitStatus {
     enabled: bool,
     screen_preview: bool,
     pointer_control: bool,
+    app_control: bool,
     pointer_owner: String,
     pointer_resume_delay_ms: u64,
 }
 
 impl Default for OrbitState {
     fn default() -> Self {
-        Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
+        Self { session_active: false, enabled: false, screen_preview: false, pointer_control: false, app_control: false, pointer_owner: "inactive".to_string(), pointer_last_human_input: None, pointer_resume_delay_ms: 1500 }
     }
 }
 
@@ -49,6 +56,7 @@ impl OrbitState {
             enabled: self.enabled,
             screen_preview: self.screen_preview,
             pointer_control: self.pointer_control,
+            app_control: self.app_control,
             pointer_owner: self.pointer_owner.clone(),
             pointer_resume_delay_ms: self.pointer_resume_delay_ms,
         }
@@ -65,6 +73,7 @@ impl OrbitState {
         }
         match capability {
             "screen_preview" => self.screen_preview = enabled,
+            "app_control" => self.app_control = enabled,
             "pointer_control" => {
                 self.pointer_control = enabled;
                 self.pointer_owner = if enabled { "orbit" } else { "inactive" }.to_string();
@@ -72,7 +81,7 @@ impl OrbitState {
             },
             _ => return Err("نوع دسترسی ناشناخته است.".to_string()),
         }
-        self.enabled = self.screen_preview || self.pointer_control;
+        self.enabled = self.screen_preview || self.pointer_control || self.app_control;
         Ok(())
     }
 
@@ -81,6 +90,7 @@ impl OrbitState {
         self.enabled = false;
         self.screen_preview = false;
         self.pointer_control = false;
+        self.app_control = false;
         self.pointer_owner = "inactive".to_string();
         self.pointer_last_human_input = None;
     }
@@ -117,6 +127,33 @@ fn orbit_start_session(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<Orbit
     let mut state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
     state.start_session();
     Ok(state.status())
+}
+
+
+fn orbit_require_app_control(state: &State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    let state = state.lock().map_err(|_| "وضعیت ORBIT در دسترس نیست.".to_string())?;
+    if !state.session_active || !state.app_control {
+        return Err("برای اجرای برنامه یا جست‌وجو، نشست فعال و مجوز اجرای برنامه‌ها لازم است.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn orbit_open_app(app_id: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    orbit_require_app_control(&state)?;
+    orbit_apps::open_app(&app_id)
+}
+
+#[tauri::command]
+fn orbit_open_url(url: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    orbit_require_app_control(&state)?;
+    orbit_apps::open_url(&url)
+}
+
+#[tauri::command]
+fn orbit_google_search(query: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    orbit_require_app_control(&state)?;
+    orbit_apps::google_search(&query)
 }
 
 #[tauri::command]
@@ -281,7 +318,7 @@ fn main() {
         .manage(Arc::new(Mutex::new(OrbitState::default())))
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | مدار")
@@ -329,6 +366,7 @@ mod orbit_state_tests {
         assert!(!status.enabled);
         assert!(!status.screen_preview);
         assert!(!status.pointer_control);
+        assert!(!status.app_control);
     }
 
     #[test]
@@ -340,6 +378,7 @@ mod orbit_state_tests {
         assert!(!status.enabled);
         assert!(!status.screen_preview);
         assert!(!status.pointer_control);
+        assert!(!status.app_control);
     }
 
     #[test]
@@ -356,6 +395,7 @@ mod orbit_state_tests {
         state.start_session();
         state.set_permission("screen_preview", true).unwrap();
         state.set_permission("pointer_control", true).unwrap();
+        state.set_permission("app_control", true).unwrap();
         state.set_permission("screen_preview", false).unwrap();
 
         let status = state.status();
@@ -363,6 +403,7 @@ mod orbit_state_tests {
         assert!(status.enabled);
         assert!(!status.screen_preview);
         assert!(status.pointer_control);
+        assert!(status.app_control);
     }
 
     #[test]
@@ -425,6 +466,7 @@ mod orbit_state_tests {
         state.start_session();
         state.set_permission("screen_preview", true).unwrap();
         state.set_permission("pointer_control", true).unwrap();
+        state.set_permission("app_control", true).unwrap();
         state.stop_all();
 
         let status = state.status();
