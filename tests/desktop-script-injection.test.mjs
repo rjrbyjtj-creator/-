@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { injectDesktopScripts } from "../scripts/desktop-script-injection.mjs";
 
 test("injects bridge and updater after an attributed head in deterministic order", () => {
@@ -13,9 +14,10 @@ test("injects bridge and updater after an attributed head in deterministic order
   assert.ok(bridgeAt > headEnd);
   assert.ok(updaterAt > bridgeAt);
   assert.ok(appAt > updaterAt);
+  assert.equal(output.includes('/orbit-live.js'), false);
 });
 
-test("is idempotent when both desktop scripts are already present", () => {
+test("is idempotent when all desktop scripts are already present", () => {
   const input = '<html><head><script src="/orbit-bridge.js"></script><script defer src="/desktop-updater.js"></script></head></html>';
   assert.equal(injectDesktopScripts(input), input);
 });
@@ -31,4 +33,13 @@ test("uses the html element when a document has no head element", () => {
 test("prepends scripts when the input has no html or head element", () => {
   const output = injectDesktopScripts("<main>hello</main>");
   assert.ok(output.startsWith('<script src="/orbit-bridge.js"></script>'));
+});
+
+test("ORBIT voice controller falls back to authenticated audio transcription when Web Speech is unavailable", async () => {
+  const source = await readFile(new URL("../desktop/orbit-live.js", import.meta.url), "utf8");
+  assert.match(source, /window\.SpeechRecognition \|\| window\.webkitSpeechRecognition/);
+  assert.match(source, /window\.MediaRecorder/);
+  assert.match(source, /getUserMedia\(\{ audio:/);
+  assert.match(source, /\/ai\/transcribe/);
+  assert.match(source, /stopListening\(true\)/);
 });
