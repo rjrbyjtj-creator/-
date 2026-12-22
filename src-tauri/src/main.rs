@@ -26,6 +26,8 @@ mod orbit_pointer;
 
 use tauri::State;
 
+mod orbit_models;
+
 struct OrbitState {
     session_active: bool,
     enabled: bool,
@@ -463,9 +465,10 @@ fn shutdown_orbit_runtime(app: &tauri::AppHandle) {
 fn main() {
     tauri::Builder::default()
         .manage(Arc::new(Mutex::new(OrbitState::default())))
+        .manage(Arc::new(Mutex::new(orbit_models::LocalModelConfig::default())))
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click, orbit_models::orbit_model_get_config, orbit_models::orbit_model_set_config, orbit_models::orbit_model_test, orbit_models::orbit_model_chat])
         .setup(|app| {
             let orbit_permission_state = app.state::<Arc<Mutex<OrbitState>>>().inner().clone();
             let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
