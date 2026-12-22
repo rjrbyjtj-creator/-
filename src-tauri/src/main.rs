@@ -205,6 +205,12 @@ fn orbit_browser_fill_textbox(target_id: String, index: usize, text: String, sta
 }
 
 #[tauri::command]
+fn orbit_browser_click_control(target_id: String, index: usize, label: String, confirmation: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_browser_control(&state)?;
+    orbit_browser::click_control(&target_id, index, &label, &confirmation)
+}
+
+#[tauri::command]
 fn orbit_set_permission(
     app: tauri::AppHandle,
     capability: String,
@@ -372,7 +378,7 @@ fn main() {
         .manage(Arc::new(Mutex::new(OrbitState::default())))
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | مدار")
