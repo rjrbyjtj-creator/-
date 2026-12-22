@@ -11,6 +11,9 @@ export function injectDesktopScripts(content) {
     // This bridge must execute before inline page scripts read window.REPLIK_ORBIT.
     tags.push('<script src="/orbit-bridge.js"></script>');
   }
+  if (!content.includes("/orbit-python.js")) {
+    tags.push('<script src="/orbit-python.js"></script>');
+  }
   if (!content.includes("/desktop-updater.js")) {
     tags.push('<script defer src="/desktop-updater.js"></script>');
   }
