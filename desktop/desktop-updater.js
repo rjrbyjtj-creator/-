@@ -43,6 +43,7 @@
   }
 
   function showUpdate(info) {
+    if (document.getElementById("replik-desktop-update")) return;
     addStyles();
     const box = document.createElement("section");
     box.id = "replik-desktop-update";
@@ -95,11 +96,7 @@
   window.REPLIK_UPDATER = Object.freeze({ check, install, getVersion });
 
   async function automaticCheck() {
-    if (!autoCheckEnabled()) return;
-    try {
-      const update = await check();
-      if (update?.version) return;
-    } catch {}
+    if (autoCheckEnabled()) await check();
     window.setInterval(() => {
       if (autoCheckEnabled()) check();
     }, 6 * 60 * 60 * 1000);
