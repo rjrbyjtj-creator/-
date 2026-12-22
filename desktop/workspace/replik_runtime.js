@@ -2261,6 +2261,7 @@
         const orbitScreenButton = el('orbitScreenPreviewBtn');
         const orbitScreenStatus = el('orbitScreenPreviewStatus');
         const orbitScreenVideo = el('orbitScreenPreviewVideo');
+        const orbitTestPointerButton = el('orbitTestPointerBtn');
         if (orbitStatus && orbitMessage && orbitStart && orbitPointer && orbitAppControl && orbitBrowserControl && orbitStop && orbitRefresh) {
           const showOrbitError = (error) => {
             orbitMessage.textContent = error?.message || String(error || 'ORBIT action failed.');
@@ -2274,6 +2275,7 @@
               orbitAppControl.disabled = true;
               orbitBrowserControl.disabled = true;
               orbitStop.disabled = true;
+              if (orbitTestPointerButton) orbitTestPointerButton.disabled = true;
               return;
             }
             try {
@@ -2291,6 +2293,7 @@
               orbitBrowserControl.textContent = status.browser_control ? 'Revoke browser control' : 'Enable browser control';
               orbitPointer.textContent = status.pointer_control ? 'Revoke mouse control' : 'Enable mouse control';
               orbitStop.disabled = !status.session_active && !status.enabled;
+              if (orbitTestPointerButton) orbitTestPointerButton.disabled = !status.session_active || !status.pointer_control || !status.screen_preview || !orbitScreenStream;
             } catch (error) {
               orbitStatus.textContent = 'Connection error';
               showOrbitError(error);
@@ -2372,6 +2375,7 @@
                 if (orbitScreenStatus) orbitScreenStatus.textContent = 'Screen preview active · one frame per sent message';
                 if (orbitScreenButton) orbitScreenButton.textContent = 'Stop screen preview';
                 stream.getVideoTracks().forEach(track => track.addEventListener('ended', stopOrbitScreenPreview, { once: true }));
+                await refreshOrbitStatus();
               } catch (error) {
                 stream.getTracks().forEach(track => track.stop());
                 stopOrbitScreenPreview();
@@ -2380,6 +2384,43 @@
             }).catch(error => {
               if (orbitScreenStatus) orbitScreenStatus.textContent = error?.name === 'NotAllowedError' ? 'Screen sharing cancelled.' : (error?.message || 'Could not start screen sharing.');
             });
+          });
+          orbitTestPointerButton?.addEventListener('click', async () => {
+            orbitTestPointerButton.disabled = true;
+            try {
+              const status = await orbitApi.getStatus();
+              if (!status.session_active || !status.pointer_control || !status.screen_preview) {
+                throw new Error('ابتدا نشست، مجوز موس و اشتراک‌گذاری صفحه کامل نمایشگر را فعال کن.');
+              }
+              if (!orbitScreenStream || orbitScreenCaptureSurface !== 'monitor') {
+                throw new Error('در پنجره اشتراک‌گذاری، گزینه نمایشگر کامل (Entire screen) را انتخاب کن؛ پنجره و تب مرورگر برای کنترل موس پشتیبانی نمی‌شوند.');
+              }
+              const video = orbitScreenVideo;
+              if (!video || !video.videoWidth || !video.videoHeight) throw new Error('تصویر نمایشگر هنوز آماده نیست.');
+              const bounds = await orbitApi.getScreenBounds();
+              if (bounds.monitor_count !== 1) throw new Error('برای آزمون فعلی فقط یک نمایشگر را متصل نگه دار.');
+              if (Math.abs((bounds.width / bounds.height) - (video.videoWidth / video.videoHeight)) > 0.02) {
+                throw new Error('ابعاد تصویر اشتراک‌گذاری‌شده با نمایشگر اصلی تطبیق ندارد.');
+              }
+              orbitMessage.textContent = 'در حال پس‌گرفتن کنترل از ورودی انسانی؛ موس و صفحه‌کلید را رها کن…';
+              const deadline = Date.now() + 7000;
+              let current = await orbitApi.getStatus();
+              while (current.session_active && current.pointer_control && current.pointer_owner !== 'orbit' && Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 120));
+                current = await orbitApi.getStatus();
+              }
+              if (!current.session_active || !current.pointer_control || current.pointer_owner !== 'orbit') {
+                throw new Error('کنترل موس برنگشت. موس و صفحه‌کلید را رها کن و دوباره آزمایش را بزن.');
+              }
+              await orbitApi.movePointerRelative(500, 500);
+              orbitMessage.textContent = 'آزمون موفق بود؛ نشانگر به مرکز نمایشگر منتقل شد.';
+              window.REPLIK_ORBIT_HUD?.('آزمون موس موفق بود؛ نشانگر به مرکز نمایشگر رفت.');
+            } catch (error) {
+              showOrbitError(error);
+              window.REPLIK_ORBIT_HUD?.('آزمون موس ناموفق بود: ' + (error?.message || error));
+            } finally {
+              await refreshOrbitStatus();
+            }
           });
           orbitRefresh?.addEventListener('click', refreshOrbitStatus);
           refreshOrbitStatus();
