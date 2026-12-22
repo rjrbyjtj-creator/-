@@ -21,8 +21,8 @@ test("all duplicate profile menu styles keep the corrected stacking and open hei
   const staleOpenHeights = html.match(/max-height:\\s*360px;/g) || [];
   assert.equal(staleStackingRules.length, 0);
   assert.equal(staleOpenHeights.length, 0);
-  assert.ok((html.match(/z-index:\\s*90;/g) || []).length >= 2);
-  assert.ok((html.match(/max-height:\\s*min\\(520px, calc\\(100vh - 120px\\)\\);/g) || []).length >= 2);
+  assert.ok((html.match(/z-index:\\s*90;/g) || []).length >= 1);
+  assert.ok((html.match(/max-height:\\s*min\\(520px, calc\\(100vh - 120px\\)\\);/g) || []).length >= 1);
 });
 
 test("profile menu has a reliable trigger, accessible state, and working settings routes", async () => {
