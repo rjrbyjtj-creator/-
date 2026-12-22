@@ -38,6 +38,19 @@ test("Windows workspace exposes explicit ORBIT session, mouse permission, and em
   assert.match(html, /All permissions start disabled/);
 });
 
+test("Windows chat exposes explicit local ORBIT status, permission, and stop commands", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /async function runOrbitChatCommand/);
+  assert.match(html, /command === 'status'/);
+  assert.match(html, /command === 'start'/);
+  assert.match(html, /command === 'pointer on'/);
+  assert.match(html, /window\.confirm\('اجازه می‌دهی ORBIT نشانگر موس را کنترل کند/);
+  assert.match(html, /command === 'pointer off'/);
+  assert.match(html, /command === 'stop'/);
+  assert.match(html, /api\.stopAll\(\)/);
+  assert.match(html, /فرمان‌های ORBIT/);
+});
+
 test("Windows workspace sends text to the authenticated REPLIK chat API", async () => {
   const html = await readFile(workspacePath, "utf8");
   const start = html.indexOf("async function sendMessage()");
