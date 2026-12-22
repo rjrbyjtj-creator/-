@@ -1591,12 +1591,13 @@
     }
 
     /* Profile Upward Curtain Drawer (floating above profile row, no sidebar scroll) */
+    .sidebar-bottom { position: relative; z-index: 45; }
     .profile-popover {
       position: absolute;
       left: 0;
       right: 0;
       bottom: calc(100% + 6px);
-      z-index: 40;
+      z-index: 90;
       width: 100%;
       background: var(--bg-surface);
       border: 1px solid transparent;
@@ -1606,6 +1607,8 @@
       opacity: 0;
       padding: 0 4px;
       overflow: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
       pointer-events: none;
       transform: translateY(8px);
       transition: max-height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1615,13 +1618,14 @@
                   border-color 0.18s ease;
     }
     .profile-popover.open {
-      max-height: 360px;
+      max-height: min(520px, calc(100vh - 120px));
       opacity: 1;
       padding: 6px 4px;
       border-color: var(--border-strong);
       pointer-events: auto;
       transform: translateY(0);
     }
+    #openSettingsProfile { position: relative; z-index: 46; pointer-events: auto; }
     .profile-popover-header {
       display: flex;
       align-items: center;
@@ -4096,7 +4100,7 @@
 
         <!-- Profile & Settings Trigger -->
         <div class="profile-row">
-          <button id="openSettingsProfile" class="profile-btn" type="button" title="Account menu" aria-expanded="false">
+          <button id="openSettingsProfile" class="profile-btn" type="button" title="Account menu" aria-haspopup="true" aria-controls="profileDropdown" aria-expanded="false">
             <span class="avatar-green" aria-hidden="true">G</span>
             <span class="profile-name">Egop Gogo-job</span>
           </button>
