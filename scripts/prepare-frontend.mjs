@@ -72,10 +72,9 @@ const userAssetDir = path.join(root, "assets", "orbit-user-assets");
 await cp(path.join(userAssetDir, "لوگوی ابری شیشه_ای با دکمه پخش.png"), path.join(windowsWorkspaceDist, "skydive-logo.png"));
 await mkdir(path.join(dist, "orbit-assets"), { recursive: true });
 await cp(path.join(userAssetDir, "mouse-cursor.png"), path.join(dist, "orbit-assets", "mouse-cursor.png"));
-const legacyWorkspaceContent = await readFile(windowsWorkspaceHtml, "utf8");
-const legacyInlineScripts = [...legacyWorkspaceContent.matchAll(/<script\\b(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)];
-const legacyInlineScript = legacyInlineScripts.at(-1)?.[1];
-if (!legacyInlineScript) throw new Error("Live REPLIK/ORBIT workspace script was not found.");
+const runtimeScriptPath = path.join(root, "desktop", "workspace", "replik_runtime.js");
+const runtimeScript = await readFile(runtimeScriptPath, "utf8");
+if (!runtimeScript.trim()) throw new Error("REPLIK/ORBIT runtime script is empty.");
 
 const designParts = await Promise.all(
   Array.from({ length: 6 }, (_, index) =>
@@ -83,24 +82,41 @@ const designParts = await Promise.all(
   )
 );
 const submittedDesign = brotliDecompressSync(Buffer.concat(designParts)).toString("utf8");
-let windowsWorkspaceContent = submittedDesign.replace(
-  /<script\\b(?![^>]*\\bsrc=)[^>]*>[\\s\\S]*?<\\/script>/i,
-  `<script>\\n${legacyInlineScript}\\n</script>`
-);
-if (!windowsWorkspaceContent.includes('/js/config.js')) {
+let windowsWorkspaceContent = submittedDesign;
+if (!windowsWorkspaceContent.includes("/js/config.js")) {
   windowsWorkspaceContent = windowsWorkspaceContent.replace(
     /<\\/head>/i,
     '<script src="/js/config.js"></script>\\n<script src="/js/auth.js"></script>\\n</head>'
   );
 }
-const modelDropdown = legacyWorkspaceContent.match(/<div id="modelDropdown" class="popover-menu right-aligned" hidden>[\\s\\S]*?<\\/div>/)?.[0];
-if (!modelDropdown) throw new Error("Live REPLIK model provider menu was not found.");
+const modelDropdownMarkup = `<div id="modelDropdown" class="popover-menu right-aligned" hidden>
+  <button class="popover-item" type="button" data-model="gemini" data-model-id="gemini-3.8-flash" data-model-label="Gemini 3.8 Flash" data-provider-label="Google">
+    <span>Gemini 3.8 Flash</span><span class="popover-item-sub">Google Gemini</span>
+  </button>
+  <button class="popover-item" type="button" data-model="groq" data-model-id="openai/gpt-oss-120b" data-model-label="GPT-OSS 120B" data-provider-label="Groq">
+    <span>GPT-OSS 120B</span><span class="popover-item-sub">Groq</span>
+  </button>
+  <button class="popover-item" type="button" data-model="openrouter" data-model-id="nvidia/nemotron-3-ultra-550b-a55b:free" data-model-label="Nemotron 3 Ultra" data-provider-label="OpenRouter">
+    <span>Nemotron 3 Ultra</span><span class="popover-item-sub">OpenRouter</span>
+  </button>
+  <button class="popover-item" type="button" data-model="cloudflare" data-model-id="@cf/zai-org/glm-4.7-flash" data-model-label="GLM 4.7 Flash" data-provider-label="Cloudflare">
+    <span>GLM 4.7 Flash</span><span class="popover-item-sub">Cloudflare Workers AI</span>
+  </button>
+  <button class="popover-item" type="button" data-model="huggingface" data-model-id="meta-llama/Llama-3.3-70B-Instruct" data-model-label="Llama 3.3 70B" data-provider-label="Hugging Face">
+    <span>Llama 3.3 70B</span><span class="popover-item-sub">Hugging Face</span>
+  </button>
+  <button class="popover-item" type="button" data-model="coarena" data-model-id="gemini-3-8-flash" data-model-label="Gemini 3.8 Flash" data-provider-label="CoArena">
+    <span>Gemini 3.8 Flash</span><span class="popover-item-sub">CoArena</span>
+  </button>
+</div>`;
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
-  /<div id="modelDropdown" class="popover-menu right-aligned" hidden>[\\s\\S]*?<\\/div>/,
-  modelDropdown
+  /<div\\b(?=[^>]*\\bid=["']modelDropdown["'])[^>]*>[\\s\\S]*?<\\/div>/i,
+  modelDropdownMarkup
 );
 windowsWorkspaceContent = windowsWorkspaceContent
   .replace(/<title>[^<]*<\\/title>/i, "<title>REPLIK | گفت‌وگوی هوشمند</title>")
+  .replace(/<span id=["']modelName["'][^>]*>[^<]*<\\/span>/i, '<span id="modelName">Gemini 3.8 Flash</span>')
+  .replace(/<span id=["']modelEffort["'][^>]*>[^<]*<\\/span>/i, '<span id="modelEffort" class="effort">Google</span>')
   .replaceAll("Codex", "REPLIK")
   .replaceAll("Skydive", "ORBIT")
   .replaceAll("ChatGPT", "REPLIK")
@@ -110,7 +126,12 @@ windowsWorkspaceContent = windowsWorkspaceContent
   .replaceAll("Egop Gogo-job", "REPLIK")
   .replaceAll("Try Plus for free", "REPLIK Account")
   .replaceAll("PR #142 checks passed", "هیچ اعلان تازه‌ای وجود ندارد")
-  .replaceAll("Codex Security ready", "ORBIT is ready");
+  .replaceAll("REPLIK Security ready", "ORBIT is ready");
+if (!/<\\/body>/i.test(windowsWorkspaceContent)) throw new Error("Submitted REPLIK design has no closing body tag.");
+windowsWorkspaceContent = windowsWorkspaceContent.replace(
+  /<\\/body>/i,
+  `<script>\\n${runtimeScript}\\n</script>\\n</body>`
+);
 windowsWorkspaceContent = injectDesktopScripts(windowsWorkspaceContent);
 await writeFile(windowsWorkspaceHtml, windowsWorkspaceContent, "utf8");
 
