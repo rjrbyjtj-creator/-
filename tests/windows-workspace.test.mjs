@@ -156,3 +156,11 @@ test("Windows chat carries only approved browser observations into the next Gemi
   assert.match(html, /orbitBrowserContext = JSON\.stringify\(\{ action: proposal\.action, result:/);
   assert.match(html, /orbitBrowserContext = ""/);
 });
+
+test("revoking browser permission and emergency stop close the managed Chrome session", async () => {
+  const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
+  const browser = await readFile(new URL("../src-tauri/src/orbit_browser.rs", import.meta.url), "utf8");
+  assert.match(native, /capability == "browser_control" && !enabled[\s\S]*?orbit_browser::stop_browser\(\)/);
+  assert.match(native, /orbit_browser::stop_browser\(\);[\s\S]*?Ok\(status\)/);
+  assert.match(browser, /"method": "Browser\.close"/);
+});
