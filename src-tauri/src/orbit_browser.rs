@@ -32,7 +32,7 @@ fn debug_base() -> Result<String, String> {
 fn debug_endpoint_ready(profile: &PathBuf) -> bool {
     let Some(port) = debug_port(profile) else { return false; };
     ureq::get(&format!("http://127.0.0.1:{port}/json/version"))
-        .timeout_connect(Duration::from_millis(250))
+        .timeout(Duration::from_millis(250))
         .timeout_read(Duration::from_millis(250))
         .call()
         .is_ok()
@@ -46,7 +46,7 @@ pub(crate) fn stop_browser() -> Result<(), String> {
     }
     let base = debug_base()?;
     let response = ureq::get(&format!("{base}/json/version"))
-        .timeout_connect(Duration::from_secs(1))
+        .timeout(Duration::from_secs(1))
         .timeout_read(Duration::from_secs(1))
         .call()
         .map_err(|error| format!("اتصال کنترل‌شده Chrome برای توقف برقرار نشد: {error}"))?;
@@ -120,7 +120,7 @@ struct Target {
 fn targets() -> Result<Vec<Target>, String> {
     let base = debug_base()?;
     let response = ureq::get(&format!("{base}/json/list"))
-        .timeout_connect(Duration::from_secs(2))
+        .timeout(Duration::from_secs(2))
         .timeout_read(Duration::from_secs(3))
         .call()
         .map_err(|error| format!("فهرست تب‌های Chrome دریافت نشد: {error}"))?;
