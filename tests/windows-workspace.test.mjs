@@ -193,6 +193,8 @@ test("submitted REPLIK chat design is merged with the live authenticated workspa
   assert.match(prepare, /runtimeScript/);
   assert.match(prepare, /\/js\/config\.js/);
   assert.match(prepare, /windowsWorkspaceContent = injectDesktopScripts/);
+  assert.match(prepare, /notifList/);
+  assert.match(prepare, /profile-menu-item accent-plus/);
   const parts = await Promise.all(Array.from({ length: 6 }, (_, i) => readFile(new URL("../assets/replik-chat-design/design.br.part" + String(i + 1).padStart(2, "0"), import.meta.url))));
   const { brotliDecompressSync } = await import("node:zlib");
   const design = brotliDecompressSync(Buffer.concat(parts)).toString("utf8");

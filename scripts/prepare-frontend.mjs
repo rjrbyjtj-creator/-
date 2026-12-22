@@ -123,10 +123,11 @@ windowsWorkspaceContent = windowsWorkspaceContent
   .replaceAll("Madar Robo", "REPLIK")
   .replaceAll("Madar", "REPLIK")
   .replaceAll("مدار", "REPLIK")
-  .replaceAll("Egop Gogo-job", "REPLIK")
-  .replaceAll("Try Plus for free", "REPLIK Account")
-  .replaceAll("PR #142 checks passed", "هیچ اعلان تازه‌ای وجود ندارد")
-  .replaceAll("REPLIK Security ready", "ORBIT is ready");
+  .replaceAll("Egop Gogo-job", "REPLIK");
+windowsWorkspaceContent = windowsWorkspaceContent
+  .replace(/<div id=["']notifList["'][^>]*>[\s\S]*?<\/div>/i, '<div id="notifList" style="padding-top:4px;"><div style="padding:12px;color:var(--muted);">No new notifications</div></div>')
+  .replace(/<button class=["']profile-menu-item accent-plus["'][\s\S]*?<\/button>/i, "")
+  .replace(/(<span class=["']profile-popover-plan["']>)[\s\S]*?(<\/span>)/i, "$1Desktop$2");
 if (!/<\/body>/i.test(windowsWorkspaceContent)) throw new Error("Submitted REPLIK design has no closing body tag.");
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
   /<\/body>/i,
