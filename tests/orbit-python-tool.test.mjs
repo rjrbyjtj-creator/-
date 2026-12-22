@@ -40,7 +40,7 @@ test("Python action proposals are shown for approval and results are passed back
   assert.match(renderer, /window\.confirm/);
   assert.match(renderer, /api\.runPython\(proposal\.code\)/);
   assert.match(renderer, /orbitPythonContext = JSON\.stringify/);
-  assert.match(runtime, /orbitPythonMode = Boolean\(orbitStatus\.session_active\)/);
+  assert.match(runtime, /orbitPythonMode \\? \\{ orbitPythonMode: true \\}/);
   assert.match(runtime, /orbitPythonMode \? true/);
   assert.match(runtime, /orbitPythonContext/);
   assert.match(runtime, /REPLIK_PYTHON\?\.shutdown\(\)/);
