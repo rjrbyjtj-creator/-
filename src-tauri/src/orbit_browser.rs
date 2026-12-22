@@ -194,7 +194,7 @@ fn safe_click_label(label: &str) -> bool {
         "accept", "security", "permission", "حذف", "پاک کردن", "خرید", "پرداخت",
         "انتقال", "پول", "بانک", "ثبت", "تأیید", "تایید", "امنیت", "مجوز",
     ];
-    !risky_terms.iter().any(|term| normalized.contains(term)) || is_send
+    !is_send && !risky_terms.iter().any(|term| normalized.contains(term))
 }
 
 pub(crate) fn navigate(target_id: &str, url: &str) -> Result<Value, String> {
@@ -238,7 +238,7 @@ pub(crate) fn click_control(target_id: &str, index: usize, label: &str, confirma
     }
     let label_json = serde_json::to_string(label.trim()).map_err(|error| error.to_string())?;
     let expression = format!(
-        r#"(() => {{ const visible=e=>{{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';}}; const nodes=Array.from(document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]')).filter(e=>visible(e)&&!e.disabled); const e=nodes[{index}]; if(!e) return {{ok:false,reason:'button_not_found'}}; const actual=(e.getAttribute('aria-label')||e.innerText||e.value||e.getAttribute('title')||'').trim().replace(/\s+/g,' '); const expected={label_json}.trim().replace(/\s+/g,' '); if(actual.toLocaleLowerCase()!==expected.toLocaleLowerCase()) return {{ok:false,reason:'button_label_changed',actual:actual.slice(0,120)}}; const send=/^(send|send message|ارسال|ارسال پیام)$/i.test(actual); const risky=/(delete|remove|purchase|pay|payment|transfer|money|bank|checkout|subscribe|order|submit|confirm|authorize|accept|security|permission|حذف|پاک کردن|خرید|پرداخت|انتقال|پول|بانک|ثبت|تأیید|تایید|امنیت|مجوز)/i.test(actual); if(risky&&!send) return {{ok:false,reason:'restricted_button'}}; e.scrollIntoView({{block:'center',inline:'center'}}); const r=e.getBoundingClientRect(); return {{ok:true,x:r.left+r.width/2,y:r.top+r.height/2,label:actual,send}}; }})()"#
+        r#"(() => {{ const visible=e=>{{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';}}; const nodes=Array.from(document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]')).filter(e=>visible(e)&&!e.disabled); const e=nodes[{index}]; if(!e) return {{ok:false,reason:'button_not_found'}}; const actual=(e.getAttribute('aria-label')||e.innerText||e.value||e.getAttribute('title')||'').trim().replace(/\s+/g,' '); const expected={label_json}.trim().replace(/\s+/g,' '); if(actual.toLocaleLowerCase()!==expected.toLocaleLowerCase()) return {{ok:false,reason:'button_label_changed',actual:actual.slice(0,120)}}; const send=/^(send|send message|ارسال|ارسال پیام)$/i.test(actual); const risky=/(delete|remove|purchase|pay|payment|transfer|money|bank|checkout|subscribe|order|submit|confirm|authorize|accept|security|permission|حذف|پاک کردن|خرید|پرداخت|انتقال|پول|بانک|ثبت|تأیید|تایید|امنیت|مجوز)/i.test(actual); if(send||risky) return {{ok:false,reason:'restricted_button'}}; e.scrollIntoView({{block:'center',inline:'center'}}); const r=e.getBoundingClientRect(); return {{ok:true,x:r.left+r.width/2,y:r.top+r.height/2,label:actual,send}}; }})()"#
     );
     let inspected = cdp(target_id, "Runtime.evaluate", json!({"expression": expression, "returnByValue": true}))?;
     let value = inspected.pointer("/result/value").cloned().unwrap_or(Value::Null);
@@ -263,8 +263,10 @@ mod tests {
     #[test]
     fn browser_click_allows_only_safe_labels_or_explicit_send_labels() {
         assert!(safe_click_label("Open chat"));
-        assert!(safe_click_label("Send"));
-        assert!(safe_click_label("ارسال"));
+        assert!(!safe_click_label("Send"));
+        assert!(!safe_click_label("Send message"));
+        assert!(!safe_click_label("ارسال"));
+        assert!(!safe_click_label("ارسال پیام"));
         assert!(!safe_click_label("Submit"));
         assert!(!safe_click_label("Pay now"));
         assert!(!safe_click_label("Delete account"));
