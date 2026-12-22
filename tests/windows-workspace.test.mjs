@@ -73,3 +73,16 @@ test("Windows workspace sends text to the authenticated REPLIK chat API", async 
   assert.match(handler, /Auth\.headers\(\)/);
   assert.doesNotMatch(handler, /buildSampleReply/);
 });
+
+test("Windows chat requests and displays proposal-only ORBIT actions without executing them", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /orbitActionMode = Boolean\(orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
+  assert.match(html, /orbitActionMode: true/);
+  assert.match(html, /function renderOrbitActionProposal\(proposal\)/);
+  assert.match(html, /data\.orbitActionProposal/);
+  assert.match(html, /این فقط پیشنهاد است؛ هیچ حرکت یا کلیکی اجرا نشده است/);
+  const start = html.indexOf("function renderOrbitActionProposal(proposal)");
+  const end = html.indexOf("async function sendMessage()", start);
+  const renderer = html.slice(start, end);
+  assert.doesNotMatch(renderer, /movePointer\(|clickPrimary\(/);
+});
