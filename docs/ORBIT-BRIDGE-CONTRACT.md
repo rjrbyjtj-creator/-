@@ -45,7 +45,7 @@ Starts an explicit in-memory ORBIT session. This action does not enable any capa
 
 ### `noteHumanInput()`
 
-Immediately yields pointer ownership to the user and refreshes the idle timer. In the Windows desktop build, an OS-level low-level mouse hook reports physical mouse movement, button, and wheel events while `pointer_control` is enabled. Events marked as injected by Windows are ignored. The state machine only accepts activity while the session and permission remain active.
+Immediately yields pointer ownership to the user and refreshes the idle timer. In the Windows desktop build, OS-level low-level mouse and keyboard hooks report physical mouse movement, button, wheel, and key events while `pointer_control` is enabled. Events marked as injected by Windows are ignored. Physical keyboard activity also yields pointer ownership to the user; this is input observation, not keyboard injection. The state machine only accepts activity while the session and permission remain active.
 
 ### `resumePointerIfIdle()`
 
@@ -89,7 +89,7 @@ The desktop chat frontend presents a consent card in the welcome view and moves 
 Implemented:
 - Native in-memory session lifecycle and permission state.
 - Pointer ownership state machine with user-first handoff, bounded configurable idle threshold (500–5000 ms, default 1500 ms), and tests for manual takeover, revocation, and delay validation.
-- Windows low-level mouse activity hook, installed only while `pointer_control` is explicitly enabled; ignores Windows-marked injected events and is removed on permission revocation or emergency stop.
+- Windows low-level mouse and keyboard activity hooks, installed only while `pointer_control` is explicitly enabled; ignore Windows-marked injected events and are removed on permission revocation or emergency stop.
 - Session start does not implicitly grant permissions.
 - Enabling a capability requires an active session.
 - Status, session-start, permission-toggle, and emergency-stop Tauri commands.
@@ -98,9 +98,9 @@ Implemented:
 
 Not implemented:
 - Actual screen capture or preview.
-- Native pointer movement, clicking, or typing.
+- Model-proposal wiring for pointer movement and clicking is still incomplete; native keyboard injection and arbitrary native-app automation are not implemented.
 - A visible desktop pointer overlay showing whether the user or ORBIT owns control.
 - Persistent user preferences or OS-level permission prompts.
 - Manual end-to-end validation on a Windows installation.
 
-The pointer ownership state machine is now connected to a Windows low-level mouse hook while the user has explicitly enabled `pointer_control`. The hook only observes physical mouse activity and ignores Windows-marked injected events; it does not move or click the pointer. Windows CI and manual testing on a real desktop are still required. Native pointer actions, a visible overlay, and full end-to-end validation remain outstanding, so this is not yet a complete desktop-control agent.
+The pointer ownership state machine is connected to Windows low-level mouse and keyboard hooks while the user has explicitly enabled `pointer_control`. Physical input yields ownership to the user; Windows-marked injected events are ignored. Native pointer commands exist, but model-proposed pointer actions still require frontend approval wiring and coordinate validation. Windows CI and manual testing on a real desktop are still required. Native pointer actions, a visible overlay, and full end-to-end validation remain outstanding, so this is not yet a complete desktop-control agent.
