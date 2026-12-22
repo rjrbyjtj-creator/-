@@ -74,7 +74,7 @@ test("Windows workspace sends text to the authenticated REPLIK chat API", async 
   assert.doesNotMatch(handler, /buildSampleReply/);
 });
 
-test("Windows chat requests and displays proposal-only ORBIT actions without executing them", async () => {
+test("Windows chat exposes approval-gated pointer proposals with display and ownership checks", async () => {
   const html = await readFile(workspacePath, "utf8");
   assert.match(html, /orbitActionMode = orbitAppMode \|\| orbitBrowserMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
   assert.match(html, /orbitActionMode: true/);
@@ -85,7 +85,13 @@ test("Windows chat requests and displays proposal-only ORBIT actions without exe
   const start = html.indexOf("function renderOrbitActionProposal(proposal)");
   const end = html.indexOf("async function sendMessage()", start);
   const renderer = html.slice(start, end);
-  assert.doesNotMatch(renderer, /movePointer\(|clickPrimary\(/);
+  assert.match(renderer, /movePointerRelative\(proposal\.x, proposal\.y\)/);
+  assert.match(renderer, /clickPrimary\(\)/);
+  assert.match(renderer, /pointer_owner !== 'orbit'/);
+  assert.match(renderer, /orbitScreenCaptureSurface !== 'monitor'/);
+  assert.match(renderer, /bounds\.monitor_count !== 1/);
+  assert.match(renderer, /مختصات هدف معتبر نیست/);
+  assert.match(renderer, /window\.confirm/);
 });
 
 test("Windows workspace exposes explicit app-control permission and allowlisted launch commands", async () => {
@@ -122,6 +128,16 @@ test("Windows chat supports app-control mode without requiring a screen capture"
   assert.match(html, /تأیید و اجرا/);
   assert.match(html, /api\.openApp\(proposal\.app_id\)/);
   assert.match(html, /api\.googleSearch\(proposal\.query\)/);
+});
+
+test("native relative pointer execution requires a single monitor and an explicit screen preview grant", async () => {
+  const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
+  const pointer = await readFile(new URL("../src-tauri/src/orbit_pointer.rs", import.meta.url), "utf8");
+  assert.match(native, /!state\.session_active \|\| !state\.pointer_control \|\| !state\.screen_preview/);
+  assert.match(native, /orbit_pointer::move_pointer_relative\(x, y\)/);
+  assert.match(pointer, /monitor_count\(\) != 1/);
+  assert.match(pointer, /relative_coordinate\(x, left, width\)/);
+  assert.match(pointer, /relative_coordinate\(y, top, height\)/);
 });
 
 test("ORBIT browser automation has independent consent and guarded Chrome controls", async () => {
