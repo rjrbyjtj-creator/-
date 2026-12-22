@@ -1976,41 +1976,41 @@
               <div><div class="setting-label">Voice replies</div><div class="setting-desc">Let ORBIT read its replies aloud while voice activation is running</div></div>
               <button class="toggle-switch " type="button" data-toggle="voiceReplies"><span class="toggle-knob"></span></button>
             </div>
-            <section id="orbitVoicePanel" style="display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-surface);">
+            <section id="orbitVoicePanel" class="orbit-settings-card">
               <div>
                 <div class="setting-label">ORBIT voice activation</div>
                 <div class="setting-desc">Click once to request microphone access. While enabled, ORBIT listens for “ORBIT” or «اوربیت» and then waits for your command.</div>
               </div>
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div class="orbit-settings-inline">
                 <button class="connector-btn" type="button" id="orbitVoiceWakeBtn">Enable microphone and listening</button>
                 <span class="status-chip" id="orbitVoiceStatus" role="status">Microphone is off</span>
               </div>
               <div class="setting-desc">While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.</div>
             </section>
-            <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px;">
+            <section class="orbit-settings-card">
               <div>
                 <div class="setting-label">ORBIT Desktop Control</div>
                 <div class="setting-desc">Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.</div>
               </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div class="orbit-settings-inline">
                 <span id="orbitSessionStatus" class="status-chip" role="status">Checking desktop connection…</span>
                 <button class="connector-btn" type="button" id="orbitRefreshBtn">Refresh status</button>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <div class="orbit-settings-actions">
                 <button class="connector-btn" type="button" id="orbitStartBtn">Start session</button>
                 <button class="connector-btn" type="button" id="orbitAppControlBtn" disabled>Enable app launching</button>
                 <button class="connector-btn" type="button" id="orbitBrowserControlBtn" disabled>Enable browser control</button>
                 <button class="connector-btn" type="button" id="orbitPointerBtn" disabled>Enable mouse control</button>
                 <button class="connector-btn" type="button" id="orbitStopBtn" disabled>Emergency stop</button>
               </div>
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <div class="orbit-settings-inline">
                 <button class="connector-btn" type="button" id="orbitScreenPreviewBtn">Share screen preview</button>
                 <span id="orbitScreenPreviewStatus" class="setting-desc" role="status">Screen preview off</span>
               </div>
-              <video id="orbitScreenPreviewVideo" muted autoplay playsinline hidden style="width:100%;max-height:220px;object-fit:contain;background:#08090b;border:1px solid var(--border-subtle);border-radius:8px;"></video>
+              <video id="orbitScreenPreviewVideo" class="orbit-screen-preview" muted autoplay playsinline hidden></video>
               <div class="setting-desc">With your permission, one still frame is attached to each chat message sent while preview is active. No continuous video or audio is uploaded. Stop sharing here or use Emergency stop.</div>
               <div id="orbitControlMessage" class="setting-desc" role="status" aria-live="polite">Mouse control remains off until you enable it here.</div>
-            </div>`;
+            </section>`;
         } else if (tab === 'appearance') {
           settingsBody.innerHTML = `
             <div class="setting-row" style="flex-direction:column;align-items:stretch;">
