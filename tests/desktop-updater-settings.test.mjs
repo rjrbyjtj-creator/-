@@ -30,9 +30,9 @@ test("version center uses native signed updater commands", () => {
 });
 
 test("app versions are aligned and preview bundles do not require signing secrets", () => {
-  assert.equal(tauri.version, "0.4.0");
-  assert.match(cargo, /^version = "0\.4\.0"$/m);
-  assert.equal(packageJson.version, "0.4.0");
+  assert.match(tauri.version, /^\d+\.\d+\.\d+$/);
+  assert.match(cargo, new RegExp("^version = \"" + tauri.version.replaceAll(".", "\\.") + "\"$", "m"));
+  assert.equal(packageJson.version, tauri.version);
   assert.equal(tauri.bundle.createUpdaterArtifacts, false);
   assert.equal(tauri.plugins.updater.requireSignedVersion, true);
   assert.match(tauri.plugins.updater.endpoints[0], /releases\/latest\/download\/latest\.json/);
