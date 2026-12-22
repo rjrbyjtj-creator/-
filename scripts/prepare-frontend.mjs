@@ -103,8 +103,8 @@ const orbitSettingsStyles = `<style id="replik-orbit-settings-styles">
 #orbitVoiceWakeBtn[aria-pressed="true"]{border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.13);color:#6ee7b7}
 @media(max-width:620px){.orbit-settings-actions{grid-template-columns:1fr}.orbit-settings-card{padding:12px}}
 </style>`;
-if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-settings-styles')) {
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, orbitSettingsStyles + "</head>");
+if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-settings-styles')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, orbitSettingsStyles + "</head>");
 }
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
   /(<button\b[^>]*\bid=["']openSettingsProfile["'][^>]*)(>)/i,
