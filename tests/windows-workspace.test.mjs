@@ -27,6 +27,17 @@ test("Windows desktop build installs the supplied design and local Skydive image
   assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.png"\)/);
 });
 
+test("ORBIT requests Windows microphone permission from the explicit listen action and falls back to recording", async () => {
+  const live = await readFile(new URL("../desktop/orbit-live.js", import.meta.url), "utf8");
+  assert.match(live, /navigator\.mediaDevices\?\.getUserMedia/);
+  assert.match(live, /stream = await navigator\.mediaDevices\.getUserMedia/);
+  assert.match(live, /Speech\.Recognition \|\| window\.webkitSpeechRecognition/);
+  assert.match(live, /startRecorderFallback\(stream\)/);
+  assert.match(live, /recognition\.lang = "fa-IR"/);
+  assert.match(live, /مجوز Microphone ویندوز را بررسی کن/);
+  new vm.Script(live, { filename: "orbit-live.js" });
+});
+
 test("Windows workspace exposes explicit ORBIT session, mouse permission, and emergency stop controls", async () => {
   const html = await readFile(workspacePath, "utf8");
   assert.match(html, /id="orbitStartBtn"/);
