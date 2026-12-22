@@ -22,9 +22,9 @@ test("Windows desktop build installs the supplied design and local Skydive image
   const html = await readFile(workspacePath, "utf8");
   const prepare = await readFile(preparePath, "utf8");
   assert.match(html, /data-theme-lock/);
-  assert.match(html, /\.\/skydive-logo\.webp/);
+  assert.match(html, /\.\/skydive-logo\.png/);
   assert.match(prepare, /path\.join\(dist, "ai", "index\.html"\)/);
-  assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.webp"\)/);
+  assert.match(prepare, /path\.join\(dist, "ai", "skydive-logo\.png"\)/);
 });
 
 test("Windows workspace sends text to the authenticated REPLIK chat API", async () => {
