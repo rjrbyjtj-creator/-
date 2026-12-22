@@ -164,3 +164,12 @@ test("revoking browser permission and emergency stop close the managed Chrome se
   assert.match(native, /orbit_browser::stop_browser\(\);[\s\S]*?Ok\(status\)/);
   assert.match(browser, /"method": "Browser\.close"/);
 });
+
+test("browser button actions display the exact confirmation summary before executing", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  assert.match(html, /browser_click_control/);
+  assert.match(html, /proposal\.confirmation/);
+  assert.match(html, /api\.browserClickControl\(proposal\.target_id, proposal\.index, proposal\.label, proposal\.confirmation\)/);
+  assert.match(html, /approvalText = \[action\.textContent, reason\.textContent, confirmation\.textContent\]/);
+  assert.match(html, /دکمه ارسال کلیک شد؛ وضعیت ارسال را در خود صفحه بررسی کن/);
+});
