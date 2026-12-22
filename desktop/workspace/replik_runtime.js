@@ -582,6 +582,10 @@
       let orbitLivePendingAudioFrames = [];
       let orbitLiveAudioFlushTimer = null;
       let orbitLiveDroppedAudioFrames = 0;
+      const ORBIT_LIVE_AUDIO_DIRECT_LIMIT = 48000;
+      const ORBIT_LIVE_AUDIO_FLUSH_LIMIT = 24000;
+      const ORBIT_LIVE_AUDIO_BACKLOG_LIMIT = 48000;
+      const ORBIT_LIVE_AUDIO_QUEUE_FRAMES = 25;
       let orbitLiveOutputContext = null;
       let orbitLiveNextAudioTime = 0;
       let orbitLiveAudioSources = [];
@@ -772,9 +776,11 @@
           }
           // Wait for the browser's outbound queue to drain, then catch up using
           // a bounded half-second ring buffer instead of dropping every new frame.
-          if (socket.bufferedAmount > 48000) return;
+          if (socket.bufferedAmount > ORBIT_LIVE_AUDIO_FLUSH_LIMIT) return;
           let sent = 0;
-          while (orbitLivePendingAudioFrames.length && socket.bufferedAmount <= 96000 && sent < 25) {
+          while (orbitLivePendingAudioFrames.length &&
+                 socket.bufferedAmount <= ORBIT_LIVE_AUDIO_BACKLOG_LIMIT &&
+                 sent < ORBIT_LIVE_AUDIO_QUEUE_FRAMES) {
             const frame = orbitLivePendingAudioFrames.shift();
             if (!orbitLiveTransmitAudioFrame(socket, frame)) {
               orbitLivePendingAudioFrames.unshift(frame);
@@ -795,11 +801,11 @@
       function orbitLiveSendAudio(pcm) {
         const socket = orbitLiveSocket;
         if (!orbitLiveCallActive || !orbitLiveSetupReady || !socket || socket.readyState !== WebSocket.OPEN) return;
-        if (socket.bufferedAmount <= 96000 && !orbitLivePendingAudioFrames.length) {
+        if (socket.bufferedAmount <= ORBIT_LIVE_AUDIO_DIRECT_LIMIT && !orbitLivePendingAudioFrames.length) {
           orbitLiveTransmitAudioFrame(socket, pcm);
           return;
         }
-        if (orbitLivePendingAudioFrames.length >= 25) {
+        if (orbitLivePendingAudioFrames.length >= ORBIT_LIVE_AUDIO_QUEUE_FRAMES) {
           orbitLivePendingAudioFrames.shift();
           orbitLiveDroppedAudioFrames += 1;
         }
