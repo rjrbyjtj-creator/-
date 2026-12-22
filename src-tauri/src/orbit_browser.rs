@@ -33,7 +33,7 @@ fn debug_endpoint_ready(profile: &PathBuf) -> bool {
     let Some(port) = debug_port(profile) else { return false; };
     ureq::get(&format!("http://127.0.0.1:{port}/json/version"))
         .timeout(Duration::from_millis(250))
-        
+
         .call()
         .is_ok()
 }
@@ -236,7 +236,7 @@ pub(crate) fn click_control(target_id: &str, index: usize, label: &str, confirma
     }
     let label_json = serde_json::to_string(label.trim()).map_err(|error| error.to_string())?;
     let expression = format!(
-        r#"(() => {{ const visible=e=>{{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';}}; const nodes=Array.from(document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]')).filter(e=>visible(e)&&!e.disabled); const e=nodes[{index}]; if(!e) return {{ok:false,reason:'button_not_found'}}; const actual=(e.getAttribute('aria-label')||e.innerText||e.value||e.getAttribute('title')||'').trim().replace(/\s+/g,' '); const expected={label_json}.trim().replace(/\s+/g,' '); if(actual.toLocaleLowerCase()!==expected.toLocaleLowerCase()) return {{ok:false,reason:'button_label_changed',actual:actual.slice(0,120)}}; const send=/^(send|send message|ارسال|ارسال پیام)$/i.test(actual); const risky=/(delete|remove|purchase|pay|payment|transfer|money|bank|checkout|subscribe|order|submit|confirm|authorize|accept|security|permission|حذف|پاک کردن|خرید|پرداخت|انتقال|پول|بانک|ثبت|تأیید|تایید|امنیت|مجوز)/i.test(actual); if(send||risky) return {{ok:false,reason:'restricted_button'}}; e.scrollIntoView({{block:'center',inline:'center'}}); const r=e.getBoundingClientRect(); return {{ok:true,x:r.left+r.width/2,y:r.top+r.height/2,label:actual,send}}; }})()"#
+        r#"(() => {{ const visible=e=>{{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';}}; const nodes=Array.from(document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]')).filter(e=>visible(e)&&!e.disabled); const e=nodes[{index}]; if(!e) return {{ok:false,reason:'button_not_found'}}; const actual=(e.getAttribute('aria-label')||e.innerText||e.value||e.getAttribute('title')||'').trim().replace(/\s+/g,' '); const expected={label_json}.trim().replace(/\s+/g,' '); if(actual.toLocaleLowerCase()!==expected.toLocaleLowerCase()) return {{ok:false,reason:'button_label_changed',actual:actual.slice(0,120)}}; const send=/^(send|send message|ارسال|ارسال پیام)$/i.test(actual); const risky=/(delete|remove|purchase|pay|payment|transfer|money|bank|checkout|subscribe|order|submit|confirm|authorize|accept|security|permission|حذف|پاک کردن|خرید|پرداخت|انتقال|پول|بانک|ثبت|تأیید|تایید|امنیت|مجوز)/i.test(actual); if(send||risky) return {{ok:false,reason:'restricted_button'}}; e.scrollIntoView({{block:'center',inline:'center'}}); const r=e.getBoundingClientRect(); return {{ok:true,x:r.left+r.width/2,y:r.top+r.height/2,label:actual}}; }})()"#
     );
     let inspected = cdp(target_id, "Runtime.evaluate", json!({"expression": expression, "returnByValue": true}))?;
     let value = inspected.pointer("/result/value").cloned().unwrap_or(Value::Null);
@@ -251,7 +251,7 @@ pub(crate) fn click_control(target_id: &str, index: usize, label: &str, confirma
     let y = value.get("y").and_then(Value::as_f64).ok_or_else(|| "مختصات دکمه معتبر نیست.".to_string())?;
     cdp(target_id, "Input.dispatchMouseEvent", json!({"type":"mousePressed","x":x,"y":y,"button":"left","clickCount":1}))?;
     cdp(target_id, "Input.dispatchMouseEvent", json!({"type":"mouseReleased","x":x,"y":y,"button":"left","clickCount":1}))?;
-    Ok(json!({"ok":true,"clicked":value.get("label").cloned().unwrap_or(Value::Null),"send_button":value.get("send").and_then(Value::as_bool).unwrap_or(false),"confirmation_required":confirmation.trim()}))
+    Ok(json!({"ok":true,"clicked":value.get("label").cloned().unwrap_or(Value::Null),"confirmation_required":confirmation.trim()}))
 }
 
 #[cfg(test)]
@@ -259,7 +259,7 @@ mod tests {
     use super::{safe_click_label, safe_url};
 
     #[test]
-    fn browser_click_allows_only_safe_labels_or_explicit_send_labels() {
+    fn browser_click_blocks_message_sending_and_sensitive_actions() {
         assert!(safe_click_label("Open chat"));
         assert!(!safe_click_label("Send"));
         assert!(!safe_click_label("Send message"));
