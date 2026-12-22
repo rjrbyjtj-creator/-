@@ -15,7 +15,7 @@ test("Windows workspace main script is syntactically valid", async () => {
   const sourceEnd = html.indexOf("</script>", sourceStart);
   assert.ok(sourceEnd > sourceStart, "main workspace script should close");
   const source = html.slice(sourceStart, sourceEnd);
-  assert.doesNotThrow(() => new vm.Script(source, { filename: "windows-workspace.js" }));
+  try { new vm.Script(source, { filename: "windows-workspace.js" }); } catch (error) { console.error(error.stack); throw error; }
 });
 
 test("Windows desktop build installs the supplied design and local Skydive image", async () => {
