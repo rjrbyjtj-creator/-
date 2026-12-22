@@ -5488,13 +5488,13 @@
           return 'درخواست بازکردن برنامه ارسال شد: ' + appId;
         }
         if (command.startsWith('search ')) {
-          const query = rawCommand.trim().replace(/^\/orbit\\s+/i, '').slice(7).trim();
+          const query = rawCommand.trim().replace(/^\/orbit\s+/i, '').slice(7).trim();
           if (!query) return 'عبارت جست‌وجو را بعد از search بنویس.';
           await api.googleSearch(query);
           return 'جست‌وجوی گوگل باز شد: ' + query;
         }
         if (command.startsWith('url ')) {
-          const url = rawCommand.trim().replace(/^\/orbit\\s+/i, '').slice(4).trim();
+          const url = rawCommand.trim().replace(/^\/orbit\s+/i, '').slice(4).trim();
           await api.openUrl(url);
           return 'درخواست بازکردن نشانی ارسال شد.';
         }
@@ -5506,22 +5506,22 @@
         }
         if (command === 'browser tabs') {
           const tabs = await api.browserTabs();
-          return 'تب‌های Chrome:\\n' + JSON.stringify(tabs, null, 2);
+          return 'تب‌های Chrome:\n' + JSON.stringify(tabs, null, 2);
         }
         if (command.startsWith('browser inspect ')) {
-          const tabId = rawCommand.trim().split(/\\s+/)[3];
+          const tabId = rawCommand.trim().split(/\s+/)[3];
           if (!tabId) return 'شناسه تب را وارد کن: /orbit browser inspect <tabId>';
           const controls = await api.browserInspect(tabId);
-          return 'عناصر قابل‌مشاهده صفحه (حداکثر ۶۰ مورد):\\n' + JSON.stringify(controls, null, 2);
+          return 'عناصر قابل‌مشاهده صفحه (حداکثر ۶۰ مورد):\n' + JSON.stringify(controls, null, 2);
         }
         if (command.startsWith('browser go ')) {
-          const parts = rawCommand.trim().split(/\\s+/);
+          const parts = rawCommand.trim().split(/\s+/);
           if (parts.length < 5) return 'نشانی را کامل وارد کن: /orbit browser go <tabId> <https://...>';
           await api.browserNavigate(parts[3], parts.slice(4).join(' '));
           return 'درخواست جابه‌جایی تب به نشانی داده شد.';
         }
         if (command.startsWith('browser fill ')) {
-          const parts = rawCommand.trim().split(/\\s+/);
+          const parts = rawCommand.trim().split(/\s+/);
           if (parts.length < 6) return 'متن را کامل وارد کن: /orbit browser fill <tabId> <index> <text>';
           const index = Number(parts[4]);
           if (!Number.isInteger(index)) return 'شماره کادر باید عدد صحیح باشد.';
