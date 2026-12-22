@@ -16,3 +16,4 @@ pub(crate) fn inspect(_target_id: &str) -> Result<Value, String> {
 pub(crate) fn fill_textbox(_target_id: &str, _index: usize, _text: &str) -> Result<Value, String> {
     Err("ورود متن به کادرها فقط در نسخه Windows در دسترس است.".into())
 }
+pub(crate) fn stop_browser() -> Result<(), String> { Ok(()) }
