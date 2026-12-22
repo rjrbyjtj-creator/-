@@ -25,7 +25,25 @@
     document.head.appendChild(style);
   }
 
+  function autoCheckEnabled() {
+    try {
+      const prefs = JSON.parse(localStorage.getItem("replik_workspace_prefs_v2") || "{}");
+      return prefs?.settings?.autoUpdate !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  async function getVersion() {
+    return api.invoke("get_app_version");
+  }
+
+  async function install() {
+    return api.invoke("install_update");
+  }
+
   function showUpdate(info) {
+    if (document.getElementById("replik-desktop-update")) return;
     addStyles();
     const box = document.createElement("section");
     box.id = "replik-desktop-update";
@@ -63,15 +81,30 @@
     document.body.appendChild(box);
   }
 
-  async function check() {
+  async function check(options = {}) {
     try {
       const update = await api.invoke("check_for_update");
-      if (update && update.version) showUpdate(update);
+      if (update && update.version && options.notify !== false) showUpdate(update);
+      return update || null;
     } catch (error) {
       console.warn("[REPLIK desktop] Update check failed:", error);
+      if (options.throwOnError) throw error;
+      return null;
     }
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", check, { once: true });
-  else check();
+  window.REPLIK_UPDATER = Object.freeze({ check, install, getVersion });
+
+  async function automaticCheck() {
+    if (autoCheckEnabled()) await check();
+    window.setInterval(() => {
+      if (autoCheckEnabled()) check();
+    }, 6 * 60 * 60 * 1000);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", automaticCheck, { once: true });
+  } else {
+    automaticCheck();
+  }
 })();

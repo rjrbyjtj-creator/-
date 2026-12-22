@@ -1,13 +1,13 @@
 {
   "name": "replik-desktop",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "tauri": "tauri",
     "prepare:frontend": "node scripts/prepare-frontend.mjs",
     "build": "npm run prepare:frontend && node scripts/generate-app-icon.mjs && tauri icon src-tauri/icons/replik-app-icon.png && tauri build",
-    "test": "node --test"
+    "test": "node --check scripts/prepare-frontend.mjs && node --check desktop/workspace/replik_runtime.js && node --check desktop/orbit-live.js && node --check desktop/orbit-bridge.js && node --check desktop/orbit-audio-worklet.js && node --check desktop/desktop-updater.js && node --test"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
