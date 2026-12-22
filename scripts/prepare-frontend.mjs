@@ -109,6 +109,24 @@ if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includ
 if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-settings-styles')) {
   windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, orbitSettingsStyles + "</head>");
 }
+const orbitScrollbarStyles = `<style id="replik-orbit-scrollbar-styles">
+html, body, *, *::before, *::after {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+*::-webkit-scrollbar,
+*::-webkit-scrollbar-button,
+*::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-track {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+</style>`;
+if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-scrollbar-styles')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, orbitScrollbarStyles + "</head>");
+}
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
   /(<button\b[^>]*\bid=["']openSettingsProfile["'][^>]*)(>)/i,
   (full, opening, close) => {
