@@ -11,7 +11,7 @@ use windows_sys::Win32::{
             MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK,
         },
         WindowsAndMessaging::{
-            GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+            GetCursorPos, GetSystemMetrics, SM_CMONITORS, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
             SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
         },
     },
@@ -38,6 +38,28 @@ fn mouse_input(dx: i32, dy: i32, flags: u32) -> INPUT {
             },
         },
     }
+}
+
+fn relative_coordinate(value: i32, origin: i32, extent: i32) -> Result<i32, String> {
+    if !(0..=1000).contains(&value) || extent <= 1 {
+        return Err("مختصات نسبی باید بین ۰ تا ۱۰۰۰ و محدوده نمایشگر معتبر باشد.".into());
+    }
+    Ok(origin + ((value as i64 * (extent - 1) as i64) / 1000) as i32)
+}
+
+pub(crate) fn monitor_count() -> i32 {
+    unsafe { GetSystemMetrics(SM_CMONITORS) }
+}
+
+pub(crate) fn move_pointer_relative(x: i32, y: i32) -> Result<(i32, i32), String> {
+    if monitor_count() != 1 {
+        return Err("حرکت نسبی ORBIT فعلاً فقط با یک نمایشگر فعال پشتیبانی می‌شود.".into());
+    }
+    let (left, top, width, height) = virtual_screen_bounds();
+    let x = relative_coordinate(x, left, width)?;
+    let y = relative_coordinate(y, top, height)?;
+    move_pointer(x, y)?;
+    Ok((x, y))
 }
 
 pub(crate) fn virtual_screen_bounds() -> (i32, i32, i32, i32) {
@@ -90,6 +112,20 @@ pub(crate) fn click_primary() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::normalize_coordinate;
+
+    #[test]
+    fn maps_relative_image_coordinates_to_screen_edges() {
+        assert_eq!(super::relative_coordinate(0, -100, 200).unwrap(), -100);
+        assert_eq!(super::relative_coordinate(1000, -100, 200).unwrap(), 99);
+        assert_eq!(super::relative_coordinate(500, 0, 101).unwrap(), 50);
+    }
+
+    #[test]
+    fn rejects_relative_coordinates_outside_the_image() {
+        assert!(super::relative_coordinate(-1, 0, 100).is_err());
+        assert!(super::relative_coordinate(1001, 0, 100).is_err());
+        assert!(super::relative_coordinate(500, 0, 1).is_err());
+    }
 
     #[test]
     fn maps_virtual_screen_edges_to_absolute_input_range() {
