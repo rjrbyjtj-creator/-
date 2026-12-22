@@ -22,7 +22,9 @@
     browserTabs() { return invoke("orbit_browser_tabs"); },
     browserNavigate(targetId, url) {
       if (typeof targetId !== "string" || !/^[a-zA-Z0-9-]{1,128}$/.test(targetId)) return Promise.reject(new TypeError("شناسه تب Chrome معتبر نیست."));
-      if (typeof url !== "string" || !/^https?:\\/\\//i.test(url) || /[\\s"'<>|\\\\\\x00-\\x1f]/.test(url)) return Promise.reject(new TypeError("نشانی وب معتبر نیست."));
+      const lower = typeof url === "string" ? url.toLowerCase() : "";
+      const forbidden = "\"'<>|\\";
+      if (typeof url !== "string" || !(lower.startsWith("https://") || lower.startsWith("http://")) || [...url].some((character) => character.charCodeAt(0) <= 32 || forbidden.includes(character))) return Promise.reject(new TypeError("نشانی وب معتبر نیست."));
       return invoke("orbit_browser_navigate", { targetId, url });
     },
     browserInspect(targetId) {
