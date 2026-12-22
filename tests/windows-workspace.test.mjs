@@ -6,6 +6,19 @@ import vm from "node:vm";
 const workspacePath = new URL("../desktop/workspace/replik_workspace.html", import.meta.url);
 const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 
+test("profile menu has a reliable trigger, accessible state, and working settings routes", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(html, /id="openSettingsProfile"[^>]*aria-haspopup="true"[^>]*aria-controls="profileDropdown"/);
+  assert.match(html, /\.profile-popover\.open\s*\{/);
+  assert.match(html, /z-index:\s*90/);
+  assert.match(runtime, /const profileTrigger = el\('openSettingsProfile'\)/);
+  assert.match(runtime, /setProfileMenuOpen\(shouldOpen\)/);
+  assert.match(runtime, /openSettingsTab\('personalization'\)/);
+  assert.match(runtime, /openSettingsTab\('account'\)/);
+  assert.match(runtime, /openSettingsTab\('general'\)/);
+});
+
 test("Windows workspace main script is syntactically valid", async () => {
   const html = await readFile(workspacePath, "utf8");
   const functionMarker = "(function () {";
