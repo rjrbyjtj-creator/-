@@ -2004,6 +2004,31 @@
           savePrefs();
         });
 
+        const testCustomModelBtn = el('testCustomModelBtn');
+        if (testCustomModelBtn) testCustomModelBtn.addEventListener('click', async () => {
+          if (testCustomModelBtn.disabled) return;
+          const modelId = (customModelInput ? customModelInput.value : state.customModelId).trim().slice(0, 160);
+          if (!modelId || /[\\r\\n]/.test(modelId)) { showToast('Custom model ID is invalid'); return; }
+          testCustomModelBtn.disabled = true;
+          testCustomModelBtn.textContent = 'Testing…';
+          try {
+            const response = await fetch(replikApi() + '/ai/custom-model/test', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...Auth.headers() },
+              body: JSON.stringify({ modelId })
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.ok) throw new Error(data.message || 'Custom model connection failed.');
+            showToast('Connected · ' + (data.model || modelId));
+            testCustomModelBtn.textContent = 'Connected';
+          } catch (error) {
+            showToast(error && error.message ? error.message : 'Custom model connection failed.');
+            testCustomModelBtn.textContent = 'Test connection';
+          } finally {
+            testCustomModelBtn.disabled = false;
+          }
+        });
+
         const mEffort = el('modalEffortSelect');
         if (mEffort) mEffort.addEventListener('change', () => {
           state.effort = mEffort.value;
