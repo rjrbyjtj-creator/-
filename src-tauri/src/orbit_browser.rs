@@ -57,7 +57,16 @@ pub(crate) fn stop_browser() -> Result<(), String> {
         .map_err(|error| format!("اتصال توقف Chrome ناموفق بود: {error}"))?;
     socket.send(Message::Text(json!({"id": 1, "method": "Browser.close", "params": {}}).to_string()))
         .map_err(|error| format!("فرمان بستن Chrome ارسال نشد: {error}"))?;
-    Ok(())
+    let profile = chrome_profile()?;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        if !debug_endpoint_ready(&profile) {
+            let _ = fs::remove_file(profile.join("DevToolsActivePort"));
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Err("Chrome اختصاصی ORBIT هنوز بسته نشده است؛ مجوز کنترل غیرفعال ماند.".into())
 }
 
 pub(crate) fn start_browser() -> Result<(), String> {
