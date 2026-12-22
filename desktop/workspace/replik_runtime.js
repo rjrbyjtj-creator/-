@@ -634,6 +634,10 @@
 
       function startOrbitWakeChunk() {
         if (!orbitWakeActive || !orbitWakeStream || orbitWakeBusy) return;
+        if (window.speechSynthesis?.speaking) {
+          orbitWakeTimer = window.setTimeout(startOrbitWakeChunk, 350);
+          return;
+        }
         try {
           const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
           const recorder = mime ? new MediaRecorder(orbitWakeStream, { mimeType: mime }) : new MediaRecorder(orbitWakeStream);
@@ -646,7 +650,7 @@
           recorder.onstop = async () => {
             if (orbitWakeRecorder === recorder) orbitWakeRecorder = null;
             const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-            if (orbitWakeActive && blob.size >= 1200) {
+            if (orbitWakeActive && !window.speechSynthesis?.speaking && blob.size >= 1200) {
               orbitWakeBusy = true;
               try {
                 const spoken = await transcribeOrbitWakeChunk(blob);
@@ -1409,7 +1413,7 @@
               const status = await api.getStatus();
               const isBrowserAction = proposal.action.startsWith('browser_');
               const isPointerAction = proposal.action === 'move_pointer' || proposal.action === 'click_primary';
-              if (!status.session_active || (isPointerAction ? !status.pointer_control : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست یا مجوز موس فعال نیست.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
+              if (!status.session_active || (isPointerAction ? (!status.pointer_control || !status.screen_preview) : (isBrowserAction ? !status.browser_control : !status.app_control))) throw new Error(isPointerAction ? 'نشست، مجوز موس یا پیش‌نمایش صفحه فعال نیست. ابتدا صفحه کامل نمایشگر را به اشتراک بگذار.' : isBrowserAction ? 'نشست یا مجوز مستقل کنترل مرورگر فعال نیست.' : 'نشست یا مجوز اجرای برنامه‌ها فعال نیست.');
               const approvalText = [action.textContent, reason.textContent, confirmation.textContent].filter(Boolean).join('\n');
               if (!window.confirm('این اقدام را با جزئیات زیر اجرا کنم؟\n\n' + approvalText)) throw new Error('اجرای پیشنهاد لغو شد.');
               let result = null;
@@ -1419,6 +1423,7 @@
                 // the user. Wait for the configured idle hand-back instead of
                 // rejecting every approved pointer action immediately.
                 const handBackDeadline = Date.now() + 7000;
+                window.REPLIK_ORBIT_HUD?.('پس از تأیید، موس را رها کن تا کنترل به ORBIT برگردد.');
                 let pointerStatus = await api.getStatus();
                 while (pointerStatus.session_active && pointerStatus.pointer_control && pointerStatus.pointer_owner !== 'orbit' && Date.now() < handBackDeadline) {
                   await new Promise(resolve => setTimeout(resolve, 120));
