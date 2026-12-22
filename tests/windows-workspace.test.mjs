@@ -162,6 +162,7 @@ test("revoking browser permission and emergency stop close the managed Chrome se
   const browser = await readFile(new URL("../src-tauri/src/orbit_browser.rs", import.meta.url), "utf8");
   assert.match(native, /capability == "browser_control" && !enabled[\s\S]*?orbit_browser::stop_browser\(\)/);
   assert.match(native, /orbit_browser::stop_browser\(\)\?;[\s\S]*?Ok\(status\)/);
+  assert.match(native, /matches!\(event, tauri::RunEvent::Exit\)[\s\S]*?orbit_browser::stop_browser\(\)/);
   assert.match(browser, /"method": "Browser\.close"/);
 });
 
