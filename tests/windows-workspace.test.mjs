@@ -85,6 +85,19 @@ test("ORBIT voice uses the authenticated Gemini Live websocket instead of chunke
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
+test("Gemini Live voice commands are sent through the normal authenticated ORBIT-aware chat flow", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  const start = runtime.indexOf("async function submitOrbitVoiceCommand(rawCommand)");
+  const end = runtime.indexOf("async function finishOrbitLiveTurn()", start);
+  assert.ok(start >= 0 && end > start, "voice command dispatcher should exist");
+  const dispatcher = runtime.slice(start, end);
+  assert.ok(dispatcher.includes("composerInput.value = command"));
+  assert.ok(dispatcher.includes("composerInput.dispatchEvent(new Event('input'"));
+  assert.ok(dispatcher.includes("await sendMessage()"));
+  assert.ok(runtime.includes("await submitOrbitVoiceCommand(command)"));
+  new vm.Script(runtime, { filename: "replik_runtime.js" });
+});
+
 test("ORBIT activation presents capability consent, persists selections, and gates the microphone natively", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
   const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
