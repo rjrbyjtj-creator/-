@@ -76,8 +76,8 @@ test("Windows workspace sends text to the authenticated REPLIK chat API", async 
 
 test("Windows chat requests and displays proposal-only ORBIT actions without executing them", async () => {
   const html = await readFile(workspacePath, "utf8");
-  assert.match(html, /orbitActionMode = Boolean\(orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
-  assert.match(html, /orbitActionMode: true/);
+  assert.match(html, /orbitActionMode = orbitAppMode \|\| Boolean\(screenFrame && orbitStatus\.session_active && orbitStatus\.pointer_control\)/);
+  assert.match(html, /orbitActionMode: true/);\n  assert.match(html, /orbitAppMode: true/);
   assert.match(html, /function renderOrbitActionProposal\(proposal\)/);
   assert.match(html, /data\.orbitActionProposal/);
   assert.match(html, /این فقط پیشنهاد است؛ هیچ حرکت یا کلیکی اجرا نشده است/);
