@@ -7,7 +7,7 @@
     "tauri": "tauri",
     "prepare:frontend": "node scripts/prepare-frontend.mjs",
     "build": "npm run prepare:frontend && node scripts/generate-app-icon.mjs && tauri icon src-tauri/icons/replik-app-icon.png && tauri build",
-    "test": "node --test"
+    "test": "node --check desktop/workspace/replik_runtime.js && node --check desktop/orbit-live.js && node --check desktop/orbit-bridge.js && node --test"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
