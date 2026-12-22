@@ -256,7 +256,7 @@ fn orbit_set_permission(
     if capability == "browser_control" && !enabled {
         // Revoke the debugging endpoint as well as the permission bit so a
         // dedicated Chrome session is not left remotely controllable.
-        let _ = orbit_browser::stop_browser();
+        orbit_browser::stop_browser()?;
     }
     Ok(status)
 }
@@ -331,7 +331,7 @@ fn orbit_stop_all(
     input_monitor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
     if let Some(overlay) = app.get_webview_window("orbit-overlay") { let _ = overlay.hide(); }
     let _ = app.emit_to("orbit-overlay", "orbit-pointer-hide", ());
-    let _ = orbit_browser::stop_browser();
+    orbit_browser::stop_browser()?;
     Ok(status)
 }
 
