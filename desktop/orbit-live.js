@@ -4,7 +4,7 @@ if (window.__REPLIK_ORBIT_LIVE__) return;
 window.__REPLIK_ORBIT_LIVE__ = true;
 const $ = id => document.getElementById(id);
 const api = () => window.REPLIK_ORBIT;
-let active = false, recognition = null, listening = false;
+let active = false, recognition = null, listening = false, recorder = null, recorderStream = null, recorderChunks = [], discardRecording = false;
 function panel() {
   if ($("orbitLivePanel")) return $("orbitLivePanel");
   const style = document.createElement("style");
@@ -36,25 +36,93 @@ async function refresh() {
   } catch(e) { message("ارتباط با ORBIT برقرار نشد: " + (e.message || e)); }
 }
 function open() { panel().hidden = false; refresh(); }
-function stopListening() {
+function submitTranscript(transcript) {
+  const input = $("composerInput"), send = $("sendBtn");
+  if (!input || !send) { message("کادر گفت‌وگو پیدا نشد؛ متن تشخیص داده شد اما ارسال نشد."); return; }
+  input.value = transcript; input.dispatchEvent(new Event("input", { bubbles: true }));
+  message("فرمان دریافت شد: «" + transcript + "»؛ برای تحلیل ارسال شد.", "ready");
+  send.click();
+}
+async function transcribeRecording(blob) {
+  if (!blob || blob.size < 1024) { message("صدای ضبط‌شده خیلی کوتاه یا خالی بود."); return; }
+  try {
+    if (typeof API_BASE_URL === "undefined" || typeof Auth === "undefined" || !Auth.get()) throw new Error("برای تبدیل صدا ابتدا وارد حساب REPLIK شو.");
+    const mimeType = (blob.type || "audio/webm").split(";")[0];
+    const response = await fetch(API_BASE_URL + "/ai/transcribe", {
+      method: "POST",
+      headers: { ...Auth.headers(), "Content-Type": mimeType },
+      body: blob
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok || typeof data.text !== "string") throw new Error(data.message || "تبدیل گفتار به متن انجام نشد.");
+    submitTranscript(data.text.trim());
+  } catch (error) {
+    message("تبدیل صدا ناموفق بود: " + (error?.message || error), "ready");
+  }
+}
+function stopListening(discard = false) {
+  if (recognition) {
+    listening = false;
+    try { recognition.stop(); } catch (_) {}
+    recognition = null;
+  }
+  if (recorder && recorder.state !== "inactive") {
+    discardRecording = Boolean(discard);
+    try { recorder.stop(); } catch (_) {}
+    return;
+  }
   listening = false;
-  if (recognition) { try { recognition.stop(); } catch (_) {} recognition = null; }
   if ($("orbitLiveListen")) $("orbitLiveListen").textContent = "شروع شنیدن";
 }
+async function startRecorderFallback() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    message("تشخیص گفتار و ضبط صوت در این نسخه در دسترس نیست؛ از کادر چت استفاده کن.");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    recorderStream = stream; recorderChunks = []; discardRecording = false;
+    const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find(type => MediaRecorder.isTypeSupported?.(type));
+    recorder = preferred ? new MediaRecorder(stream, { mimeType: preferred }) : new MediaRecorder(stream);
+    recorder.ondataavailable = event => { if (event.data?.size) recorderChunks.push(event.data); };
+    recorder.onerror = event => { discardRecording = true; message("خطای ضبط میکروفون: " + (event.error?.message || "unknown")); };
+    recorder.onstop = () => {
+      const current = recorder;
+      const blob = new Blob(recorderChunks, { type: current?.mimeType || "audio/webm" });
+      const discard = discardRecording;
+      recorder = null; recorderChunks = []; listening = false;
+      if (recorderStream) recorderStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+      recorderStream = null;
+      if ($("orbitLiveListen")) $("orbitLiveListen").textContent = "شروع شنیدن";
+      if (discard) message("ضبط صدا لغو شد.", "ready");
+      else { message("صدا دریافت شد؛ در حال تبدیل گفتار به متن…", "ready"); transcribeRecording(blob); }
+    };
+    recorder.start(250);
+    listening = true;
+    $("orbitLiveListen").textContent = "پایان و تحلیل";
+    message("در حال ضبط فرمان فارسی هستم. پس از گفتن فرمان، «پایان و تحلیل» را بزن.", "listening");
+  } catch (error) {
+    listening = false;
+    if (recorderStream) recorderStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+    recorderStream = null; recorder = null;
+    message("دسترسی به میکروفون ممکن نشد: " + (error?.message || error));
+  }
+}
 function listen() {
+  if (listening) {
+    if (recorder) { stopListening(false); message("ضبط پایان یافت؛ در حال تبدیل صدا…", "ready"); }
+    else { stopListening(); message("شنیدن متوقف شد.", "ready"); }
+    return;
+  }
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Speech) { message("تشخیص گفتار در این نسخه از WebView پشتیبانی نمی‌شود؛ از کادر چت استفاده کن."); return; }
-  if (listening) { stopListening(); message("شنیدن متوقف شد.", "ready"); return; }
+  if (!Speech) { startRecorderFallback(); return; }
   recognition = new Speech(); recognition.lang = "fa-IR"; recognition.continuous = true; recognition.interimResults = false;
   recognition.onstart = () => { listening = true; $("orbitLiveListen").textContent = "توقف شنیدن"; message("دارم گوش می‌دهم. فرمانت را بگو تا REPLIK تحلیلش کند.", "listening"); };
   recognition.onresult = event => {
     for (let i=event.resultIndex;i<event.results.length;i++) {
       if (!event.results[i].isFinal) continue;
       const transcript = event.results[i][0]?.transcript?.trim(); if (!transcript) continue;
-      const input = $("composerInput"), send = $("sendBtn");
-      if (!input || !send) { message("کادر گفت‌وگو پیدا نشد؛ متن تشخیص داده شد اما ارسال نشد."); continue; }
-      input.value = transcript; input.dispatchEvent(new Event("input",{bubbles:true}));
-      message("فرمان دریافت شد: «" + transcript + "»؛ برای تحلیل ارسال شد.", "ready"); send.click();
+      submitTranscript(transcript);
     }
   };
   recognition.onerror = event => { message("خطای میکروفون: " + (event.error || "unknown")); if (["not-allowed","service-not-allowed"].includes(event.error)) stopListening(); };
@@ -78,7 +146,7 @@ async function permission(name, prompt) {
   catch(e) { message("تغییر دسترسی ناموفق بود: " + (e.message || e)); }
 }
 async function stop() {
-  stopListening();
+  stopListening(true);
   try { await api().stopAll(); active=false; message("ORBIT کاملاً متوقف شد و همه مجوزها خاموش شدند."); }
   catch(e) { message("توقف ناموفق بود: " + (e.message || e)); }
   await refresh();
@@ -98,7 +166,7 @@ document.addEventListener("click", e => {
   else if(b.id==="orbitLiveApps")permission("app_control","اجازه می‌دهی ORBIT برنامه‌های مجاز ویندوز را باز کند؟");
   else if(b.id==="orbitLiveBrowser")permission("browser_control","اجازه می‌دهی ORBIT در Chrome اختصاصی خود صفحات را بررسی و در کادرها تایپ کند؟ ارسال پیام و ثبت فرم بدون تأیید جداگانه مجاز نیست.");
   else if(b.id==="orbitLiveStop")stop();
-  else if(b.id==="orbitLiveClose"){$("orbitLivePanel").hidden=true;stopListening();}
+  else if(b.id==="orbitLiveClose"){$("orbitLivePanel").hidden=true;stopListening(true);}
 });
-window.addEventListener("beforeunload",stopListening);
+window.addEventListener("beforeunload",() => stopListening(true));
 })();
