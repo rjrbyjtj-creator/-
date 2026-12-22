@@ -1952,13 +1952,6 @@
 
         const mModel = el('modalModelSelect');
         if (mModel) mModel.addEventListener('change', () => {
-          state.model = mModel.value;
-          el('modelName').textContent = state.model;
-          savePrefs();
-        });
-
-        const mModel = el('modalModelSelect');
-        if (mModel) mModel.addEventListener('change', () => {
           const provider = modelCatalog[mModel.value] ? mModel.value : 'gemini';
           state.model = provider;
           state.modelId = modelCatalog[provider].id;
