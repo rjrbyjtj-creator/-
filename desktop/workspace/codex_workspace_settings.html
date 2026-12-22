@@ -5416,6 +5416,38 @@
           showToast('گفتگو بارگذاری شد.');
         } catch (error) { showToast(error.message || 'بارگذاری گفتگو انجام نشد.'); }
       }
+      // Screen sharing stays local until a chat message is sent. Only one still frame is uploaded per message.
+      let orbitScreenStream = null;
+      let orbitScreenStopping = false;
+      function stopOrbitScreenPreview() {
+        const stream = orbitScreenStream;
+        orbitScreenStream = null;
+        const video = el('orbitScreenPreviewVideo');
+        if (video) { video.pause(); video.srcObject = null; video.hidden = true; }
+        const status = el('orbitScreenPreviewStatus');
+        if (status) status.textContent = 'Screen preview off';
+        const button = el('orbitScreenPreviewBtn');
+        if (button) button.textContent = 'Share screen preview';
+        if (stream) stream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+        const api = window.REPLIK_ORBIT;
+        if (api && !orbitScreenStopping) {
+          orbitScreenStopping = true;
+          Promise.resolve(api.setPermission('screen_preview', false)).catch(() => {}).finally(() => { orbitScreenStopping = false; });
+        }
+      }
+      async function captureOrbitScreenFrame() {
+        const video = el('orbitScreenPreviewVideo');
+        if (!orbitScreenStream || !video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
+        const scale = Math.min(1, 1280 / video.videoWidth, 720 / video.videoHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        const context = canvas.getContext('2d', { alpha: false });
+        if (!context) return null;
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.65);
+      }
+
       async function runOrbitChatCommand(rawCommand) {
         const match = rawCommand.trim().match(/^\/orbit(?:\s+(.*))?$/i);
         if (!match) return null;
@@ -5451,6 +5483,7 @@
           return 'مجوز کنترل موس فعال شد. هر زمان موس را حرکت بدهی، کنترل فوراً به تو واگذار می‌شود.';
         }
         if (command === 'stop') {
+          stopOrbitScreenPreview();
           await api.stopAll();
           return 'توقف اضطراری انجام شد؛ نشست و همه مجوزهای ORBIT خاموش شدند.';
         }
@@ -5518,12 +5551,19 @@
         chatThread.scrollTop = chatThread.scrollHeight;
         el('sendBtn').disabled = true;
         try {
+          let screenFrame = null;
+          if (orbitScreenStream) {
+            try { screenFrame = await captureOrbitScreenFrame(); }
+            catch (captureError) { showToast('گرفتن فریم از پیش‌نمایش صفحه ناموفق بود؛ پیام فقط متنی ارسال می‌شود.'); }
+            if (!screenFrame) showToast('فریم صفحه آماده نبود؛ پیام فقط متنی ارسال می‌شود.');
+          }
           const response = await fetch(base + '/ai/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...Auth.headers() },
             body: JSON.stringify({
               ...(replikConversationId ? { conversationId: replikConversationId } : {}),
               message: prompt,
+              ...(screenFrame ? { screenFrame } : {}),
               persona: 'buddy',
               model: 'gemini',
               modelId: 'gemini-3.8-flash',
@@ -5793,6 +5833,12 @@
                 <button class="connector-btn" type="button" id="orbitPointerBtn" disabled>Enable mouse control</button>
                 <button class="connector-btn" type="button" id="orbitStopBtn" disabled>Emergency stop</button>
               </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button class="connector-btn" type="button" id="orbitScreenPreviewBtn">Share screen preview</button>
+                <span id="orbitScreenPreviewStatus" class="setting-desc" role="status">Screen preview off</span>
+              </div>
+              <video id="orbitScreenPreviewVideo" muted autoplay playsinline hidden style="width:100%;max-height:220px;object-fit:contain;background:#08090b;border:1px solid var(--border-subtle);border-radius:8px;"></video>
+              <div class="setting-desc">With your permission, one still frame is attached to each chat message sent while preview is active. No continuous video or audio is uploaded. Stop sharing here or use Emergency stop.</div>
               <div id="orbitControlMessage" class="setting-desc" role="status" aria-live="polite">Mouse control remains off until you enable it here.</div>
             </div>`;
         } else if (tab === 'appearance') {
@@ -5983,6 +6029,9 @@
         const orbitPointer = el('orbitPointerBtn');
         const orbitStop = el('orbitStopBtn');
         const orbitRefresh = el('orbitRefreshBtn');
+        const orbitScreenButton = el('orbitScreenPreviewBtn');
+        const orbitScreenStatus = el('orbitScreenPreviewStatus');
+        const orbitScreenVideo = el('orbitScreenPreviewVideo');
         if (orbitStatus && orbitMessage && orbitStart && orbitPointer && orbitStop && orbitRefresh) {
           const showOrbitError = (error) => {
             orbitMessage.textContent = error?.message || String(error || 'ORBIT action failed.');
@@ -6029,9 +6078,44 @@
           });
           orbitStop?.addEventListener('click', async () => {
             orbitStop.disabled = true;
-            try { await orbitApi.stopAll(); orbitMessage.textContent = 'Emergency stop completed. All ORBIT permissions are off.'; }
+            try { stopOrbitScreenPreview(); await orbitApi.stopAll(); orbitMessage.textContent = 'Emergency stop completed. All ORBIT permissions are off.'; }
             catch (error) { showOrbitError(error); }
             await refreshOrbitStatus();
+          });
+          orbitScreenButton?.addEventListener('click', () => {
+            if (orbitScreenStream) { stopOrbitScreenPreview(); return; }
+            if (!navigator.mediaDevices?.getDisplayMedia) {
+              if (orbitScreenStatus) orbitScreenStatus.textContent = 'Screen capture is unavailable in this runtime.';
+              return;
+            }
+            // Launch the native picker synchronously within this click gesture.
+            const picker = navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+            picker.then(async (stream) => {
+              try {
+                const session = await orbitApi.getStatus();
+                if (!session.session_active) {
+                  stream.getTracks().forEach(track => track.stop());
+                  if (orbitScreenStatus) orbitScreenStatus.textContent = 'Start an ORBIT session before sharing.';
+                  return;
+                }
+                await orbitApi.setPermission('screen_preview', true);
+                orbitScreenStream = stream;
+                if (orbitScreenVideo) {
+                  orbitScreenVideo.srcObject = stream;
+                  orbitScreenVideo.hidden = false;
+                  await orbitScreenVideo.play().catch(() => {});
+                }
+                if (orbitScreenStatus) orbitScreenStatus.textContent = 'Screen preview active · one frame per sent message';
+                if (orbitScreenButton) orbitScreenButton.textContent = 'Stop screen preview';
+                stream.getVideoTracks().forEach(track => track.addEventListener('ended', stopOrbitScreenPreview, { once: true }));
+              } catch (error) {
+                stream.getTracks().forEach(track => track.stop());
+                stopOrbitScreenPreview();
+                showOrbitError(error);
+              }
+            }).catch(error => {
+              if (orbitScreenStatus) orbitScreenStatus.textContent = error?.name === 'NotAllowedError' ? 'Screen sharing cancelled.' : (error?.message || 'Could not start screen sharing.');
+            });
           });
           orbitRefresh?.addEventListener('click', refreshOrbitStatus);
           refreshOrbitStatus();
