@@ -230,7 +230,10 @@ test("model selector sends real backend provider and model identifiers", async (
   }
   assert.match(html, /model: state\.model,/);
   assert.match(html, /modelId: state\.modelId,/);
-  assert.match(html, /const modelCatalog =/);\n  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");\n  assert.match(runtime, /customModelIdInput/);\n  assert.match(runtime, /customModelId/);
+  assert.match(html, /const modelCatalog =/);
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /customModelIdInput/);
+  assert.match(runtime, /customModelId/);
   assert.doesNotMatch(html, /GPT-6 Astra|Codex-1|GPT-6\.1 Sol/);
 });
 
