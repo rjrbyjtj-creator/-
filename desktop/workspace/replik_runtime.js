@@ -567,6 +567,23 @@
       let orbitWakeTimer = null;
       let orbitWakeArmedUntil = 0;
       let orbitWakeBusy = false;
+      let orbitMicPermissionGranted = false;
+
+      async function enableOrbitMicrophonePermission() {
+        const api = window.REPLIK_ORBIT;
+        if (!api) throw new Error('دسترسی میکروفون ORBIT فقط در نسخه دسکتاپ فعال است.');
+        let status = await api.getStatus();
+        if (!status.session_active) status = await api.startSession();
+        if (!status.session_active) throw new Error('نشست ORBIT برای درخواست میکروفون فعال نشد.');
+        await api.setPermission('microphone_control', true);
+        orbitMicPermissionGranted = true;
+      }
+
+      async function disableOrbitMicrophonePermission() {
+        if (!orbitMicPermissionGranted) return;
+        orbitMicPermissionGranted = false;
+        try { await window.REPLIK_ORBIT?.setPermission('microphone_control', false); } catch (_) {}
+      }
 
       function speakOrbitReply(text) {
         if (!orbitWakeActive || !state.settings.voiceReplies || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return false;
@@ -680,11 +697,19 @@
         if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
           throw new Error('ضبط میکروفون در این نسخه دسکتاپ پشتیبانی نمی‌شود.');
         }
-        // This explicit button click triggers the Windows/WebView microphone permission request.
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: false
-        });
+        // The user explicitly opts in first; then the native Tauri permission gate
+        // allows WebView2 microphone access only while this capability is enabled.
+        await enableOrbitMicrophonePermission();
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            video: false
+          });
+        } catch (error) {
+          await disableOrbitMicrophonePermission();
+          throw error;
+        }
         orbitWakeStream = stream;
         orbitWakeActive = true;
         orbitWakeArmedUntil = 0;
@@ -705,6 +730,7 @@
         }
         if (orbitWakeStream) orbitWakeStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
         orbitWakeStream = null;
+        void disableOrbitMicrophonePermission();
         if (window.speechSynthesis) window.speechSynthesis.cancel();
         window.REPLIK_ORBIT_HUD?.('شنود ORBIT خاموش شد.');
         const button = document.getElementById('orbitVoiceWakeBtn');
@@ -2452,6 +2478,10 @@
               stopOrbitWakeListening();
             } else {
               if (!Auth?.headers) throw new Error('ابتدا وارد حساب REPLIK شو تا سرویس تشخیص صدا در دسترس باشد.');
+              const consentMessage = state.settings.language === 'Persian'
+                ? 'اجازه می‌دهی ORBIT از میکروفون استفاده کند؟ هنگام شنود، بخش‌های کوتاه صدا برای تشخیص «اوربیت» به سرویس تبدیل گفتار REPLIK فرستاده می‌شوند. می‌توانی هر لحظه شنود را متوقف کنی.'
+                : 'Allow ORBIT to use your microphone? While listening, short audio segments are sent to REPLIK speech transcription to detect “ORBIT”. You can stop listening at any time.';
+              if (!window.confirm(consentMessage)) return;
               await startOrbitWakeListening();
             }
           } catch (error) {
