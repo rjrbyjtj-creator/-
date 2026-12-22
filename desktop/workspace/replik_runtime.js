@@ -2496,6 +2496,7 @@
               if (!window.confirm(consentMessage)) return;
               await startOrbitWakeListening();
             }
+            el('orbitRefreshBtn')?.click();
           } catch (error) {
             const reason = error?.name === 'NotAllowedError'
               ? 'اجازه میکروفون رد شد. مجوز Microphone را در تنظیمات حریم خصوصی ویندوز و برنامه بررسی کن.'
