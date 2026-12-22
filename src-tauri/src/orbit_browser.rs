@@ -1,0 +1,165 @@
+//! Consent-gated Chrome DevTools access for ORBIT.
+//! Chrome runs with a dedicated profile and a loopback-only debugging endpoint.
+//! Text entry is supported; this module never submits forms or sends messages.
+use serde_json::{json, Value};
+use std::{fs, path::PathBuf, thread, time::{Duration, Instant}};
+use tungstenite::{connect, stream::MaybeTlsStream, Message};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+const DEBUG_PORT: u16 = 9222;
+const DEBUG_BASE: &str = "http://127.0.0.1:9222";
+
+fn wide(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn chrome_profile() -> Result<PathBuf, String> {
+    let local = std::env::var_os("LOCALAPPDATA")
+        .ok_or_else(|| "مسیر داده‌های محلی ویندوز پیدا نشد.".to_string())?;
+    Ok(PathBuf::from(local).join("REPLIK").join("ORBIT").join("ChromeProfile"))
+}
+
+fn debug_endpoint_ready() -> bool {
+    ureq::get(&format!("{DEBUG_BASE}/json/version"))
+        .timeout_connect(Duration::from_millis(250))
+        .timeout_read(Duration::from_millis(250))
+        .call()
+        .is_ok()
+}
+
+pub(crate) fn start_browser() -> Result<(), String> {
+    if debug_endpoint_ready() {
+        return Ok(());
+    }
+    let profile = chrome_profile()?;
+    fs::create_dir_all(&profile).map_err(|error| format!("ساخت پروفایل اختصاصی Chrome ناموفق بود: {error}"))?;
+    let profile_arg = profile.to_string_lossy().replace('"', "");
+    let args = format!(
+        "--remote-debugging-address=127.0.0.1 --remote-debugging-port={DEBUG_PORT} --remote-allow-origins=http://127.0.0.1 --user-data-dir=\"{profile_arg}\" --no-first-run --no-default-browser-check"
+    );
+    let operation = wide("open");
+    let target = wide("chrome.exe");
+    let args = wide(&args);
+    let result = unsafe {
+        ShellExecuteW(std::ptr::null_mut(), operation.as_ptr(), target.as_ptr(),
+            args.as_ptr(), std::ptr::null(), SW_SHOWNORMAL)
+    };
+    if result as isize <= 32 {
+        return Err(format!("اجرای Chrome ناموفق بود (کد {}).", result as isize));
+    }
+    let deadline = Instant::now() + Duration::from_secs(12);
+    while Instant::now() < deadline {
+        if debug_endpoint_ready() {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+    Err("Chrome باز شد، اما رابط کنترل محلی آن در زمان مقرر آماده نشد.".into())
+}
+
+#[derive(serde::Deserialize)]
+struct Target {
+    id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    title: String,
+    url: String,
+    #[serde(rename = "webSocketDebuggerUrl")]
+    websocket: Option<String>,
+}
+
+fn targets() -> Result<Vec<Target>, String> {
+    let response = ureq::get(&format!("{DEBUG_BASE}/json/list"))
+        .timeout_connect(Duration::from_secs(2))
+        .timeout_read(Duration::from_secs(3))
+        .call()
+        .map_err(|error| format!("فهرست تب‌های Chrome دریافت نشد: {error}"))?;
+    response.into_json::<Vec<Target>>()
+        .map_err(|error| format!("پاسخ تب‌های Chrome معتبر نیست: {error}"))
+}
+
+pub(crate) fn list_tabs() -> Result<Value, String> {
+    let tabs = targets()?.into_iter()
+        .filter(|target| target.kind == "page")
+        .map(|target| json!({"id": target.id, "title": target.title, "url": target.url}))
+        .collect::<Vec<_>>();
+    Ok(json!(tabs))
+}
+
+fn target_websocket(target_id: &str) -> Result<String, String> {
+    if target_id.is_empty() || target_id.len() > 128 || !target_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("شناسه تب Chrome معتبر نیست.".into());
+    }
+    targets()?.into_iter()
+        .find(|target| target.kind == "page" && target.id == target_id)
+        .and_then(|target| target.websocket)
+        .ok_or_else(|| "تب انتخاب‌شده پیدا نشد یا اتصال کنترل آن آماده نیست.".into())
+}
+
+fn cdp(target_id: &str, method: &str, params: Value) -> Result<Value, String> {
+    let websocket = target_websocket(target_id)?;
+    let (mut socket, _) = connect(websocket.as_str())
+        .map_err(|error| format!("اتصال محلی به Chrome ناموفق بود: {error}"))?;
+    if let MaybeTlsStream::Plain(stream) = socket.get_mut() {
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(6)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
+    }
+    let request = json!({"id": 1, "method": method, "params": params});
+    socket.send(Message::Text(request.to_string()))
+        .map_err(|error| format!("ارسال فرمان به Chrome ناموفق بود: {error}"))?;
+    loop {
+        let message = socket.read()
+            .map_err(|error| format!("پاسخ Chrome دریافت نشد: {error}"))?;
+        if let Message::Text(text) = message {
+            let value: Value = serde_json::from_str(&text)
+                .map_err(|error| format!("پاسخ Chrome قابل‌خواندن نیست: {error}"))?;
+            if value.get("id").and_then(Value::as_u64) == Some(1) {
+                if let Some(error) = value.get("error") {
+                    return Err(format!("Chrome فرمان را نپذیرفت: {error}"));
+                }
+                return Ok(value.get("result").cloned().unwrap_or(Value::Null));
+            }
+        }
+    }
+}
+
+fn safe_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://"))
+        && !url.chars().any(|c| c.is_control() || matches!(c, '\\' | ' ' | '"' | '<' | '>' | '|'))
+}
+
+pub(crate) fn navigate(target_id: &str, url: &str) -> Result<Value, String> {
+    let url = url.trim();
+    if url.len() > 2048 || !safe_url(url) {
+        return Err("فقط نشانی معتبر HTTP یا HTTPS قابل بازشدن است.".into());
+    }
+    cdp(target_id, "Page.navigate", json!({"url": url}))
+}
+
+pub(crate) fn inspect(target_id: &str) -> Result<Value, String> {
+    let expression = r#"(() => Array.from(document.querySelectorAll('input,textarea,[contenteditable="true"],[role="textbox"],button,[role="button"],a')).filter(e => { const r=e.getBoundingClientRect(), s=getComputedStyle(e); return r.width>0 && r.height>0 && s.visibility!=='hidden' && s.display!=='none'; }).slice(0,60).map((e,index) => ({index,tag:e.tagName.toLowerCase(),role:e.getAttribute('role')||'',type:e.getAttribute('type')||'',name:(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().slice(0,120),disabled:!!e.disabled})))()"#;
+    let result = cdp(target_id, "Runtime.evaluate", json!({
+        "expression": expression,
+        "returnByValue": true,
+        "awaitPromise": true
+    }))?;
+    Ok(result.pointer("/result/result/value").cloned().unwrap_or(Value::Null))
+}
+
+pub(crate) fn fill_textbox(target_id: &str, index: usize, text: &str) -> Result<Value, String> {
+    if index > 59 || text.is_empty() || text.chars().count() > 5000 || text.contains('\0') {
+        return Err("شماره کادر یا متن ورودی معتبر نیست؛ متن باید حداکثر ۵۰۰۰ نویسه باشد.".into());
+    }
+    let text_json = serde_json::to_string(text).map_err(|error| error.to_string())?;
+    let expression = format!(
+        r#"(() => {{ const nodes=Array.from(document.querySelectorAll('input:not([type="password"]),textarea,[contenteditable="true"],[role="textbox"]')).filter(e => {{ const r=e.getBoundingClientRect(),s=getComputedStyle(e); return r.width>0 && r.height>0 && s.visibility!=='hidden' && s.display!=='none' && !e.disabled && !e.readOnly; }}); const e=nodes[{index}]; if(!e) return {{ok:false,reason:'textbox_not_found'}}; const value={text_json}; if(e.isContentEditable || e.getAttribute('role')==='textbox') {{ e.focus(); e.textContent=value; }} else {{ const setter=Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value')?.set; if(!setter) return {{ok:false,reason:'unsupported_element'}}; setter.call(e,value); }} e.dispatchEvent(new InputEvent('input',{{bubbles:true,inputType:'insertText',data:value}})); e.dispatchEvent(new Event('change',{{bubbles:true}})); return {{ok:true,tag:e.tagName.toLowerCase(),label:(e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').slice(0,120)}}; }})()"#
+    );
+    let result = cdp(target_id, "Runtime.evaluate", json!({
+        "expression": expression,
+        "returnByValue": true,
+        "awaitPromise": true
+    }))?;
+    Ok(result.pointer("/result/result/value").cloned().unwrap_or(Value::Null))
+}
