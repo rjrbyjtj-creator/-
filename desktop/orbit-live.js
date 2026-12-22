@@ -35,7 +35,20 @@ async function refresh() {
     else message(s.pointer_control ? "آماده‌ام. نشانگر ORBIT فعال است؛ با حرکت موس، کنترل فوراً به تو برمی‌گردد." : "آماده‌ام. نشست فعال است؛ مجوز نشانگر موس هنوز خاموش است.");
   } catch(e) { message("ارتباط با ORBIT برقرار نشد: " + (e.message || e)); }
 }
-function open() { panel().hidden = false; refresh(); }
+async function open() {
+  panel().hidden = false;
+  if (!api()) { await refresh(); return; }
+  try {
+    const status = await api().getStatus();
+    if (!status.session_active) {
+      message("در حال اتصال به موتور دسکتاپ ORBIT…", "ready");
+      await api().startSession();
+    }
+    await refresh();
+  } catch (error) {
+    message("اتصال به موتور ORBIT برقرار نشد: " + (error?.message || error));
+  }
+}
 function submitTranscript(transcript) {
   const input = $("composerInput"), send = $("sendBtn");
   if (!input || !send) { message("کادر گفت‌وگو پیدا نشد؛ متن تشخیص داده شد اما ارسال نشد."); return; }
@@ -168,10 +181,7 @@ async function start() {
   try {
     await api().startSession(); active = true;
     message("آماده‌ام. نشست ORBIT روشن شد.");
-    if (confirm("آیا اجازه می‌دهی نشانگر ORBIT روی دسکتاپ ظاهر شود و کنترل موس فقط با فرمان مجاز انجام شود؟ حرکت موس تو فوراً کنترل را پس می‌گیرد.")) {
-      await api().setPermission("pointer_control", true);
-      message("آماده‌ام. نشانگر ORBIT فعال شد. حالا می‌توانی شنیدن فرمان صوتی را شروع کنی.");
-    } else message("نشست روشن است؛ مجوز موس خاموش ماند. می‌توانی فرمان صوتی را فقط برای تحلیل بگویی.");
+    message("اتصال به موتور دسکتاپ برقرار شد. هیچ مجوزی خودکار فعال نشده؛ می‌توانی شنیدن صدا را جداگانه شروع کنی.");
   } catch(e) { message("فعال‌سازی ناموفق بود: " + (e.message || e)); }
   await refresh();
 }
@@ -188,10 +198,12 @@ async function stop() {
 document.addEventListener("click", e => {
   const trigger=e.target.closest("#skydiveBtn"), stopBtn=e.target.closest("#skydiveStopBtn");
   // Open the live panel but allow the workspace handler to keep its HUD in sync.
-  if(trigger) open();
-  else if(stopBtn) stop();
+  if(trigger) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
+  else if(stopBtn) { e.preventDefault(); e.stopImmediatePropagation(); stop(); }
 },true);
-document.addEventListener("keydown", e => { if(e.ctrlKey && e.code==="Space") open(); },true);
+document.addEventListener("keydown", e => {
+  if(e.ctrlKey && e.code==="Space") { e.preventDefault(); e.stopImmediatePropagation(); open(); }
+},true);
 document.addEventListener("click", e => {
   const b=e.target.closest("#orbitLiveStart,#orbitLiveListen,#orbitLiveApps,#orbitLiveBrowser,#orbitLiveStop,#orbitLiveClose");
   if(!b)return; e.preventDefault();
