@@ -1172,7 +1172,7 @@
                   screenPickerPromise = navigator.mediaDevices.getDisplayMedia({
                     video: { frameRate: { ideal: 12, max: 15 } },
                     audio: false
-                  });
+                  }).then(stream => ({ stream }), error => ({ error }));
                 } catch (error) {
                   permissions.screen_preview = false;
                   permissions.pointer_control = false;
@@ -1274,7 +1274,9 @@
           let screenReady = !!orbitScreenStream;
           if (permissions.screen_preview && selection.screenPickerPromise) {
             try {
-              const stream = await selection.screenPickerPromise;
+              const pickerResult = await selection.screenPickerPromise;
+              if (pickerResult?.error) throw pickerResult.error;
+              const stream = pickerResult?.stream;
               if (!stream || !stream.getVideoTracks().length) throw new Error('نمایشگری انتخاب نشد.');
               await api.setPermission('screen_preview', true);
               await attachOrbitScreenStream(stream);
@@ -1292,11 +1294,12 @@
             screenReady = false;
           }
 
-          const pointerEnabled = permissions.pointer_control && screenReady;
+          const fullMonitorReady = screenReady && orbitScreenCaptureSurface === 'monitor';
+          const pointerEnabled = permissions.pointer_control && fullMonitorReady;
           await applyOrbitPermission(api, 'pointer_control', pointerEnabled);
-          if (permissions.pointer_control && !screenReady) {
+          if (permissions.pointer_control && !fullMonitorReady) {
             permissions.pointer_control = false;
-            showToast('برای فعال‌شدن کنترل موس، ابتدا باید نمایشگر کامل را به اشتراک بگذاری.');
+            showToast('برای کنترل موس باید گزینه Entire screen / نمایشگر کامل را انتخاب کنی؛ انتخاب پنجره یا تب فقط برای دیدن صفحه در Gemini Live است.');
           }
 
           if (!permissions.microphone_control) {
@@ -2842,6 +2845,7 @@
                 orbitMessage.textContent = 'فعال‌سازی اجرای برنامه‌ها لغو شد.';
               } else {
                 await orbitApi.setPermission('app_control', !status.app_control);
+                saveOrbitPermissionPrefs({ app_control: !status.app_control });
                 orbitMessage.textContent = status.app_control ? 'مجوز اجرای برنامه‌ها لغو شد.' : 'مجوز اجرای برنامه‌ها فعال شد؛ فقط برنامه‌های مجاز قابل اجرا هستند.';
               }
             } catch (error) { showOrbitError(error); }
@@ -2856,6 +2860,7 @@
               } else {
                 if (status.browser_control) orbitBrowserContext = '';
                 await orbitApi.setPermission('browser_control', !status.browser_control);
+                saveOrbitPermissionPrefs({ browser_control: !status.browser_control });
                 orbitMessage.textContent = status.browser_control ? 'مجوز کنترل مرورگر لغو شد.' : 'مجوز کنترل مرورگر فعال شد.';
               }
             } catch (error) { showOrbitError(error); }
@@ -2866,6 +2871,7 @@
             try {
               const status = await orbitApi.getStatus();
               await orbitApi.setPermission('pointer_control', !status.pointer_control);
+              saveOrbitPermissionPrefs({ pointer_control: !status.pointer_control });
               orbitMessage.textContent = status.pointer_control ? 'Mouse control permission revoked.' : 'Mouse control explicitly enabled. Move your mouse at any time to take control back.';
             } catch (error) { showOrbitError(error); }
             await refreshOrbitStatus();
@@ -2877,7 +2883,11 @@
             await refreshOrbitStatus();
           });
           orbitScreenButton?.addEventListener('click', () => {
-            if (orbitScreenStream) { stopOrbitScreenPreview(); return; }
+            if (orbitScreenStream) {
+              stopOrbitScreenPreview();
+              saveOrbitPermissionPrefs({ screen_preview: false, pointer_control: false });
+              return;
+            }
             if (!navigator.mediaDevices?.getDisplayMedia) {
               if (orbitScreenStatus) orbitScreenStatus.textContent = 'Screen capture is unavailable in this runtime.';
               return;
@@ -2893,6 +2903,7 @@
                   return;
                 }
                 await orbitApi.setPermission('screen_preview', true);
+                saveOrbitPermissionPrefs({ screen_preview: true });
                 orbitScreenStream = stream;
                 const selectedTrack = stream.getVideoTracks()[0];
                 orbitScreenCaptureSurface = selectedTrack?.getSettings?.().displaySurface || null;
