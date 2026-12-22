@@ -10,6 +10,11 @@ mod orbit_input;
 mod orbit_input;
 #[cfg(target_os = "windows")]
 mod orbit_apps;
+#[cfg(target_os = "windows")]
+mod orbit_browser;
+#[cfg(not(target_os = "windows"))]
+#[path = "orbit_browser_stub.rs"]
+mod orbit_browser;
 #[cfg(not(target_os = "windows"))]
 #[path = "orbit_apps_stub.rs"]
 mod orbit_apps;
@@ -154,6 +159,36 @@ fn orbit_open_url(url: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Resu
 fn orbit_google_search(query: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
     orbit_require_app_control(&state)?;
     orbit_apps::google_search(&query)
+}
+
+#[tauri::command]
+fn orbit_browser_start(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<(), String> {
+    orbit_require_app_control(&state)?;
+    orbit_browser::start_browser()
+}
+
+#[tauri::command]
+fn orbit_browser_tabs(state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_app_control(&state)?;
+    orbit_browser::list_tabs()
+}
+
+#[tauri::command]
+fn orbit_browser_navigate(target_id: String, url: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_app_control(&state)?;
+    orbit_browser::navigate(&target_id, &url)
+}
+
+#[tauri::command]
+fn orbit_browser_inspect(target_id: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_app_control(&state)?;
+    orbit_browser::inspect(&target_id)
+}
+
+#[tauri::command]
+fn orbit_browser_fill_textbox(target_id: String, index: usize, text: String, state: State<'_, Arc<Mutex<OrbitState>>>) -> Result<serde_json::Value, String> {
+    orbit_require_app_control(&state)?;
+    orbit_browser::fill_textbox(&target_id, index, &text)
 }
 
 #[tauri::command]
@@ -318,7 +353,7 @@ fn main() {
         .manage(Arc::new(Mutex::new(OrbitState::default())))
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_pointer_move, orbit_pointer_click])
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("REPLIK | مدار")
