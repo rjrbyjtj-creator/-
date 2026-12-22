@@ -50,15 +50,20 @@ pub(crate) fn open_app(app_id: &str) -> Result<(), String> {
     shell_open(target)
 }
 
-pub(crate) fn open_url(url: &str) -> Result<(), String> {
+fn is_safe_web_url(url: &str) -> bool {
     let trimmed = url.trim();
     let lower = trimmed.to_ascii_lowercase();
-    if !(lower.starts_with("https://") || lower.starts_with("http://"))
-        || trimmed.chars().any(|c| c.is_control() || c == '\\' || c == ' ')
-    {
+    (lower.starts_with("https://") || lower.starts_with("http://"))
+        && !trimmed.chars().any(|c| c.is_control() || matches!(c, '\\' | ' ' | '"' | '<' | '>' | '|'))
+}
+
+pub(crate) fn open_url(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !is_safe_web_url(trimmed) {
         return Err("فقط نشانی‌های معتبر HTTP و HTTPS قابل بازشدن هستند.".into());
     }
-    shell_open(trimmed)
+    // Keep browser navigation inside Chrome instead of silently using the system default.
+    shell_open_with_args("chrome.exe", trimmed)
 }
 
 fn encode_query(query: &str) -> String {
@@ -85,7 +90,7 @@ pub(crate) fn google_search(query: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{app_target, encode_query};
+    use super::{app_target, encode_query, is_safe_web_url};
     #[test] fn only_allowlisted_app_ids_resolve() {
         assert_eq!(app_target("chrome"), Some("chrome.exe"));
         assert_eq!(app_target("google"), Some("chrome.exe"));
@@ -96,5 +101,13 @@ mod tests {
     #[test] fn search_query_is_percent_encoded() {
         assert_eq!(encode_query("hello world"), "hello%20world");
         assert_eq!(encode_query("تلگرام"), "%D8%AA%D9%84%DA%AF%D8%B1%D8%A7%D9%85");
+    }
+    #[test] fn web_navigation_accepts_only_safe_http_urls() {
+        assert!(is_safe_web_url("https://web.telegram.org/"));
+        assert!(is_safe_web_url("http://localhost:3000"));
+        assert!(!is_safe_web_url("javascript:alert(1)"));
+        assert!(!is_safe_web_url("https://example.com/with space"));
+        assert!(!is_safe_web_url("https://example.com/\" onclick=\"x"));
+        assert!(!is_safe_web_url("https://example.com\\path"));
     }
 }
