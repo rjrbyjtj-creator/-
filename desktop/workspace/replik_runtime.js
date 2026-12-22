@@ -23,6 +23,7 @@
           theme: 'Midnight',
           language: 'English',
           soundEffects: true,
+          voiceReplies: true,
           autoUpdate: true,
           skydiveVision: true,
           customInstructions: 'Prefer clean modular code, concise explanations, and verify tests after edits.',
@@ -707,6 +708,7 @@
       async function toggleORBIT(force) {
         const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
         if (!shouldEnable) {
+          stopOrbitWakeListening();
           if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
             orbitVoiceDiscard = true;
             try { orbitVoiceRecorder.stop(); } catch (_) {}
@@ -1488,6 +1490,7 @@
             state.messages.push({ role: 'assistant', text: reply });
             pendingOrbit.remove();
             renderReplikMessage('assistant', reply);
+            speakOrbitReply(reply);
           } catch (error) {
             pendingOrbit.remove();
             const reply = 'اجرای فرمان ORBIT ناموفق بود: ' + (error?.message || String(error));
@@ -1574,6 +1577,7 @@
           state.messages.push({ role: 'assistant', text: data.reply });
           pending.remove();
           renderReplikMessage('assistant', data.reply);
+          speakOrbitReply(data.reply);
           if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
           await loadReplikHistory();
         } catch (error) {
@@ -1599,6 +1603,10 @@
 
       // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // Mic toggle
       el('micBtn').addEventListener('click', async () => {
+        if (orbitWakeActive) {
+          showToast('شنود ORBIT فعال است؛ برای ضبط جداگانه ابتدا آن را از تنظیمات متوقف کن.');
+          return;
+        }
         if (orbitVoiceBusy) return;
         if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
           orbitVoiceRecorder.stop();
