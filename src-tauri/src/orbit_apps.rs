@@ -54,11 +54,13 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
     let trimmed = url.trim();
     let lower = trimmed.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://"))
-        || trimmed.chars().any(|c| c.is_control() || c == '\\' || c == ' ')
+        || trimmed.chars().any(|c| c.is_control() || matches!(c, '\\' | ' ' | '"' | '<' | '>' | '|'))
     {
         return Err("فقط نشانی‌های معتبر HTTP و HTTPS قابل بازشدن هستند.".into());
     }
-    shell_open(trimmed)
+    // Keep browser navigation inside the dedicated Chrome workflow rather than
+    // unexpectedly opening a different system-default browser.
+    shell_open_with_args("chrome.exe", trimmed)
 }
 
 fn encode_query(query: &str) -> String {
