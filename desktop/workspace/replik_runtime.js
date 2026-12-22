@@ -7,6 +7,8 @@
         model: 'gemini',
         modelId: 'gemini-3.8-flash',
         customModelId: 'local-model',
+        localModelBaseUrl: 'http://127.0.0.1:11434/v1',
+        localModelId: 'qwen2.5:0.5b',
         modelLabel: 'Gemini 3.8 Flash',
         effort: 'Google',
         planMode: false,
@@ -54,7 +56,8 @@
         cloudflare: { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM 4.7 Flash', provider: 'Cloudflare' },
         huggingface: { id: 'meta-llama/Llama-3.3-70B-Instruct', label: 'Llama 3.3 70B', provider: 'Hugging Face' },
         coarena: { id: 'gemini-3-8-flash', label: 'Gemini 3.8 Flash', provider: 'CoArena' },
-        custom: { id: 'local-model', label: 'Custom Model', provider: 'Custom API' }
+        custom: { id: 'local-model', label: 'Custom Model', provider: 'Custom API' },
+        local: { id: 'qwen2.5:0.5b', label: 'Local Model', provider: 'On-device' }
       };
       const el = (id) => document.getElementById(id);
       const sidebar = el('sidebar');
@@ -464,7 +467,7 @@
           const provider = btn.getAttribute('data-model');
           if (!modelCatalog[provider]) return;
           state.model = provider;
-          state.modelId = provider === 'custom' ? state.customModelId : (btn.getAttribute('data-model-id') || modelCatalog[provider].id);
+          state.modelId = provider === 'custom' ? state.customModelId : provider === 'local' ? state.localModelId : (btn.getAttribute('data-model-id') || modelCatalog[provider].id);
           state.modelLabel = btn.getAttribute('data-model-label') || modelCatalog[provider].label;
           state.effort = btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -2471,8 +2474,10 @@
           }
           return;
         }
-        let base;
-        try { base = replikApi(); } catch (_) { return; }
+        let base = null;
+        if (state.model !== 'local') {
+          try { base = replikApi(); } catch (_) { return; }
+        }
         replikBusy = true;
         const prompt = text;
         state.messages.push({ role: 'user', text: prompt });
@@ -2491,6 +2496,20 @@
         chatThread.scrollTop = chatThread.scrollHeight;
         el('sendBtn').disabled = true;
         try {
+          if (state.model === 'local') {
+            if (!window.REPLIK_ORBIT) throw new Error('مدل محلی فقط در نسخه دسکتاپ REPLIK در دسترس است.');
+            await window.REPLIK_ORBIT.modelSetConfig(state.localModelBaseUrl, state.localModelId);
+            const localMessages = state.messages.slice(-20).map((item) => ({
+              role: item.role === 'assistant' ? 'assistant' : 'user',
+              content: String(item.text || '').slice(0, 8000)
+            })).filter((item) => item.content.length > 0);
+            const localReply = await window.REPLIK_ORBIT.modelChat(localMessages);
+            state.messages.push({ role: 'assistant', text: localReply });
+            pending.remove();
+            renderReplikMessage('assistant', localReply);
+            speakOrbitReply(localReply);
+            return;
+          }
           let screenFrame = null;
           let orbitActionMode = false;
           let orbitAppMode = false;
@@ -2715,6 +2734,9 @@
             model: state.model,
             modelId: state.modelId,
             modelLabel: state.modelLabel,
+            customModelId: state.customModelId,
+            localModelBaseUrl: state.localModelBaseUrl,
+            localModelId: state.localModelId,
             effort: state.effort,
             approval: state.approval,
             settings: state.settings
@@ -2836,7 +2858,9 @@
           const savedProvider = modelCatalog[parsed.model] ? parsed.model : 'gemini';
           state.model = savedProvider;
           state.customModelId = typeof parsed.customModelId === 'string' && parsed.customModelId.trim() ? parsed.customModelId.trim().slice(0, 160) : modelCatalog.custom.id;
-          state.modelId = savedProvider === 'custom' ? state.customModelId : modelCatalog[savedProvider].id;
+          state.localModelBaseUrl = typeof parsed.localModelBaseUrl === 'string' ? parsed.localModelBaseUrl.slice(0, 240) : 'http://127.0.0.1:11434/v1';
+          state.localModelId = typeof parsed.localModelId === 'string' && parsed.localModelId.trim() ? parsed.localModelId.trim().slice(0, 160) : modelCatalog.local.id;
+          state.modelId = savedProvider === 'custom' ? state.customModelId : savedProvider === 'local' ? state.localModelId : modelCatalog[savedProvider].id;
           state.modelLabel = modelCatalog[savedProvider].label;
           state.effort = modelCatalog[savedProvider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -3019,12 +3043,25 @@
                 <option value="cloudflare" ${state.model === 'cloudflare' ? 'selected' : ''}>Cloudflare · GLM 4.7 Flash</option>
                 <option value="huggingface" ${state.model === 'huggingface' ? 'selected' : ''}>Hugging Face · Llama 3.3 70B</option>
                 <option value="custom" ${state.model === 'custom' ? 'selected' : ''}>Custom / Self-hosted API</option>
+                <option value="local" ${state.model === 'local' ? 'selected' : ''}>Local model · Ollama / LM Studio / llama.cpp</option>
                 <option value="coarena" ${state.model === 'coarena' ? 'selected' : ''}>CoArena · Gemini 3.8 Flash</option>
               </select>
             </div>
             <div class="setting-row" style="flex-direction:column;align-items:stretch;">
               <div><div class="setting-label">Custom model ID</div><div class="setting-desc">نام دقیق مدل روی سرور سازگار با OpenAI API؛ آدرس و کلید دسترسی فقط در تنظیمات سرور قرار می‌گیرند.</div></div>
               <input class="setting-select" id="customModelIdInput" type="text" maxlength="160" value="${state.customModelId.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="مثلاً Qwen3-235B-A22B-Instruct" />
+            </div>
+            <div class="setting-row" style="flex-direction:column;align-items:stretch;">
+              <div><div class="setting-label">Local model endpoint</div><div class="setting-desc">فقط آدرس محلی دستگاه پذیرفته می‌شود. پیش‌فرض Ollama است.</div></div>
+              <input class="setting-select" id="localModelBaseUrlInput" type="text" maxlength="240" value="${(state.localModelBaseUrl || 'http://127.0.0.1:11434/v1').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="http://127.0.0.1:11434/v1" />
+            </div>
+            <div class="setting-row" style="flex-direction:column;align-items:stretch;">
+              <div><div class="setting-label">Local model name</div><div class="setting-desc">نام دقیق مدل نصب‌شده در Ollama یا سرور سازگار.</div></div>
+              <input class="setting-select" id="localModelIdInput" type="text" maxlength="160" value="${(state.localModelId || modelCatalog.local.id).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="qwen2.5:0.5b" />
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-label">Local provider connection</div><div class="setting-desc">Connects directly to the model service on this computer. No cloud API key is used.</div></div>
+              <button class="status-chip" id="testLocalModelBtn" type="button" style="cursor:pointer;">Test local model</button>
             </div>
             <div class="setting-row">
               <div><div class="setting-label">Provider availability</div><div class="setting-desc">Test the server-configured API and the selected model ID. API credentials stay private on the backend.</div></div>
@@ -3520,7 +3557,7 @@
         if (mModel) mModel.addEventListener('change', () => {
           const provider = modelCatalog[mModel.value] ? mModel.value : 'gemini';
           state.model = provider;
-          state.modelId = provider === 'custom' ? state.customModelId : modelCatalog[provider].id;
+          state.modelId = provider === 'custom' ? state.customModelId : provider === 'local' ? state.localModelId : modelCatalog[provider].id;
           state.modelLabel = modelCatalog[provider].label;
           state.effort = modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
@@ -3528,6 +3565,39 @@
           savePrefs();
         });
 
+        const localModelBaseUrlInput = el('localModelBaseUrlInput');
+        const localModelIdInput = el('localModelIdInput');
+        localModelBaseUrlInput?.addEventListener('change', () => {
+          state.localModelBaseUrl = localModelBaseUrlInput.value.trim().slice(0, 240);
+          savePrefs();
+        });
+        localModelIdInput?.addEventListener('change', () => {
+          const modelId = localModelIdInput.value.trim().slice(0, 160);
+          if (!modelId || /[\\r\\n]/.test(modelId)) { showToast('Local model ID is invalid'); return; }
+          state.localModelId = modelId;
+          if (state.model === 'local') state.modelId = modelId;
+          savePrefs();
+        });
+        const testLocalModelBtn = el('testLocalModelBtn');
+        testLocalModelBtn?.addEventListener('click', async () => {
+          if (!window.REPLIK_ORBIT) { showToast('Local models are available in the REPLIK desktop app.'); return; }
+          const baseUrl = (localModelBaseUrlInput?.value || state.localModelBaseUrl).trim();
+          const modelId = (localModelIdInput?.value || state.localModelId).trim();
+          testLocalModelBtn.disabled = true;
+          testLocalModelBtn.textContent = 'Testing…';
+          try {
+            await window.REPLIK_ORBIT.modelSetConfig(baseUrl, modelId);
+            const result = await window.REPLIK_ORBIT.modelTest();
+            state.localModelBaseUrl = baseUrl;
+            state.localModelId = modelId;
+            savePrefs();
+            showToast('Local service connected' + (result.models?.length ? ' · ' + result.models.length + ' model(s)' : ''));
+            testLocalModelBtn.textContent = 'Connected';
+          } catch (error) {
+            showToast(error?.message || 'Local model connection failed.');
+            testLocalModelBtn.textContent = 'Test local model';
+          } finally { testLocalModelBtn.disabled = false; }
+        });
         const customModelInput = el('customModelIdInput');
         if (customModelInput) customModelInput.addEventListener('change', () => {
           const modelId = customModelInput.value.trim().slice(0, 160);
