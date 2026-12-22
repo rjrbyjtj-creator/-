@@ -528,22 +528,59 @@
         });
       });
 
-      // REPLIK ORBIT Mode (Compact Top-Center HUD)
-      function toggleORBIT(force) {
-        state.skydiveActive = typeof force === 'boolean' ? force : !state.skydiveActive;
-        skydiveHud.hidden = !state.skydiveActive;
-        skydiveBtn.classList.toggle('active', state.skydiveActive);
-        mainArea.classList.toggle('skydive-watching', state.skydiveActive && state.settings.skydiveVision);
-        if (state.skydiveActive) {
-          el('skydiveStatusText').textContent = 'Listening';
-          if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
-        } else {
+      // REPLIK ORBIT uses the existing top-center HUD. No secondary panel is created.
+      let orbitVoiceRecorder = null;
+      let orbitVoiceStream = null;
+      let orbitVoiceChunks = [];
+      let orbitVoiceBusy = false;
+
+      async function toggleORBIT(force) {
+        const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
+        if (!shouldEnable) {
+          if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
+            try { orbitVoiceRecorder.stop(); } catch (_) {}
+          }
+          if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+          orbitVoiceStream = null;
+          orbitVoiceRecorder = null;
+          orbitVoiceChunks = [];
+          try {
+            if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
+            stopOrbitScreenPreview();
+          } catch (error) { showToast('توقف ORBIT ناموفق بود: ' + (error.message || error)); }
+          state.skydiveActive = false;
+          skydiveHud.hidden = true;
+          skydiveBtn.classList.remove('active');
+          mainArea.classList.remove('skydive-watching');
           skydivePointer.hidden = true;
+          return;
+        }
+
+        skydiveHud.hidden = false;
+        if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
+        el('skydiveStatusText').textContent = 'Connecting…';
+        try {
+          const api = window.REPLIK_ORBIT;
+          if (!api) throw new Error('پل native دسکتاپ بارگذاری نشده است.');
+          let status = await api.getStatus();
+          if (!status.session_active) status = await api.startSession();
+          if (!status.session_active) throw new Error('نشست native فعال نشد.');
+          state.skydiveActive = true;
+          skydiveBtn.classList.add('active');
+          mainArea.classList.toggle('skydive-watching', Boolean(state.settings.skydiveVision));
+          el('skydiveStatusText').textContent = 'Connected';
+          showToast('اتصال موتور دسکتاپ ORBIT برقرار شد.');
+        } catch (error) {
+          state.skydiveActive = false;
+          skydiveBtn.classList.remove('active');
+          mainArea.classList.remove('skydive-watching');
+          el('skydiveStatusText').textContent = 'Offline';
+          showToast('اتصال ORBIT برقرار نشد: ' + (error.message || error));
         }
       }
 
-      skydiveBtn.addEventListener('click', () => toggleORBIT());
-      el('skydiveStopBtn').addEventListener('click', () => toggleORBIT(false));
+      skydiveBtn.addEventListener('click', () => { void toggleORBIT(); });
+      el('skydiveStopBtn').addEventListener('click', () => { void toggleORBIT(false); });
       if (el('skydiveUsageClose')) {
         el('skydiveUsageClose').addEventListener('click', () => {
           el('skydiveUsagePill').hidden = true;
@@ -1380,10 +1417,57 @@
       });
 
       // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // Mic toggle
-      el('micBtn').addEventListener('click', () => {
-        state.micListening = !state.micListening;
-        el('micBtn').classList.toggle('mic-listening', state.micListening);
-        showToast(state.micListening ? 'Listening for voice prompt...' : 'Microphone stopped');
+      el('micBtn').addEventListener('click', async () => {
+        if (orbitVoiceBusy) return;
+        if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
+          orbitVoiceRecorder.stop();
+          return;
+        }
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+          showToast('ضبط میکروفون در این محیط در دسترس نیست.');
+          return;
+        }
+        try {
+          orbitVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+          orbitVoiceChunks = [];
+          const mime = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
+          orbitVoiceRecorder = mime ? new MediaRecorder(orbitVoiceStream, { mimeType: mime }) : new MediaRecorder(orbitVoiceStream);
+          orbitVoiceRecorder.ondataavailable = event => { if (event.data?.size) orbitVoiceChunks.push(event.data); };
+          orbitVoiceRecorder.onerror = event => showToast('خطای ضبط میکروفون: ' + (event.error?.message || 'unknown'));
+          orbitVoiceRecorder.onstop = async () => {
+            const blob = new Blob(orbitVoiceChunks, { type: orbitVoiceRecorder?.mimeType || 'audio/webm' });
+            orbitVoiceRecorder = null;
+            if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+            orbitVoiceStream = null;
+            orbitVoiceChunks = [];
+            state.micListening = false;
+            el('micBtn').classList.remove('mic-listening');
+            if (blob.size < 1024) { showToast('صدای ضبط‌شده خیلی کوتاه بود.'); return; }
+            orbitVoiceBusy = true;
+            try {
+              const response = await fetch(API_BASE_URL + '/ai/transcribe', {
+                method: 'POST',
+                headers: { ...Auth.headers(), 'Content-Type': (blob.type || 'audio/webm').split(';')[0] },
+                body: blob
+              });
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok || !data.ok || typeof data.text !== 'string' || !data.text.trim()) throw new Error(data.message || 'تبدیل گفتار به متن ناموفق بود.');
+              composerInput.value = data.text.trim();
+              composerInput.dispatchEvent(new Event('input', { bubbles: true }));
+              await sendMessage();
+            } catch (error) {
+              showToast('تبدیل گفتار به متن انجام نشد: ' + (error.message || error));
+            } finally { orbitVoiceBusy = false; }
+          };
+          orbitVoiceRecorder.start(250);
+          state.micListening = true;
+          el('micBtn').classList.add('mic-listening');
+          showToast('در حال ضبط صدا؛ برای پایان دوباره روی میکروفون بزن.');
+        } catch (error) {
+          if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
+          orbitVoiceStream = null;
+          showToast('دسترسی به میکروفون ممکن نشد: ' + (error.message || error));
+        }
       });
 
       // Search Command Palette (Chats, Files, Settings Tabs, Projects, Commands)
