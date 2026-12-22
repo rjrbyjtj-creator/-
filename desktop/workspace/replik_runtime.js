@@ -579,6 +579,9 @@
       let orbitLiveProcessor = null;
       let orbitLiveMicWorklet = null;
       let orbitLiveSilentGain = null;
+      let orbitLivePendingAudioFrames = [];
+      let orbitLiveAudioFlushTimer = null;
+      let orbitLiveDroppedAudioFrames = 0;
       let orbitLiveOutputContext = null;
       let orbitLiveNextAudioTime = 0;
       let orbitLiveAudioSources = [];
@@ -694,13 +697,56 @@
         const aligned = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         return new Int16Array(aligned);
       }
+      function orbitLiveTransmitAudioFrame(socket, pcm) {
+        try {
+          socket.send(JSON.stringify({ realtimeInput: { audio: { data: orbitLiveBytesToBase64(pcm.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
+          return true;
+        } catch (error) {
+          console.warn('ORBIT Gemini Live audio send failed:', error);
+          return false;
+        }
+      }
+      function stopOrbitLiveAudioFlush() {
+        if (orbitLiveAudioFlushTimer) clearInterval(orbitLiveAudioFlushTimer);
+        orbitLiveAudioFlushTimer = null;
+        orbitLivePendingAudioFrames = [];
+      }
+      function scheduleOrbitLiveAudioFlush() {
+        if (orbitLiveAudioFlushTimer) return;
+        orbitLiveAudioFlushTimer = setInterval(() => {
+          const socket = orbitLiveSocket;
+          if (!orbitLiveCallActive || !orbitLiveSetupReady || !socket || socket.readyState !== WebSocket.OPEN) {
+            stopOrbitLiveAudioFlush();
+            return;
+          }
+          // Wait for the browser's outbound queue to drain, then catch up using
+          // a bounded half-second ring buffer instead of dropping every new frame.
+          if (socket.bufferedAmount > 48000) return;
+          let sent = 0;
+          while (orbitLivePendingAudioFrames.length && socket.bufferedAmount <= 96000 && sent < 25) {
+            const frame = orbitLivePendingAudioFrames.shift();
+            if (!orbitLiveTransmitAudioFrame(socket, frame)) break;
+            sent += 1;
+          }
+          if (!orbitLivePendingAudioFrames.length) {
+            clearInterval(orbitLiveAudioFlushTimer);
+            orbitLiveAudioFlushTimer = null;
+          }
+        }, 20);
+      }
       function orbitLiveSendAudio(pcm) {
         const socket = orbitLiveSocket;
         if (!orbitLiveCallActive || !orbitLiveSetupReady || !socket || socket.readyState !== WebSocket.OPEN) return;
-        if (socket.bufferedAmount > 96000) return;
-        try {
-          socket.send(JSON.stringify({ realtimeInput: { audio: { data: orbitLiveBytesToBase64(pcm.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
-        } catch (error) { console.warn('ORBIT Gemini Live audio send failed:', error); }
+        if (socket.bufferedAmount <= 96000 && !orbitLivePendingAudioFrames.length) {
+          orbitLiveTransmitAudioFrame(socket, pcm);
+          return;
+        }
+        if (orbitLivePendingAudioFrames.length >= 25) {
+          orbitLivePendingAudioFrames.shift();
+          orbitLiveDroppedAudioFrames += 1;
+        }
+        orbitLivePendingAudioFrames.push(new Int16Array(pcm));
+        scheduleOrbitLiveAudioFlush();
       }
       function orbitLiveClearPlayback() {
         orbitLiveAudioSources.forEach(source => { try { source.stop(); } catch (_) {} });
@@ -960,6 +1006,8 @@
         orbitWakeActive = false;
         orbitLiveSetupReady = false;
         orbitLiveGeneration += 1;
+        stopOrbitLiveAudioFlush();
+        orbitLiveDroppedAudioFrames = 0;
         orbitLiveHeartbeatRequestId += 1;
         orbitLiveHeartbeatInFlight = false;
         if (orbitLiveConnectTimer) clearTimeout(orbitLiveConnectTimer);
@@ -1012,6 +1060,8 @@
         orbitLiveModelTranscript = '';
         orbitLiveSuppressOutput = false;
         orbitLiveHeartbeatFailures = 0;
+        stopOrbitLiveAudioFlush();
+        orbitLiveDroppedAudioFrames = 0;
         orbitLiveGeneration += 1;
         const generation = orbitLiveGeneration;
         const voiceButton = document.getElementById('orbitVoiceWakeBtn');
