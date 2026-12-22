@@ -5460,7 +5460,7 @@
           return [
             'وضعیت ORBIT:',
             'نشست: ' + (s.session_active ? 'فعال' : 'غیرفعال'),
-            'اجرای برنامه‌ها: ' + (s.app_control ? 'فعال' : 'خاموش'),
+            'اجرای برنامه‌ها: ' + (s.app_control ? 'فعال' : 'خاموش'),\n            'کنترل مرورگر: ' + (s.browser_control ? 'فعال' : 'خاموش'),
             'کنترل موس: ' + (s.pointer_control ? (s.pointer_owner === 'user' ? 'مجاز، در اختیار کاربر' : 'مجاز، در اختیار ORBIT') : 'خاموش'),
             'پیش‌نمایش صفحه: ' + (s.screen_preview ? 'فعال' : 'خاموش'),
             'توقف اضطراری: /orbit stop'
@@ -5500,7 +5500,7 @@
         }
         if (command === 'browser start') {
           const s = await api.getStatus();
-          if (!s.session_active || !s.app_control) return 'ابتدا نشست را فعال و مجوز برنامه‌ها را از تنظیمات ORBIT روشن کن.';
+          if (!s.session_active || !s.browser_control) return 'ابتدا نشست را فعال و مجوز مستقل کنترل مرورگر را از تنظیمات ORBIT روشن کن.';
           await api.startBrowser();
           return 'Chrome اختصاصی ORBIT آماده شد. این مرورگر از پروفایل جداگانه استفاده می‌کند.';
         }
@@ -5964,7 +5964,7 @@
             <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px;">
               <div>
                 <div class="setting-label">ORBIT Desktop Control</div>
-                <div class="setting-desc">Start a session, then separately allow app launching, mouse control, or screen preview. All permissions start disabled.</div>
+                <div class="setting-desc">Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.</div>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                 <span id="orbitSessionStatus" class="status-chip" role="status">Checking desktop connection…</span>
@@ -5972,7 +5972,7 @@
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="connector-btn" type="button" id="orbitStartBtn">Start session</button>
-                <button class="connector-btn" type="button" id="orbitAppControlBtn" disabled>Enable app launching</button>
+                <button class="connector-btn" type="button" id="orbitAppControlBtn" disabled>Enable app launching</button>\n                <button class="connector-btn" type="button" id="orbitBrowserControlBtn" disabled>Enable browser control</button>
                 <button class="connector-btn" type="button" id="orbitPointerBtn" disabled>Enable mouse control</button>
                 <button class="connector-btn" type="button" id="orbitStopBtn" disabled>Emergency stop</button>
               </div>
