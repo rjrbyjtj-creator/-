@@ -389,3 +389,26 @@ test("ORBIT pointer overlay uses a compact native-looking Windows arrow", async 
   assert.ok(!overlay.includes("width:24px;height:24px"));
   assert.ok(!prepare.includes("mouse-cursor.png"));
 });
+
+
+test("Models settings expose loopback local providers without changing cloud-provider settings", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  assert.match(runtime, /local: \{ id: 'qwen2\.5:0\.5b', label: 'Local Model', provider: 'On-device' \}/);
+  assert.match(runtime, /value="local".*Local model/);
+  assert.match(runtime, /id="localModelBaseUrlInput"/);
+  assert.match(runtime, /id="localModelIdInput"/);
+  assert.match(runtime, /window\.REPLIK_ORBIT\.modelSetConfig\(baseUrl, modelId\)/);
+});
+
+test("Local model chat uses the native loopback bridge and does not fall through to the cloud chat API", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  const start = runtime.indexOf("async function sendMessage()");
+  const end = runtime.indexOf("el('sendBtn').addEventListener", start);
+  assert.ok(start >= 0 && end > start, "chat dispatcher should exist");
+  const dispatcher = runtime.slice(start, end);
+  assert.match(dispatcher, /if \(state\.model !== 'local'\)/);
+  assert.match(dispatcher, /if \(state\.model === 'local'\)/);
+  assert.match(dispatcher, /window\.REPLIK_ORBIT\.modelChat\(localMessages\)/);
+  assert.match(dispatcher, /renderReplikMessage\('assistant', localReply\)/);
+  assert.ok(dispatcher.indexOf("if (state.model === 'local')") < dispatcher.indexOf("fetch(base + '/ai/chat'"));
+});
