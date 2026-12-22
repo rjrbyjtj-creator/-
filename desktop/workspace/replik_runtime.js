@@ -900,6 +900,9 @@
         const button = document.getElementById('orbitVoiceWakeBtn');
         const status = document.getElementById('orbitVoiceStatus');
         if (button) button.textContent = state.settings.language === 'Persian' ? 'شروع گفتگوی زنده Gemini' : 'Start Gemini Live voice';
+        el('micBtn')?.classList.remove('mic-listening');
+        if (el('micBtn')) el('micBtn').title = 'Gemini Live voice call';
+        state.micListening = false;
         if (status) status.textContent = state.settings.language === 'Persian' ? 'تماس زنده خاموش است' : 'Live voice is off';
         window.REPLIK_ORBIT_HUD?.('تماس زنده Gemini متوقف شد.');
       }
@@ -923,6 +926,8 @@
         const voiceButton = document.getElementById('orbitVoiceWakeBtn');
         const voiceStatus = document.getElementById('orbitVoiceStatus');
         if (voiceButton) voiceButton.textContent = state.settings.language === 'Persian' ? 'در حال اتصال…' : 'Connecting…';
+        el('micBtn')?.classList.add('mic-listening');
+        if (el('micBtn')) el('micBtn').title = 'Gemini Live voice call · Connecting';
         if (voiceStatus) voiceStatus.textContent = state.settings.language === 'Persian' ? 'در حال اتصال به Gemini Live' : 'Connecting to Gemini Live';
         try {
           // Resume output directly from the user's click before network work starts.
@@ -1967,77 +1972,28 @@
         }
       });
 
-      // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // Mic toggle
+      // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // The composer microphone button starts the same Gemini Live call as ORBIT settings.
       el('micBtn').addEventListener('click', async () => {
-        if (orbitWakeActive) {
-          showToast('شنود ORBIT فعال است؛ برای ضبط جداگانه ابتدا آن را از تنظیمات متوقف کن.');
+        const button = el('micBtn');
+        if (orbitLiveCallActive) {
+          await stopOrbitLiveCall();
           return;
         }
-        if (orbitVoiceBusy) return;
-        if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
-          orbitVoiceRecorder.stop();
+        if (replikBusy) {
+          showToast('ابتدا صبر کن پاسخ فعلی کامل شود.');
           return;
         }
-        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-          showToast('ضبط میکروفون در این محیط در دسترس نیست.');
-          return;
-        }
-        const pushToTalkConsent = state.settings.language === 'Persian'
-          ? 'اجازه می‌دهی میکروفون برای ضبط همین پیام صوتی فعال شود؟ صدای ضبط‌شده برای تبدیل به متن به سرویس REPLIK فرستاده می‌شود.'
-          : 'Allow microphone access to record this voice message? The recording will be sent to REPLIK transcription.';
-        if (!window.confirm(pushToTalkConsent)) return;
+        const consent = state.settings.language === 'Persian'
+          ? 'اجازه می‌دهی میکروفون برای تماس صوتی زنده Gemini فعال شود؟ صدایت مستقیماً به Gemini Live می‌رود و فقط در صورت روشن‌کردن اشتراک صفحه، تصویر نمایشگر هم ارسال می‌شود. هر زمان می‌توانی تماس را متوقف کنی.'
+          : 'Allow microphone access for a Gemini Live call? Audio is streamed directly to Gemini Live. Your screen is only shared when you explicitly turn on screen sharing. You can stop the call at any time.';
+        if (!window.confirm(consent)) return;
+        button.disabled = true;
         try {
-          await enableOrbitMicrophonePermission();
-          orbitVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-          orbitVoiceChunks = [];
-          const mime = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported?.(type));
-          orbitVoiceRecorder = mime ? new MediaRecorder(orbitVoiceStream, { mimeType: mime }) : new MediaRecorder(orbitVoiceStream);
-          orbitVoiceRecorder.ondataavailable = event => { if (event.data?.size) orbitVoiceChunks.push(event.data); };
-          orbitVoiceRecorder.onerror = event => showToast('خطای ضبط میکروفون: ' + (event.error?.message || 'unknown'));
-          orbitVoiceRecorder.onstop = async () => {
-            const blob = new Blob(orbitVoiceChunks, { type: orbitVoiceRecorder?.mimeType || 'audio/webm' });
-            const discard = orbitVoiceDiscard;
-            orbitVoiceDiscard = false;
-            orbitVoiceRecorder = null;
-            if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
-            orbitVoiceStream = null;
-            orbitVoiceChunks = [];
-            state.micListening = false;
-            el('micBtn').classList.remove('mic-listening');
-            if (state.skydiveActive) el('skydiveStatusText').textContent = 'Connected';
-            await disableOrbitMicrophonePermission();
-            if (discard) return;
-            if (blob.size < 1024) { showToast('صدای ضبط‌شده خیلی کوتاه بود.'); return; }
-            orbitVoiceBusy = true;
-            try {
-              const response = await fetch(API_BASE_URL + '/ai/transcribe', {
-                method: 'POST',
-                headers: { ...Auth.headers(), 'Content-Type': (blob.type || 'audio/webm').split(';')[0] },
-                body: blob
-              });
-              const data = await response.json().catch(() => ({}));
-              if (!response.ok || !data.ok || typeof data.text !== 'string' || !data.text.trim()) throw new Error(data.message || 'تبدیل گفتار به متن ناموفق بود.');
-              window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'شنیدم: ' : 'Heard: ') + data.text.trim().slice(0, 180));
-              composerInput.value = data.text.trim();
-              composerInput.dispatchEvent(new Event('input', { bubbles: true }));
-              await sendMessage();
-            } catch (error) {
-              showToast('تبدیل گفتار به متن انجام نشد: ' + (error.message || error));
-            } finally { orbitVoiceBusy = false; }
-          };
-          orbitVoiceDiscard = false;
-          orbitVoiceRecorder.start(250);
-          state.micListening = true;
-          el('micBtn').classList.add('mic-listening');
-          if (state.skydiveActive) el('skydiveStatusText').textContent = 'Listening';
-          showToast('در حال ضبط صدا؛ برای پایان دوباره روی میکروفون بزن.');
-          window.REPLIK_ORBIT_HUD?.(state.settings.language === 'Persian' ? 'در حال شنیدن صدای تو…' : 'Listening to your voice…');
+          await startOrbitWakeListening();
         } catch (error) {
-          if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
-          orbitVoiceStream = null;
-          await disableOrbitMicrophonePermission();
-          window.REPLIK_ORBIT_HUD?.((state.settings.language === 'Persian' ? 'دسترسی میکروفون برقرار نشد: ' : 'Microphone access failed: ') + (error.message || error));
-          showToast('دسترسی به میکروفون ممکن نشد: ' + (error.message || error));
+          showToast('شروع تماس زنده Gemini ناموفق بود: ' + (error?.message || error));
+        } finally {
+          button.disabled = false;
         }
       });
 
