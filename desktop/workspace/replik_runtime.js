@@ -629,6 +629,7 @@
         const button = el('orbitVoiceWakeBtn');
         const status = el('orbitVoiceStatus');
         if (button) {
+          button.disabled = next === 'stopping';
           const buttonLabels = {
             idle: isPersian ? 'شروع گفتگوی زنده Gemini' : 'Start Gemini Live voice',
             requesting_permissions: isPersian ? 'در حال دریافت مجوز…' : 'Requesting permission…',
@@ -1108,6 +1109,9 @@
       }
       async function startOrbitWakeListening() {
         if (orbitLiveCallActive) return;
+        if (orbitLivePhase === 'stopping') {
+          throw new Error('تماس قبلی هنوز در حال آزادسازی منابع است؛ پس از پایان توقف دوباره تلاش کن.');
+        }
         if (typeof API_BASE_URL === 'undefined' || typeof Auth === 'undefined' || !Auth.get()) {
           throw new Error('ابتدا وارد حساب REPLIK شو تا تماس زنده Gemini فعال شود.');
         }
@@ -3272,6 +3276,7 @@
                 : error?.name === 'NotReadableError'
                   ? 'میکروفون مشغول برنامه دیگری است یا ویندوز دسترسی را مسدود کرده است.'
                   : (error?.message || String(error));
+            setOrbitLivePhase('failed', reason);
             if (orbitVoiceStatusLabel) orbitVoiceStatusLabel.textContent = reason;
             window.REPLIK_ORBIT_HUD?.(reason);
           } finally {
