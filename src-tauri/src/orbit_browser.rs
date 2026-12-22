@@ -39,10 +39,12 @@ fn debug_endpoint_ready(profile: &PathBuf) -> bool {
 }
 
 pub(crate) fn stop_browser() -> Result<(), String> {
-    let base = match debug_base() {
-        Ok(base) => base,
-        Err(_) => return Ok(()),
-    };
+    let profile = chrome_profile()?;
+    if !debug_endpoint_ready(&profile) {
+        let _ = fs::remove_file(profile.join("DevToolsActivePort"));
+        return Ok(());
+    }
+    let base = debug_base()?;
     let response = ureq::get(&format!("{base}/json/version"))
         .timeout_connect(Duration::from_secs(1))
         .timeout_read(Duration::from_secs(1))
@@ -57,7 +59,6 @@ pub(crate) fn stop_browser() -> Result<(), String> {
         .map_err(|error| format!("اتصال توقف Chrome ناموفق بود: {error}"))?;
     socket.send(Message::Text(json!({"id": 1, "method": "Browser.close", "params": {}}).to_string()))
         .map_err(|error| format!("فرمان بستن Chrome ارسال نشد: {error}"))?;
-    let profile = chrome_profile()?;
     let deadline = Instant::now() + Duration::from_secs(3);
     while Instant::now() < deadline {
         if !debug_endpoint_ready(&profile) {
