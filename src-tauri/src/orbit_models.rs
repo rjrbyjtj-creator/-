@@ -42,7 +42,7 @@ fn validate_loopback_url(value: &str) -> Result<String, String> {
     let value = value.trim().trim_end_matches('/');
     if value.is_empty()
         || value.len() > 240
-        || value.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\\\')
+        || value.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\')
         || value.contains('@')
         || value.contains('?')
         || value.contains('#')
@@ -218,7 +218,7 @@ mod tests {
         assert!(validate_loopback_url("http://[::1]:8080/v1").is_ok());
         assert!(validate_loopback_url("http://[::1]:bad/v1").is_err());
         assert!(validate_loopback_url("http://[::1]extra/v1").is_err());
-        assert!(validate_loopback_url("http://localhost\\\\evil/v1").is_err());
+        assert!(validate_loopback_url("http://localhost\\evil/v1").is_err());
         assert!(validate_loopback_url(&format!("http://localhost/{}", "x".repeat(250))).is_err());
     }
 
