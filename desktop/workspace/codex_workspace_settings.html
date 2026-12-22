@@ -5417,7 +5417,7 @@
         } catch (error) { showToast(error.message || 'بارگذاری گفتگو انجام نشد.'); }
       }
       async function runOrbitChatCommand(rawCommand) {
-        const match = rawCommand.trim().match(/^\\/orbit(?:\\s+(.*))?$/i);
+        const match = rawCommand.trim().match(/^\/orbit(?:\s+(.*))?$/i);
         if (!match) return null;
         const command = (match[1] || 'help').trim().toLowerCase();
         const api = window.REPLIK_ORBIT;
@@ -5431,7 +5431,7 @@
             'کنترل موس: ' + (s.pointer_control ? (s.pointer_owner === 'user' ? 'مجاز، در اختیار کاربر' : 'مجاز، در اختیار ORBIT') : 'خاموش'),
             'پیش‌نمایش صفحه: ' + (s.screen_preview ? 'فعال' : 'خاموش'),
             'توقف اضطراری: /orbit stop'
-          ].join('\\n');
+          ].join('\n');
         }
         if (command === 'start') {
           const s = await api.startSession();
@@ -5466,7 +5466,7 @@
           return;
         }
         if (replikBusy) return;
-        if (/^\\/orbit(?:\\s|$)/i.test(text)) {
+        if (/^\/orbit(?:\s|$)/i.test(text)) {
           replikBusy = true;
           state.messages.push({ role: 'user', text });
           renderReplikMessage('user', text);
