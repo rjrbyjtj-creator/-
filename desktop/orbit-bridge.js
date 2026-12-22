@@ -16,7 +16,7 @@
     getStatus() { return invoke("orbit_get_status"); },
     modelGetConfig() { return invoke("orbit_model_get_config"); },
     modelSetConfig(baseUrl, model) {
-      if (typeof baseUrl !== "string" || baseUrl.length > 240) return Promise.reject(new TypeError("نشانی سرویس مدل معتبر نیست."));
+      if (typeof baseUrl !== "string" || baseUrl.length > 240 || !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?(?:\/[^\\s?#]*)?$/.test(baseUrl.trim())) return Promise.reject(new TypeError("فقط نشانی HTTP محلی مانند http://127.0.0.1:11434/v1 مجاز است."));
       if (typeof model !== "string" || !model.trim() || model.length > 160) return Promise.reject(new TypeError("نام مدل معتبر نیست."));
       return invoke("orbit_model_set_config", { baseUrl, model });
     },
