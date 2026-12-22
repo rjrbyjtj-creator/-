@@ -1979,7 +1979,7 @@
             </div>
             <div class="setting-row">
               <div><div class="setting-label">Voice replies</div><div class="setting-desc">Let ORBIT read its replies aloud while voice activation is running</div></div>
-              <button class="toggle-switch " type="button" data-toggle="voiceReplies"><span class="toggle-knob"></span></button>
+              <button class="toggle-switch \${s.voiceReplies ? 'on' : ''}" type="button" data-toggle="voiceReplies"><span class="toggle-knob"></span></button>
             </div>
             <section id="orbitVoicePanel" class="orbit-settings-card">
               <div>
