@@ -411,8 +411,13 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Madar Robo desktop application");
+        .build(tauri::generate_context!())
+        .expect("error while building Madar Robo desktop application")
+        .run(|_app_handle, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                let _ = orbit_browser::stop_browser();
+            }
+        });
 }
 
 #[cfg(test)]
