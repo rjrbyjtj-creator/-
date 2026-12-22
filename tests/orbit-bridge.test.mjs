@@ -50,6 +50,7 @@ test("forwards valid permission changes and emergency stop", async () => {
   });
   await api.setPermission("screen_preview", true);
   await api.setPermission("app_control", true);
+  await api.setPermission("browser_control", true);
   await api.openApp("chrome");
   await api.googleSearch("hello world");
   await api.startBrowser();
@@ -65,6 +66,7 @@ test("forwards valid permission changes and emergency stop", async () => {
   assert.equal(JSON.stringify(calls), JSON.stringify([
     ["orbit_set_permission", { capability: "screen_preview", enabled: true }],
     ["orbit_set_permission", { capability: "app_control", enabled: true }],
+    ["orbit_set_permission", { capability: "browser_control", enabled: true }],
     ["orbit_open_app", { appId: "chrome" }],
     ["orbit_google_search", { query: "hello world" }],
     ["orbit_browser_start", undefined],
