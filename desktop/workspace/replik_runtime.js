@@ -2009,10 +2009,14 @@
                 <button class="connector-btn" type="button" id="orbitStopBtn" disabled>Emergency stop</button>
               </div>
               <div class="orbit-settings-inline">
-                <button class="connector-btn" type="button" id="orbitScreenPreviewBtn">Share screen preview</button>
+                <button class="connector-btn" type="button" id="orbitScreenPreviewBtn">Share full monitor</button>
                 <span id="orbitScreenPreviewStatus" class="setting-desc" role="status">Screen preview off</span>
               </div>
               <video id="orbitScreenPreviewVideo" class="orbit-screen-preview" muted autoplay playsinline hidden></video>
+              <div class="orbit-settings-inline">
+                <button class="connector-btn" type="button" id="orbitTestPointerBtn" disabled>Test mouse movement</button>
+                <span class="setting-desc">After pressing, release the mouse and keyboard for about two seconds so ORBIT can take control.</span>
+              </div>
               <div class="setting-desc">With your permission, one still frame is attached to each chat message sent while preview is active. No continuous video or audio is uploaded. Stop sharing here or use Emergency stop.</div>
               <div id="orbitControlMessage" class="setting-desc" role="status" aria-live="polite">Mouse control remains off until you enable it here.</div>
             </section>`;
