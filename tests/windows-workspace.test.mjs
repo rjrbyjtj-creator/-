@@ -114,6 +114,8 @@ test("ORBIT activation enables selected grants only after the user confirms its 
     assert.ok(toggle.includes("applyOrbitPermission(api, '" + capability + "'"), "missing apply for " + capability);
   }
   assert.ok(toggle.includes("saveOrbitPermissionPrefs(permissions)"));
+  assert.ok(toggle.includes("bounds.monitor_count === 1"));
+  assert.ok(toggle.includes("aspectMatches"));
   assert.ok(toggle.includes("startOrbitWakeListening()"));
   assert.ok(toggle.includes("stopOrbitLiveCall()"));
   assert.ok(toggle.includes("api.stopAll()"));
