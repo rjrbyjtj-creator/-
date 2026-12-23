@@ -14,7 +14,7 @@ test("MARK LVIII is pinned as an isolated upstream submodule", async () => {
   assert.match(modules, /FatihMakes\/Mark-LVIII\.git/);
   assert.match(prepare, /87ae1c6c50acbbee19020fe646b0f04512a70635/);
   assert.match(prepare, /api_keys\.json/);
-  assert.match(cargo, /version = "0.4.5"/);
+  assert.match(cargo, /version = "0.4.6"/);
 });
 
 test("desktop app bundles the second engine and exposes native start/status/stop controls", async () => {
