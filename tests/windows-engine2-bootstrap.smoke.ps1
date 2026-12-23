@@ -75,9 +75,12 @@ if (-not $launcher.HasExited) {
 }
 $launcher.WaitForExit()
 if ($launcher.ExitCode -ne 0) {
-    $launchLog = Join-Path $dataDir "engine2-launch.log"
-    if (Test-Path -LiteralPath $launchLog) {
-        Get-Content -LiteralPath $launchLog -Tail 80 | Write-Host
+    foreach ($name in @("engine2-launch.log", "engine2-install.log", "mark-stderr.log", "mark-stdout.log", "engine2-status.json")) {
+        $diagnosticPath = Join-Path $dataDir $name
+        if (Test-Path -LiteralPath $diagnosticPath) {
+            Write-Host "===== $name ====="
+            Get-Content -LiteralPath $diagnosticPath -Tail 100 | Write-Host
+        }
     }
     throw "MARK LVIII bootstrap exited with code $($launcher.ExitCode)."
 }
