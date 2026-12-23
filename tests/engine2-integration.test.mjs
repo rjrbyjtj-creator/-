@@ -109,8 +109,10 @@ test("toolbar MARK button starts the engine and GUI process is not hidden", asyn
   ]);
   assert.match(ui, /await startEngine\(engine\)/);
   assert.match(ui, /const ACTIVE = new Set\(\["starting", "preparing", "installing_python", "installing_dependencies", "running"\]\)/);
-  assert.match(ui, /engine1Start/);
-  assert.match(ui, /engine2Start/);
+  assert.match(ui, /api: "engine1"/);
+  assert.match(ui, /api: "engine2"/);
+  assert.match(ui, /replikEngine1Start/);
+  assert.match(ui, /replikEngine2Start/);
   assert.match(script, /Scripts\\pythonw\.exe/);
   assert.match(script, /WindowStyle Normal/);
   assert.match(script, /MARK هنگام شروع بسته شد/);
