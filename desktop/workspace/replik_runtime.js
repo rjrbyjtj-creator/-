@@ -2809,19 +2809,36 @@
           window.__replikOrbitLanguageObserver.observe(settingsBody, { childList: true, subtree: true, characterData: true });
         }
         let hud = document.getElementById('replikOrbitHud');
+        let hudMessageTimer = null;
+        let hudFadeTimer = null;
         if (!hud) {
           hud = document.createElement('div');
           hud.id = 'replikOrbitHud';
           hud.setAttribute('role', 'status');
           hud.setAttribute('aria-live', 'polite');
-          hud.style.cssText = 'position:fixed;z-index:99999;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;max-width:min(560px,calc(100vw - 28px));padding:9px 14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 8px 26px rgba(0,0,0,.22);font:500 12px/1.5 Inter, sans-serif;pointer-events:none;backdrop-filter:blur(10px)';
-          hud.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#22c55e;flex:none"></span><span id="replikOrbitHudText"></span>';
+          hud.style.cssText = 'position:fixed;z-index:99999;top:14px;left:50%;transform:translateX(-50%);display:none;align-items:center;max-width:min(560px,calc(100vw - 28px));padding:9px 14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 8px 26px rgba(0,0,0,.22);font:500 12px/1.5 Inter, sans-serif;pointer-events:none;backdrop-filter:blur(10px);opacity:0;transition:opacity .18s ease';
+          hud.innerHTML = '<span id="replikOrbitHudText"></span>';
           document.body.appendChild(hud);
         }
-        window.REPLIK_ORBIT_HUD = (message, visible = true) => {
+        window.REPLIK_ORBIT_HUD = (message, visible = true, durationMs = 3200) => {
+          clearTimeout(hudMessageTimer);
+          clearTimeout(hudFadeTimer);
           const textNode = document.getElementById('replikOrbitHudText');
           if (textNode) textNode.textContent = String(message || '');
-          hud.style.display = visible ? 'flex' : 'none';
+          if (!visible || !String(message || '').trim()) {
+            hud.style.opacity = '0';
+            hudFadeTimer = setTimeout(() => { hud.style.display = 'none'; }, 200);
+            return;
+          }
+          hud.style.display = 'flex';
+          requestAnimationFrame(() => { hud.style.opacity = '1'; });
+          const duration = Number.isFinite(Number(durationMs))
+            ? Math.min(8000, Math.max(800, Number(durationMs)))
+            : 3200;
+          hudMessageTimer = setTimeout(() => {
+            hud.style.opacity = '0';
+            hudFadeTimer = setTimeout(() => { hud.style.display = 'none'; }, 200);
+          }, duration);
         };
         window.REPLIK_ORBIT_HUD(isFa
           ? (orbitWakeActive ? 'میکروفون فعال است؛ بگو «اوربیت».' : 'ORBIT آماده است؛ برای فعال‌کردن میکروفون از تنظیمات استفاده کن.')
