@@ -2,10 +2,13 @@
 param(
     [Parameter(Mandatory = $true)][string]$SourceDir,
     [Parameter(Mandatory = $true)][string]$DataDir,
-    [Parameter(Mandatory = $true)][string]$Revision
+    [Parameter(Mandatory = $true)][string]$Revision,
+    [Parameter(Mandatory = $true)][ValidateSet("1", "2")][string]$EngineId
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($EngineId -notin @("1", "2")) { throw "EngineId must be 1 or 2." }
 
 # Rust/Tauri may provide Windows paths with the extended-length \\?\ prefix.
 # Windows PowerShell 5.1's FileSystem provider can fail to resolve these paths
@@ -27,11 +30,12 @@ $SourceDir = ConvertTo-LegacyPowerShellPath -Path $SourceDir
 $DataDir = ConvertTo-LegacyPowerShellPath -Path $DataDir
 $TargetDir = Join-Path $DataDir "Mark-LVIII"
 $VenvDir = Join-Path $DataDir ".venv"
-$StatusPath = Join-Path $DataDir "engine2-status.json"
+$EnginePrefix = "engine$EngineId"
+$StatusPath = Join-Path $DataDir "$EnginePrefix-status.json"
 $MarkerPath = Join-Path $DataDir "installed-revision.txt"
-$StdoutPath = Join-Path $DataDir "mark-stdout.log"
-$StderrPath = Join-Path $DataDir "mark-stderr.log"
-$InstallLogPath = Join-Path $DataDir "engine2-install.log"
+$StdoutPath = Join-Path $DataDir "$EnginePrefix-mark-stdout.log"
+$StderrPath = Join-Path $DataDir "$EnginePrefix-mark-stderr.log"
+$InstallLogPath = Join-Path $DataDir "$EnginePrefix-install.log"
 
 function Write-InstallLog {
     param([string]$Text)
@@ -143,19 +147,93 @@ function Test-PythonRuntime {
 }
 
 function Find-PythonRuntime {
+    $candidates = New-Object System.Collections.Generic.List[string]
+    $launcherCandidates = New-Object System.Collections.Generic.List[string]
+
+    # Standard python.org install folders, including per-user installations
+    # that may not have been added to the current process PATH.
+    if ($env:LOCALAPPDATA) {
+        foreach ($folder in @("Python312", "Python311", "Python313")) {
+            $candidates.Add((Join-Path $env:LOCALAPPDATA ("Programs\Python\" + $folder + "\python.exe")))
+        }
+        $launcherCandidates.Add((Join-Path $env:LOCALAPPDATA "Programs\Python\Launcher\py.exe"))
+    }
+
+    $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+    foreach ($base in @($env:ProgramFiles, $env:ProgramW6432, $programFilesX86)) {
+        if (-not $base) { continue }
+        foreach ($folder in @("Python312", "Python311", "Python313")) {
+            $candidates.Add((Join-Path $base ($folder + "\python.exe")))
+        }
+        $launcherCandidates.Add((Join-Path $base "Python Launcher\py.exe"))
+    }
+
+    # Read PythonCore registry entries. InstallPath may contain the actual
+    # executable even when PATH and the py launcher are absent.
+    $registryKeys = @(
+        "HKCU:\Software\Python\PythonCore\3.12\InstallPath",
+        "HKCU:\Software\Python\PythonCore\3.11\InstallPath",
+        "HKCU:\Software\Python\PythonCore\3.13\InstallPath",
+        "HKLM:\Software\Python\PythonCore\3.12\InstallPath",
+        "HKLM:\Software\Python\PythonCore\3.11\InstallPath",
+        "HKLM:\Software\Python\PythonCore\3.13\InstallPath",
+        "HKLM:\Software\WOW6432Node\Python\PythonCore\3.12\InstallPath",
+        "HKLM:\Software\WOW6432Node\Python\PythonCore\3.11\InstallPath",
+        "HKLM:\Software\WOW6432Node\Python\PythonCore\3.13\InstallPath"
+    )
+    foreach ($registryPath in $registryKeys) {
+        try {
+            $key = Get-Item -LiteralPath $registryPath -ErrorAction Stop
+            $executable = [string]$key.GetValue("ExecutablePath")
+            $installDirectory = [string]$key.GetValue("")
+            if ($executable) { $candidates.Add($executable) }
+            if ($installDirectory) { $candidates.Add((Join-Path $installDirectory "python.exe")) }
+        } catch {
+            # Missing minor versions are expected.
+        }
+    }
+
+    foreach ($registryPath in @(
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\python.exe",
+        "HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths\python.exe"
+    )) {
+        try {
+            $key = Get-Item -LiteralPath $registryPath -ErrorAction Stop
+            $executable = [string]$key.GetValue("")
+            if ($executable) { $candidates.Add($executable) }
+        } catch {}
+    }
+
+    # Search each PATH entry directly so an earlier WindowsApps alias cannot
+    # hide a real python.exe located later on PATH.
+    foreach ($directory in ($env:Path -split ";")) {
+        if ($directory -and $directory -notmatch "\\Microsoft\\WindowsApps\\?$") {
+            $candidates.Add((Join-Path $directory "python.exe"))
+        }
+    }
+
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and
+            (Test-PythonRuntime -Executable $candidate)) {
+            Write-InstallLog "Found Python runtime at: $candidate"
+            return @{ Executable = $candidate; Prefix = @() }
+        }
+    }
+
     $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue
-    if ($launcher) {
+    if ($launcher) { $launcherCandidates.Add($launcher.Source) }
+    if ($env:WINDIR) { $launcherCandidates.Add((Join-Path $env:WINDIR "py.exe")) }
+
+    foreach ($launcherPath in ($launcherCandidates | Select-Object -Unique)) {
+        if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf)) { continue }
         foreach ($version in @("-3.12", "-3.11", "-3.13")) {
-            if (Test-PythonRuntime -Executable $launcher.Source -Prefix @($version)) {
-                return @{ Executable = $launcher.Source; Prefix = @($version) }
+            if (Test-PythonRuntime -Executable $launcherPath -Prefix @($version)) {
+                Write-InstallLog "Found Python runtime through launcher: $launcherPath $version"
+                return @{ Executable = $launcherPath; Prefix = @($version) }
             }
         }
     }
 
-    $python = Get-Command "python.exe" -ErrorAction SilentlyContinue
-    if ($python -and (Test-PythonRuntime -Executable $python.Source)) {
-        return @{ Executable = $python.Source; Prefix = @() }
-    }
     return $null
 }
 
@@ -165,7 +243,7 @@ try {
     Write-InstallLog "===== MARK LVIII bootstrap started; revision $Revision ====="
     Write-InstallLog "Source: $SourceDir"
     Write-InstallLog "Data: $DataDir"
-    Write-EngineStatus "preparing" "در حال آماده‌سازی فایل‌های مستقل MARK LVIII…"
+    Write-EngineStatus "preparing" "در حال آماده‌سازی فایل‌های مستقل MARK LVIII برای موتور $EngineId…"
 
     if (-not (Test-Path -LiteralPath (Join-Path $SourceDir "main.py"))) {
         throw "سورس MARK LVIII در بسته نصب پیدا نشد."
@@ -185,7 +263,7 @@ try {
 
     $pythonRuntime = Find-PythonRuntime
     if (-not $pythonRuntime) {
-        Write-EngineStatus "installing_python" "برای اجرای موتور دوم، Python 3.12 نصب می‌شود…"
+        Write-EngineStatus "installing_python" "برای اجرای موتور $EngineId، Python 3.12 نصب می‌شود…"
         Write-InstallLog "A supported Python runtime was not found; trying winget."
         $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
         if (-not $winget) {
@@ -204,16 +282,22 @@ try {
             foreach ($line in $wingetOutput) { Write-InstallLog ([string]$line) }
         }
         Write-InstallLog "winget Python installer exit code: $wingetExitCode"
-        if ($wingetExitCode -ne 0) {
-            throw "نصب Python 3.12 با winget ناموفق بود. کد خطا: $wingetExitCode"
-        }
 
+        # Always re-scan after WinGet, including when it reports that no
+        # applicable upgrade exists. A usable Python installation is success.
         $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
         $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
         $env:Path = "$machinePath;$userPath"
         $pythonRuntime = Find-PythonRuntime
+
         if (-not $pythonRuntime) {
-            throw "Python نصب شد اما راه‌انداز آن پیدا نشد. یک بار از حساب ویندوز خارج و دوباره وارد شو."
+            if ($wingetExitCode -ne 0) {
+                throw "WinGet نتوانست Python 3.12 را نصب یا ارتقا دهد (کد $wingetExitCode) و هیچ مفسر معتبر Python 3.11 تا 3.13 در مسیرهای نصب و رجیستری پیدا نشد."
+            }
+            throw "نصب Python پایان یافت، اما فایل اجرایی معتبر Python 3.11 تا 3.13 پیدا نشد."
+        }
+        if ($wingetExitCode -ne 0) {
+            Write-InstallLog "WinGet returned $wingetExitCode, but a supported Python interpreter was found; continuing without reinstalling."
         }
     }
 
@@ -225,7 +309,7 @@ try {
     $env:PYTHONUNBUFFERED = "1"
 
     $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
-    if (-not (Test-Path -LiteralPath $VenvPython)) {
+    if (-not (Test-Path -LiteralPath $VenvPython) -or -not (Test-PythonRuntime -Executable $VenvPython)) {
         Write-EngineStatus "installing_dependencies" "در حال ساخت محیط مستقل Python برای موتور دوم…"
         if (Test-Path -LiteralPath $VenvDir) {
             Remove-Item -LiteralPath $VenvDir -Recurse -Force
