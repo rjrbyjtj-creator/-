@@ -1,10 +1,14 @@
 [CmdletBinding()]
-param([string]$BootstrapPath)
+param(
+    [Parameter(Mandatory = $true)][string]$BootstrapPath,
+    [ValidateSet("1", "2")][string]$EngineId = "2"
+)
 
 $ErrorActionPreference = "Stop"
+$enginePrefix = "engine$EngineId"
 
 if ([string]::IsNullOrWhiteSpace($BootstrapPath)) {
-    $BootstrapPath = Join-Path $PSScriptRoot "..\engine2\Start-Engine2.ps1"
+    throw "BootstrapPath is required."
 }
 $bootstrap = [System.IO.Path]::GetFullPath($BootstrapPath)
 if (-not (Test-Path -LiteralPath $bootstrap)) {
@@ -12,9 +16,9 @@ if (-not (Test-Path -LiteralPath $bootstrap)) {
 }
 
 $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
-$sourceDir = Join-Path $tempRoot "REPLIK Engine2 Source With Spaces"
-$dataDir = Join-Path $tempRoot "REPLIK Engine2 Data With Spaces"
-$revision = "engine2-bootstrap-smoke-test"
+$sourceDir = Join-Path $tempRoot "REPLIK Engine$EngineId Source With Spaces"
+$dataDir = Join-Path $tempRoot "REPLIK Engine$EngineId Data With Spaces"
+$revision = "engine$EngineId-bootstrap-smoke-test"
 
 Remove-Item -LiteralPath $sourceDir, $dataDir -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $sourceDir, $dataDir | Out-Null
@@ -32,21 +36,18 @@ time.sleep(7)
 "@
 Set-Content -LiteralPath (Join-Path $sourceDir "main.py") -Value $mainScript -Encoding UTF8
 
-# Keep the pip-upgrade probe offline and deterministic. The fixture's setup.py
-# has no external requirements, so this exercises the venv and GUI launch path
-# without downloading packages or touching the runner's global Python.
+# Keep pip's optional upgrade probe offline and deterministic. The fixture's
+# setup.py has no external requirements, so no global Python is modified.
 $env:PIP_NO_INDEX = "1"
 
 $quotedBootstrap = '"' + $bootstrap + '"'
-# Reproduce the exact extended-length path format Tauri can pass to Windows
-# PowerShell 5.1. The source/data folders also contain spaces, so this covers
-# both the historical "drive is null" regression and argument quoting.
+# Reproduce Tauri's extended-length Windows paths and include spaces.
 $extendedPathPrefix = '\\?\'
 $quotedSource = '"' + $extendedPathPrefix + $sourceDir + '"'
 $quotedData = '"' + $extendedPathPrefix + $dataDir + '"'
-$arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $quotedBootstrap -SourceDir $quotedSource -DataDir $quotedData -Revision $revision"
+$arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $quotedBootstrap -SourceDir $quotedSource -DataDir $quotedData -Revision $revision -EngineId $EngineId"
 
-Write-Host "Starting MARK LVIII bootstrap against paths containing spaces."
+Write-Host "Starting MARK LVIII engine $EngineId bootstrap against paths containing spaces."
 $launcher = Start-Process -FilePath "powershell.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
 $watch = [System.Diagnostics.Stopwatch]::StartNew()
 $seenRunning = $false
@@ -54,7 +55,7 @@ $lastStatus = $null
 
 while (-not $launcher.HasExited -and $watch.Elapsed.TotalSeconds -lt 180) {
     $launcher.Refresh()
-    $statusPath = Join-Path $dataDir "engine2-status.json"
+    $statusPath = Join-Path $dataDir "$enginePrefix-status.json"
     if (Test-Path -LiteralPath $statusPath) {
         try {
             $lastStatus = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
@@ -65,8 +66,7 @@ while (-not $launcher.HasExited -and $watch.Elapsed.TotalSeconds -lt 180) {
         }
         catch {
             if ($_.Exception.Message -like "Bootstrap reported failure:*") { throw }
-            # The status file is replaced atomically; a brief read/replace race
-            # is retried on the next poll.
+            # The status file is atomically replaced; retry a brief read race.
         }
     }
     Start-Sleep -Milliseconds 250
@@ -75,23 +75,23 @@ while (-not $launcher.HasExited -and $watch.Elapsed.TotalSeconds -lt 180) {
 $launcher.Refresh()
 if (-not $launcher.HasExited) {
     Stop-Process -Id $launcher.Id -Force -ErrorAction SilentlyContinue
-    throw "MARK LVIII bootstrap did not finish within 180 seconds."
+    throw "MARK LVIII engine $EngineId bootstrap did not finish within 180 seconds."
 }
 $launcher.WaitForExit()
 if ($launcher.ExitCode -ne 0) {
-    foreach ($name in @("engine2-launch.log", "engine2-install.log", "mark-stderr.log", "mark-stdout.log", "engine2-status.json")) {
+    foreach ($name in @("$enginePrefix-launch.log", "$enginePrefix-install.log", "$enginePrefix-mark-stderr.log", "$enginePrefix-mark-stdout.log", "$enginePrefix-status.json")) {
         $diagnosticPath = Join-Path $dataDir $name
         if (Test-Path -LiteralPath $diagnosticPath) {
             Write-Host "===== $name ====="
             Get-Content -LiteralPath $diagnosticPath -Tail 100 | Write-Host
         }
     }
-    throw "MARK LVIII bootstrap exited with code $($launcher.ExitCode)."
+    throw "MARK LVIII engine $EngineId bootstrap exited with code $($launcher.ExitCode)."
 }
 
-$statusPath = Join-Path $dataDir "engine2-status.json"
+$statusPath = Join-Path $dataDir "$enginePrefix-status.json"
 if (-not (Test-Path -LiteralPath $statusPath)) {
-    throw "The bootstrap did not create engine2-status.json."
+    throw "The bootstrap did not create $enginePrefix-status.json."
 }
 $lastStatus = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
 if (-not $seenRunning) {
@@ -113,7 +113,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $dataDir "installed-revision.txt")))
     throw "The dependency revision marker was not written."
 }
 
-$installLog = Join-Path $dataDir "engine2-install.log"
+$installLog = Join-Path $dataDir "$enginePrefix-install.log"
 $installText = Get-Content -LiteralPath $installLog -Raw
 foreach ($marker in @("Create isolated Python environment", "Install MARK LVIII dependencies", "MARK GUI process started", "MARK GUI closed normally")) {
     if (-not $installText.Contains($marker)) {
@@ -121,4 +121,4 @@ foreach ($marker in @("Create isolated Python environment", "Install MARK LVIII 
     }
 }
 
-Write-Host "PASS: Windows PowerShell bootstrap handled paths with spaces, created its own venv, launched the Python GUI process, reported running, and closed cleanly."
+Write-Host "PASS: MARK LVIII engine $EngineId bootstrap created its own venv, launched the Python GUI process, reported running, and closed cleanly."

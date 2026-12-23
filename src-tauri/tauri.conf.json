@@ -43,6 +43,7 @@
     "shortDescription": "نسخه دسکتاپ REPLIK با دستیار ORBIT",
     "category": "Education",
     "resources": {
+      "../engine1-package/": "engine1/",
       "../engine2-package/": "engine2/"
     }
   },

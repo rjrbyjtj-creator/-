@@ -1,104 +1,154 @@
 (() => {
   "use strict";
-  if (window.__REPLIK_ENGINE2__) return;
-  window.__REPLIK_ENGINE2__ = true;
+  if (window.__REPLIK_MARK_ENGINES__) return;
+  window.__REPLIK_MARK_ENGINES__ = true;
 
   const bridge = () => window.REPLIK_ORBIT;
+  const engines = [
+    { id: "engine1", label: "موتور اول", buttonId: "replikEngine1Button", startId: "replikEngine1Start", stopId: "replikEngine1Stop", statusId: "replikEngine1Status", api: "engine1" },
+    { id: "engine2", label: "موتور دوم", buttonId: "replikEngine2Button", startId: "replikEngine2Start", stopId: "replikEngine2Stop", statusId: "replikEngine2Status", api: "engine2" }
+  ];
+  const ACTIVE = new Set(["starting", "preparing", "installing_python", "installing_dependencies", "running"]);
+  const signatures = new Map();
   let pollTimer = null;
-  let panel = null;
-  let statusNode = null;
-  let startButton = null;
-  let stopButton = null;
-  let lastNotifiedStatus = "";
+  let controls = null;
 
-  const styleText = [
-    ".skydive-engine2-pill{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:6px;padding:8px 10px;border:1px solid rgba(148,163,184,.24);border-radius:10px;background:rgba(24,25,31,.94);color:#f5f7fb;box-shadow:0 8px 22px rgba(0,0,0,.24);font:500 11.5px/1.45 Tahoma,sans-serif;backdrop-filter:blur(14px)}",
-    ".skydive-engine2-pill[hidden]{display:none!important}",
-    ".e2-label{font-weight:750;white-space:nowrap}",
-    ".e2-status{color:#cbd5e1;max-width:210px;overflow-wrap:anywhere}",
-    ".e2-actions{display:inline-flex;gap:6px;flex-wrap:wrap}",
-    ".skydive-engine2-pill button{border:1px solid rgba(148,163,184,.32);border-radius:7px;padding:5px 8px;background:#303846;color:#f8fafc;font:inherit;cursor:pointer}",
-    ".skydive-engine2-pill button.primary{background:#e8edf6;color:#151a22;font-weight:700}",
-    ".skydive-engine2-pill button.danger{background:#542c35;color:#fff}",
-    ".skydive-engine2-pill button:disabled{opacity:.42;cursor:not-allowed}",
-    "html.light .skydive-engine2-pill{background:#fff;color:#111827;border-color:rgba(15,23,42,.14);box-shadow:0 8px 22px rgba(15,23,42,.12)}",
-    "html.light .skydive-engine2-pill .e2-status{color:#475569}",
-    "html.light .skydive-engine2-pill button{background:#f1f5f9;color:#1e293b;border-color:#cbd5e1}",
-    "html.light .skydive-engine2-pill button.primary{background:#1d4ed8;color:#fff;border-color:#1d4ed8}",
-    "html.light .skydive-engine2-pill button.danger{background:#b91c1c;color:#fff;border-color:#b91c1c}",
-    "@media(max-width:620px){.skydive-engine2-pill{max-width:calc(100vw - 28px);gap:6px}.e2-status{max-width:140px}}"
+  const styles = [
+    ".replik-engines-controls{display:grid;grid-template-columns:1fr;gap:7px;margin-top:7px;padding:8px;border:1px solid rgba(148,163,184,.24);border-radius:12px;background:rgba(24,25,31,.94);color:#f5f7fb;box-shadow:0 8px 22px rgba(0,0,0,.24);font:500 11.5px/1.45 Tahoma,sans-serif;backdrop-filter:blur(14px)}",
+    ".replik-engines-controls[hidden]{display:none!important}",
+    ".replik-engine-row{display:grid;grid-template-columns:minmax(66px,auto) minmax(100px,1fr) auto;align-items:center;gap:8px;padding:5px 3px}",
+    ".replik-engine-label{font-weight:750;white-space:nowrap}",
+    ".replik-engine-status{color:#cbd5e1;overflow-wrap:anywhere;min-width:0}",
+    ".replik-engine-actions{display:inline-flex;gap:6px;flex-wrap:wrap}",
+    ".replik-engines-controls button{border:1px solid rgba(148,163,184,.32);border-radius:7px;padding:5px 8px;background:#303846;color:#f8fafc;font:inherit;cursor:pointer}",
+    ".replik-engines-controls button.primary{background:#e8edf6;color:#151a22;font-weight:700}",
+    ".replik-engines-controls button.danger{background:#542c35;color:#fff}",
+    ".replik-engines-controls button:disabled{opacity:.42;cursor:not-allowed}",
+    "html.light .replik-engines-controls{background:#fff;color:#111827;border-color:rgba(15,23,42,.14);box-shadow:0 8px 22px rgba(15,23,42,.12)}",
+    "html.light .replik-engine-status{color:#475569}",
+    "html.light .replik-engines-controls button{background:#f1f5f9;color:#1e293b;border-color:#cbd5e1}",
+    "html.light .replik-engines-controls button.primary{background:#1d4ed8;color:#fff;border-color:#1d4ed8}",
+    "html.light .replik-engines-controls button.danger{background:#b91c1c;color:#fff;border-color:#b91c1c}",
+    "@media(max-width:620px){.replik-engine-row{grid-template-columns:1fr;gap:5px}.replik-engine-status{max-width:100%}.replik-engine-actions{justify-content:flex-start}}"
   ].join("");
 
   function ensureControls() {
-    if (panel && panel.isConnected) return panel;
+    if (controls && controls.isConnected) return controls;
     const hud = document.getElementById("skydiveHud");
     if (!hud) return null;
 
-    if (!document.getElementById("replikEngine2Styles")) {
+    if (!document.getElementById("replikMarkEnginesStyles")) {
       const style = document.createElement("style");
-      style.id = "replikEngine2Styles";
-      style.textContent = styleText;
+      style.id = "replikMarkEnginesStyles";
+      style.textContent = styles;
       document.head.appendChild(style);
     }
 
-    panel = document.createElement("section");
-    panel.id = "replikEngine2Controls";
-    panel.className = "skydive-engine2-pill";
-    panel.dataset.state = "not_installed";
-    panel.setAttribute("role", "group");
-    panel.setAttribute("aria-label", "کنترل موتور دوم MARK LVIII");
-    panel.innerHTML =
-      '<span class="e2-label">MARK LVIII</span>' +
-      '<span class="e2-status" id="replikEngine2Status">موتور دوم هنوز اجرا نشده است.</span>' +
-      '<span class="e2-actions">' +
-        '<button id="replikEngine2Start" class="primary" type="button">راه‌اندازی</button>' +
-        '<button id="replikEngine2Stop" class="danger" type="button" disabled>توقف</button>' +
-      '</span>';
+    controls = document.createElement("section");
+    controls.id = "replikMarkEnginesControls";
+    controls.className = "replik-engines-controls";
+    controls.setAttribute("role", "group");
+    controls.setAttribute("aria-label", "کنترل مستقل دو موتور MARK LVIII");
+
+    for (const engine of engines) {
+      const row = document.createElement("div");
+      row.className = "replik-engine-row";
+      row.dataset.engine = engine.id;
+
+      const label = document.createElement("span");
+      label.className = "replik-engine-label";
+      label.textContent = engine.label;
+
+      const status = document.createElement("span");
+      status.className = "replik-engine-status";
+      status.id = engine.statusId;
+      status.textContent = "این موتور هنوز اجرا نشده است.";
+
+      const actions = document.createElement("span");
+      actions.className = "replik-engine-actions";
+
+      const start = document.createElement("button");
+      start.id = engine.startId;
+      start.className = "primary";
+      start.type = "button";
+      start.dataset.engineAction = "start";
+      start.dataset.engine = engine.id;
+      start.textContent = "راه‌اندازی";
+
+      const stop = document.createElement("button");
+      stop.id = engine.stopId;
+      stop.className = "danger";
+      stop.type = "button";
+      stop.dataset.engineAction = "stop";
+      stop.dataset.engine = engine.id;
+      stop.textContent = "توقف";
+      stop.disabled = true;
+
+      actions.appendChild(start);
+      actions.appendChild(stop);
+      row.appendChild(label);
+      row.appendChild(status);
+      row.appendChild(actions);
+      controls.appendChild(row);
+    }
 
     const usage = document.getElementById("skydiveUsagePill");
-    if (usage && usage.parentElement === hud) hud.insertBefore(panel, usage);
-    else hud.appendChild(panel);
-
-    statusNode = document.getElementById("replikEngine2Status");
-    startButton = document.getElementById("replikEngine2Start");
-    stopButton = document.getElementById("replikEngine2Stop");
-    return panel;
+    if (usage && usage.parentElement === hud) hud.insertBefore(controls, usage);
+    else hud.appendChild(controls);
+    return controls;
   }
 
-  function setStatus(status) {
+  function setStatus(engine, status) {
     if (!ensureControls()) return;
     const state = status && status.state ? status.state : "unknown";
-    panel.dataset.state = state;
-    statusNode.textContent = status && status.message ? status.message : "وضعیت موتور دوم دریافت نشد.";
-    const message = status && status.message ? status.message : "";
-    const signature = state + "\\u0000" + message;
-    if (message && signature !== lastNotifiedStatus) {
-      lastNotifiedStatus = signature;
-      window.REPLIK_ORBIT_HUD?.(message, true, 3600);
+    const message = status && status.message ? status.message : "وضعیت موتور دریافت نشد.";
+    const statusNode = document.getElementById(engine.statusId);
+    const startButton = document.getElementById(engine.startId);
+    const stopButton = document.getElementById(engine.stopId);
+    if (!statusNode || !startButton || !stopButton) return;
+
+    statusNode.textContent = message;
+    statusNode.title = message;
+    statusNode.dataset.state = state;
+    controls.dataset[engine.id + "State"] = state;
+    if (engine.id === "engine2") controls.dataset.state = state;
+
+    const signature = state + "\u0000" + message;
+    if (message && signatures.get(engine.id) !== signature) {
+      signatures.set(engine.id, signature);
+      window.REPLIK_ORBIT_HUD?.(engine.label + ": " + message, true, 3600);
     }
-    const busy = ["starting", "preparing", "installing_python", "installing_dependencies"].includes(state);
-    startButton.disabled = busy || state === "running";
-    stopButton.disabled = !(busy || state === "running");
+
+    const busy = ACTIVE.has(state);
+    startButton.disabled = busy;
+    stopButton.disabled = !busy;
   }
 
-  async function refreshStatus() {
-    if (!bridge() || !bridge().engine2Status) {
-      setStatus({ state: "error", message: "پل ارتباطی موتور دوم در دسترس نیست." });
+  async function refreshEngine(engine) {
+    const method = bridge()?.[engine.api + "Status"];
+    if (typeof method !== "function") {
+      const status = { state: "failed", message: "پل ارتباطی " + engine.label + " در دسترس نیست." };
+      setStatus(engine, status);
       return null;
     }
     try {
-      const status = await bridge().engine2Status();
-      setStatus(status);
+      const status = await method.call(bridge());
+      setStatus(engine, status);
       return status;
     } catch (error) {
-      setStatus({ state: "failed", message: error && error.message ? error.message : String(error) });
+      const status = { state: "failed", message: error && error.message ? error.message : String(error) };
+      setStatus(engine, status);
       return null;
     }
+  }
+
+  async function refreshAll() {
+    return Promise.all(engines.map(refreshEngine));
   }
 
   function startPolling() {
     stopPolling();
-    pollTimer = window.setInterval(refreshStatus, 2500);
+    pollTimer = window.setInterval(refreshAll, 2500);
   }
 
   function stopPolling() {
@@ -106,73 +156,53 @@
     pollTimer = null;
   }
 
-  async function startEngine() {
-    if (!bridge() || !bridge().engine2Start) {
-      setStatus({ state: "error", message: "پل ارتباطی موتور دوم در دسترس نیست؛ REPLIK را به‌روزرسانی کن." });
+  async function startEngine(engine) {
+    const method = bridge()?.[engine.api + "Start"];
+    if (typeof method !== "function") {
+      setStatus(engine, { state: "failed", message: "راه‌انداز " + engine.label + " در دسترس نیست." });
       return;
     }
+    const startButton = document.getElementById(engine.startId);
     if (startButton) startButton.disabled = true;
-    setStatus({ state: "starting", message: "در حال راه‌اندازی MARK LVIII…" });
+    setStatus(engine, { state: "starting", message: "در حال راه‌اندازی " + engine.label + " MARK LVIII…" });
     try {
-      setStatus(await bridge().engine2Start());
+      setStatus(engine, await method.call(bridge()));
       startPolling();
     } catch (error) {
-      setStatus({ state: "failed", message: error && error.message ? error.message : String(error) });
+      setStatus(engine, { state: "failed", message: error && error.message ? error.message : String(error) });
     }
   }
 
-  async function stopEngine() {
+  async function stopEngine(engine) {
+    const method = bridge()?.[engine.api + "Stop"];
+    if (typeof method !== "function") {
+      setStatus(engine, { state: "failed", message: "توقف " + engine.label + " در دسترس نیست." });
+      return;
+    }
+    const stopButton = document.getElementById(engine.stopId);
     if (stopButton) stopButton.disabled = true;
     try {
-      setStatus(await bridge().engine2Stop());
+      setStatus(engine, await method.call(bridge()));
     } catch (error) {
-      setStatus({ state: "failed", message: error && error.message ? error.message : String(error) });
+      setStatus(engine, { state: "failed", message: error && error.message ? error.message : String(error) });
     }
-    stopPolling();
-    await refreshStatus();
+    const statuses = await refreshAll();
+    if (!statuses.some(status => status && ACTIVE.has(status.state))) stopPolling();
   }
 
-  document.addEventListener("click", async event => {
-    const button = event.target.closest("#replikEngine2Start,#replikEngine2Stop");
-    if (!button) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (button.id === "replikEngine2Start") {
-      await startEngine();
-    } else if (button.id === "replikEngine2Stop") {
-      if (!window.confirm("موتور دوم و پنجره MARK LVIII بسته شوند؟")) return;
-      await stopEngine();
-    }
-  });
-
-  document.addEventListener("click", event => {
-    const orbitControl = event.target.closest("#skydiveBtn,#skydiveStopBtn");
-    if (!orbitControl) return;
-    window.setTimeout(async () => {
-      const hud = document.getElementById("skydiveHud");
-      if (!hud || hud.hidden) {
-        stopPolling();
-        return;
-      }
-      const status = await refreshStatus();
-      const activeStates = ["running", "starting", "preparing", "installing_python", "installing_dependencies"];
-      if (status && activeStates.includes(status.state)) startPolling();
-      else stopPolling();
-    }, 0);
-  });
-
-  function attachButton() {
+  function attachButton(engine, afterButton) {
+    if (document.getElementById(engine.buttonId)) return;
     const orbitButton = document.getElementById("skydiveBtn");
-    if (!orbitButton || document.getElementById("replikEngine2Button")) return false;
+    if (!orbitButton) return;
 
     const button = document.createElement("button");
-    button.id = "replikEngine2Button";
+    button.id = engine.buttonId;
     button.type = "button";
     button.className = orbitButton.className;
-    button.setAttribute("aria-label", "بازکردن کنترل موتور دوم MARK LVIII در پنل ORBIT");
-    button.title = "کنترل موتور دوم MARK LVIII";
-    button.innerHTML = '<span style="font-weight:650">موتور دوم</span><span class="skydive-kbd">MARK</span>';
-    orbitButton.insertAdjacentElement("afterend", button);
+    button.setAttribute("aria-label", "راه‌اندازی " + engine.label + " MARK LVIII");
+    button.title = "کنترل مستقل " + engine.label + " MARK LVIII";
+    button.innerHTML = '<span style="font-weight:650">' + engine.label + '</span><span class="skydive-kbd">MARK</span>';
+    (afterButton || orbitButton).insertAdjacentElement("afterend", button);
 
     button.addEventListener("click", async event => {
       event.preventDefault();
@@ -181,19 +211,55 @@
       if (hud && hud.hidden) orbitButton.click();
       ensureControls();
       startPolling();
-      const status = await refreshStatus();
-      const activeStates = ["running", "starting", "preparing", "installing_python", "installing_dependencies"];
-      if (!status || !activeStates.includes(status.state)) await startEngine();
+      const status = await refreshEngine(engine);
+      if (!status || !ACTIVE.has(status.state)) await startEngine(engine);
     });
-    return true;
   }
+
+  document.addEventListener("click", async event => {
+    const eventTarget = event.target;
+    const target = eventTarget && typeof eventTarget.closest === "function"
+      ? eventTarget.closest("[data-engine-action][data-engine]")
+      : null;
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const engine = engines.find(item => item.id === target.dataset.engine);
+    if (!engine) return;
+    if (target.dataset.engineAction === "start") {
+      await startEngine(engine);
+    } else if (target.dataset.engineAction === "stop") {
+      if (!window.confirm("پنجره " + engine.label + " MARK LVIII بسته شود؟")) return;
+      await stopEngine(engine);
+    }
+  });
+
+  document.addEventListener("click", event => {
+    const eventTarget = event.target;
+    const orbitControl = eventTarget && typeof eventTarget.closest === "function"
+      ? eventTarget.closest("#skydiveBtn,#skydiveStopBtn")
+      : null;
+    if (!orbitControl) return;
+    window.setTimeout(async () => {
+      const hud = document.getElementById("skydiveHud");
+      if (!hud || hud.hidden) {
+        stopPolling();
+        return;
+      }
+      const statuses = await refreshAll();
+      if (statuses.some(status => status && ACTIVE.has(status.state))) startPolling();
+      else stopPolling();
+    }, 0);
+  });
 
   function boot() {
     ensureControls();
-    attachButton();
+    attachButton(engines[0]);
+    attachButton(engines[1], document.getElementById(engines[0].buttonId) || document.getElementById("skydiveBtn"));
     const observer = new MutationObserver(() => {
       ensureControls();
-      attachButton();
+      attachButton(engines[0]);
+      attachButton(engines[1], document.getElementById(engines[0].buttonId) || document.getElementById("skydiveBtn"));
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
     window.setTimeout(() => observer.disconnect(), 120000);

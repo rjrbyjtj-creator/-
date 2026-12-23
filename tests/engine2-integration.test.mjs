@@ -18,18 +18,26 @@ test("MARK LVIII is pinned as an isolated upstream submodule", async () => {
 });
 
 test("desktop app bundles the second engine and exposes native start/status/stop controls", async () => {
-  const [tauri, native, bridge, capability] = await Promise.all([
+  const [tauri, native, bridge, capability, engine1Permission] = await Promise.all([
     read("src-tauri/tauri.conf.json"),
     read("src-tauri/src/main.rs"),
     read("desktop/orbit-bridge.js"),
     read("src-tauri/capabilities/default.json"),
+    read("src-tauri/permissions/engine1.toml"),
   ]);
-  assert.match(tauri, /"resources":\s*\{\s*"\.\.\/engine2-package\/":\s*"engine2\/"/);
-  for (const command of ["engine2_start", "engine2_status", "engine2_stop"]) {
-    assert.ok(native.includes("engine2::" + command));
-    assert.ok(bridge.includes('invoke("' + command + '")'));
+  const resources = JSON.parse(tauri).bundle.resources;
+  assert.equal(resources["../engine1-package/"], "engine1/");
+  assert.equal(resources["../engine2-package/"], "engine2/");
+  for (const engine of ["engine1", "engine2"]) {
+    for (const action of ["start", "status", "stop"]) {
+      const command = engine + "_" + action;
+      assert.ok(native.includes(engine + "::" + command));
+      assert.ok(bridge.includes('invoke("' + command + '")'));
+    }
   }
+  assert.match(capability, /allow-engine1-controls/);
   assert.match(capability, /allow-engine2-controls/);
+  assert.match(engine1Permission, /engine1_start.*engine1_status.*engine1_stop/s);
 });
 
 test("secondary engine UI is injected into the bundled desktop frontend beside ORBIT", async () => {
@@ -45,10 +53,11 @@ test("secondary engine UI is injected into the bundled desktop frontend beside O
   assert.match(ui, /skydiveBtn/);
   assert.match(ui, /MARK LVIII/);
   assert.match(ui, /skydiveHud/);
-  assert.match(ui, /skydive-engine2-pill/);
-  assert.match(ui, /replikEngine2Controls/);
-  assert.doesNotMatch(ui, /replikEngine2Panel/);
-  assert.match(packageJson, /prepare:engine2/);
+  assert.match(ui, /replik-engines-controls/);
+  assert.match(ui, /replikMarkEnginesControls/);
+  assert.match(ui, /replikEngine1Start/);
+  assert.match(ui, /replikEngine2Start/);
+  assert.match(packageJson, /prepare:engines/);
   assert.match(workflow, /submodules: recursive/);
   assert.match(workflow, /Prepare MARK LVIII engine resources/);
 });
@@ -57,12 +66,12 @@ test("secondary engine UI is injected into the bundled desktop frontend beside O
 test("MARK LVIII controls live inside the existing ORBIT floating HUD", async () => {
   const ui = await read("desktop/orbit-engine2.js");
   assert.match(ui, /getElementById\("skydiveHud"\)/);
-  assert.match(ui, /hud\.insertBefore\(panel, usage\)/);
-  assert.match(ui, /replikEngine2Controls/);
+  assert.match(ui, /hud\.insertBefore\(controls, usage\)/);
+  assert.match(ui, /replikMarkEnginesControls/);
   assert.doesNotMatch(ui, /position:fixed;z-index:99991/);
-  assert.doesNotMatch(ui, /document\.body\.appendChild\(panel\)/);
+  assert.doesNotMatch(ui, /document\.body\.appendChild\(controls\)/);
   assert.match(ui, /skydiveStopBtn/);
-  assert.match(ui, /refreshStatus\(\)/);
+  assert.match(ui, /refreshAll\(\)/);
 });
 
 test("ORBIT notification toast is top-right and theme-aware", async () => {
@@ -98,8 +107,12 @@ test("toolbar MARK button starts the engine and GUI process is not hidden", asyn
     read("desktop/orbit-engine2.js"),
     read("engine2/Start-Engine2.ps1"),
   ]);
-  assert.match(ui, /await startEngine\(\)/);
-  assert.match(ui, /const activeStates = \["running", "starting", "preparing", "installing_python", "installing_dependencies"\]/);
+  assert.match(ui, /await startEngine\(engine\)/);
+  assert.match(ui, /const ACTIVE = new Set\(\["starting", "preparing", "installing_python", "installing_dependencies", "running"\]\)/);
+  assert.match(ui, /api: "engine1"/);
+  assert.match(ui, /api: "engine2"/);
+  assert.match(ui, /replikEngine1Start/);
+  assert.match(ui, /replikEngine2Start/);
   assert.match(script, /Scripts\\pythonw\.exe/);
   assert.match(script, /WindowStyle Normal/);
   assert.match(script, /MARK هنگام شروع بسته شد/);
@@ -109,7 +122,10 @@ test("toolbar MARK button starts the engine and GUI process is not hidden", asyn
   assert.match(script, /wingetOutput = & \$winget\.Source/);
   assert.match(script, /Set-Content -LiteralPath \$InstallLogPath/);
   assert.match(script, /PIP_TIMEOUT = "45"/);
-  assert.match(script, /engine2-install\.log/);
+  assert.match(script, /\$EnginePrefix-install\.log/);
+  assert.match(script, /ValidateSet\("1", "2"\)/);
+  assert.match(script, /HKCU:\\Software\\Python\\PythonCore\\3\.12/);
+  assert.match(script, /but a supported Python interpreter was found/);
   const native = await read("src-tauri/src/engine2.rs");
   assert.match(native, /is_bootstrap_state/);
   assert.match(native, /راه‌انداز موتور دوم پیش از تکمیل اجرا متوقف شد/);
