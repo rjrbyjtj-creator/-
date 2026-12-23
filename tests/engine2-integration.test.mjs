@@ -85,7 +85,7 @@ test("toolbar MARK button starts the engine and GUI process is not hidden", asyn
   assert.match(script, /function Test-PythonRuntime/);
   assert.match(script, /wingetOutput = & \$winget\.Source/);
   assert.match(script, /Set-Content -LiteralPath \$InstallLogPath/);
-  assert.match(script, /PIP_DEFAULT_TIMEOUT = "45"/);
+  assert.match(script, /PIP_TIMEOUT = "45"/);
   assert.match(script, /engine2-install\.log/);
   const native = await read("src-tauri/src/engine2.rs");
   assert.match(native, /is_bootstrap_state/);
