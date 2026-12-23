@@ -9,6 +9,7 @@
   let statusNode = null;
   let startButton = null;
   let stopButton = null;
+  let lastNotifiedStatus = "";
 
   const styleText = [
     "#replikEngine2Button{margin-inline-start:8px}",
@@ -79,6 +80,12 @@
     const state = status && status.state ? status.state : "unknown";
     panel.dataset.state = state;
     statusNode.textContent = status && status.message ? status.message : "وضعیت موتور دوم دریافت نشد.";
+    const message = status && status.message ? status.message : "";
+    const signature = state + "\\u0000" + message;
+    if (message && signature !== lastNotifiedStatus) {
+      lastNotifiedStatus = signature;
+      window.REPLIK_ORBIT_HUD?.(message, true, 3600);
+    }
     const busy = ["starting", "preparing", "installing_python", "installing_dependencies"].includes(state);
     startButton.disabled = busy || state === "running";
     stopButton.disabled = !(busy || state === "running");
@@ -90,9 +97,12 @@
       return;
     }
     try {
-      setStatus(await bridge().engine2Status());
+      const status = await bridge().engine2Status();
+      setStatus(status);
+      return status;
     } catch (error) {
       setStatus({ state: "error", message: error && error.message ? error.message : String(error) });
+      return null;
     }
   }
 
@@ -149,8 +159,12 @@
       event.preventDefault();
       event.stopPropagation();
       ensurePanel().hidden = false;
-      await refreshStatus();
       startPolling();
+      const status = await refreshStatus();
+      const activeStates = ["running", "starting", "preparing", "installing_python", "installing_dependencies"];
+      if (!status || !activeStates.includes(status.state)) {
+        await startEngine();
+      }
     });
     return true;
   }
