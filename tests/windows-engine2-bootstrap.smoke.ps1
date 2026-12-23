@@ -24,6 +24,10 @@ Remove-Item -LiteralPath $sourceDir, $dataDir -Recurse -Force -ErrorAction Silen
 New-Item -ItemType Directory -Force -Path $sourceDir, $dataDir | Out-Null
 
 @'
+import sys
+
+assert sys.stdout.encoding.lower().replace("-", "") == "utf8", f"Expected UTF-8 stdout, got {sys.stdout.encoding!r}"
+print("⚙ MARK LVIII setup detected OS: Windows")
 print("REPLIK bootstrap smoke-test setup completed")
 '@ | Set-Content -LiteralPath (Join-Path $sourceDir "setup.py") -Encoding UTF8
 
