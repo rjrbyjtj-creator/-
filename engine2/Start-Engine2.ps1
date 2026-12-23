@@ -308,6 +308,13 @@ try {
     $env:PIP_PROGRESS_BAR = "off"
     $env:PYTHONUNBUFFERED = "1"
 
+    # MARK LVIII setup.py prints Unicode symbols (for example, the gear icon).
+    # Python on Windows may otherwise inherit a legacy cp1252 console encoding
+    # and crash before dependency installation completes. Force UTF-8 output
+    # with a safe fallback for any symbol not representable by an output sink.
+    $env:PYTHONUTF8 = "1"
+    $env:PYTHONIOENCODING = "utf-8:backslashreplace"
+
     $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $VenvPython) -or -not (Test-PythonRuntime -Executable $VenvPython)) {
         Write-EngineStatus "installing_dependencies" "در حال ساخت محیط مستقل Python برای موتور $EngineId…"
