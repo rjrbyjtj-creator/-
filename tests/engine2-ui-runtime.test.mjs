@@ -72,6 +72,7 @@ class FakeElement {
   }
   setAttribute(name, value) { this.attributes[name] = String(value); }
   closest(selector) {
+    if (selector.includes("[data-engine-action]") && this.dataset.engineAction && this.dataset.engine) return this;
     const ids = selector.split(",").map((part) => part.trim().replace(/^#/, ""));
     return ids.includes(this.id) ? this : null;
   }
@@ -138,8 +139,22 @@ function createHarness(initialStatus = { state: "not_installed", message: "مو�
   const hudNotices = [];
 
   const window = {
-    __REPLIK_ENGINE2__: false,
+    __REPLIK_MARK_ENGINES__: false,
     REPLIK_ORBIT: {
+      async engine1Status() {
+        statusCalls += 1;
+        return { ...status };
+      },
+      async engine1Start() {
+        startCalls += 1;
+        status = { state: "running", message: "پنجره مستقل موتور اول MARK LVIII باز شد." };
+        return { ...status };
+      },
+      async engine1Stop() {
+        stopCalls += 1;
+        status = { state: "stopped", message: "موتور اول متوقف شد." };
+        return { ...status };
+      },
       async engine2Status() {
         statusCalls += 1;
         return { ...status };
@@ -192,13 +207,13 @@ function createHarness(initialStatus = { state: "not_installed", message: "مو�
 
 test("MARK LVIII controls are mounted inside the existing hidden ORBIT HUD", () => {
   const h = createHarness();
-  const controls = h.document.getElementById("replikEngine2Controls");
+  const controls = h.document.getElementById("replikMarkEnginesControls");
   assert.ok(controls, "engine controls should be created during page boot");
   assert.equal(controls.parentElement, h.hud);
   assert.ok(h.hud.children.indexOf(controls) < h.hud.children.indexOf(h.usage));
   assert.equal(h.document.getElementById("replikEngine2Button")?.parentElement, h.topbar);
   assert.equal(h.hud.hidden, true, "boot must not open ORBIT without user action");
-  assert.match(h.document.getElementById("replikEngine2Styles").textContent, /html\.light \.skydive-engine2-pill/);
+  assert.match(h.document.getElementById("replikEngine2Styles").textContent, /html\.light \.replik-engines-controls/);
 });
 
 test("HUD start button starts MARK once, updates controls, and status polling reflects the native state", async () => {
@@ -211,7 +226,7 @@ test("HUD start button starts MARK once, updates controls, and status polling re
   assert.equal(h.startCalls, 1);
   assert.equal(start.disabled, true);
   assert.equal(stop.disabled, false);
-  assert.equal(h.document.getElementById("replikEngine2Controls").dataset.state, "running");
+  assert.equal(h.document.getElementById("replikMarkEnginesControls").dataset.state, "running");
   assert.equal(h.intervals.size, 1, "polling should begin only after successful native launch");
   assert.ok(h.hudNotices.some((notice) => notice.message.includes("MARK LVIII")));
 
@@ -227,7 +242,7 @@ test("stop button confirms, stops the native process, refreshes state, and clear
   await stop.click();
   assert.equal(h.confirms, 1);
   assert.equal(h.stopCalls, 1);
-  assert.equal(h.document.getElementById("replikEngine2Controls").dataset.state, "stopped");
+  assert.equal(h.document.getElementById("replikMarkEnginesControls").dataset.state, "stopped");
   assert.equal(h.document.getElementById("replikEngine2Start").disabled, false);
   assert.equal(stop.disabled, true);
   assert.equal(h.intervals.size, 0);
@@ -239,7 +254,7 @@ test("toolbar shortcut opens the shared ORBIT HUD and does not launch a duplicat
   await button.click();
   assert.equal(h.hud.hidden, false);
   assert.equal(h.startCalls, 0, "an already-running process must not be spawned a second time");
-  assert.equal(h.document.getElementById("replikEngine2Controls").parentElement, h.hud);
+  assert.equal(h.document.getElementById("replikMarkEnginesControls").parentElement, h.hud);
   assert.ok(h.statusCalls >= 1);
 });
 
@@ -250,7 +265,7 @@ test("failed launch re-enables retry and never enables the stop control", async 
     throw new Error("simulated spawn failure");
   };
   await h.document.getElementById("replikEngine2Start").click();
-  assert.equal(h.document.getElementById("replikEngine2Controls").dataset.state, "failed");
+  assert.equal(h.document.getElementById("replikMarkEnginesControls").dataset.state, "failed");
   assert.equal(h.document.getElementById("replikEngine2Start").disabled, false);
   assert.equal(h.document.getElementById("replikEngine2Stop").disabled, true);
   assert.match(h.document.getElementById("replikEngine2Status").textContent, /simulated spawn failure/);
