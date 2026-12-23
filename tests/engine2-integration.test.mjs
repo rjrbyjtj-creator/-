@@ -14,7 +14,7 @@ test("MARK LVIII is pinned as an isolated upstream submodule", async () => {
   assert.match(modules, /FatihMakes\/Mark-LVIII\.git/);
   assert.match(prepare, /87ae1c6c50acbbee19020fe646b0f04512a70635/);
   assert.match(prepare, /api_keys\.json/);
-  assert.match(cargo, /version = "0.4.6"/);
+  assert.match(cargo, /version = "0.4.7"/);
 });
 
 test("desktop app bundles the second engine and exposes native start/status/stop controls", async () => {
@@ -44,9 +44,32 @@ test("secondary engine UI is injected into the bundled desktop frontend beside O
   assert.match(inject, /orbit-engine2\.js/);
   assert.match(ui, /skydiveBtn/);
   assert.match(ui, /MARK LVIII/);
+  assert.match(ui, /skydiveHud/);
+  assert.match(ui, /skydive-engine2-pill/);
+  assert.match(ui, /replikEngine2Controls/);
+  assert.doesNotMatch(ui, /replikEngine2Panel/);
   assert.match(packageJson, /prepare:engine2/);
   assert.match(workflow, /submodules: recursive/);
   assert.match(workflow, /Prepare MARK LVIII engine resources/);
+});
+
+
+test("MARK LVIII controls live inside the existing ORBIT floating HUD", async () => {
+  const ui = await read("desktop/orbit-engine2.js");
+  assert.match(ui, /getElementById\("skydiveHud"\)/);
+  assert.match(ui, /hud\.insertBefore\(panel, usage\)/);
+  assert.match(ui, /replikEngine2Controls/);
+  assert.doesNotMatch(ui, /position:fixed;z-index:99991/);
+  assert.doesNotMatch(ui, /document\.body\.appendChild\(panel\)/);
+  assert.match(ui, /skydiveStopBtn/);
+  assert.match(ui, /refreshStatus\(\)/);
+});
+
+test("ORBIT notification toast is top-right and theme-aware", async () => {
+  const runtime = await read("desktop/workspace/replik_runtime.js");
+  assert.match(runtime, /right:16px;left:auto;transform:none/);
+  assert.match(runtime, /html\.light #replikOrbitHud/);
+  assert.match(runtime, /html\.dark #replikOrbitHud/);
 });
 
 test("closing REPLIK shuts down the owned MARK process tree", async () => {

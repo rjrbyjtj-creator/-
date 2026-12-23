@@ -10,6 +10,9 @@ test("Windows packaging applies the profile menu fix to the compressed productio
   const prepare = await readFile(preparePath, "utf8");
   assert.match(prepare, /replik-profile-menu-fix/);
   assert.match(prepare, /replik-orbit-settings-styles/);
+  assert.match(prepare, /replik-model-dropdown-theme-fix/);
+  assert.match(prepare, /html\.light #modelDropdown/);
+  assert.match(prepare, /html\.dark #modelDropdown/);
   assert.match(prepare, /\.orbit-settings-card\{/);
   assert.match(prepare, /\.orbit-settings-actions\{/);
   assert.match(prepare, /\.profile-popover\.open\{max-height:min\(520px,calc\(100vh - 120px\)\)/);
@@ -26,6 +29,17 @@ test("all duplicate profile menu styles keep the corrected stacking and open hei
   assert.equal(staleOpenHeights.length, 0);
   assert.ok((html.match(/z-index:\s*90;/g) || []).length >= 1);
   assert.ok((html.match(/max-height:\s*min\(520px, calc\(100vh - 120px\)\);/g) || []).length >= 1);
+});
+
+
+test("model selector dropdown follows the active color mode in the packaged workspace", async () => {
+  const html = await readFile(workspacePath, "utf8");
+  const prepare = await readFile(preparePath, "utf8");
+  assert.match(html, /replik-model-dropdown-theme-fix/);
+  assert.match(html, /html\.light #modelDropdown/);
+  assert.match(html, /html\.dark #modelDropdown/);
+  assert.match(prepare, /modelDropdownThemeStyles/);
+  assert.match(prepare, /#modelDropdown\[hidden\]\{display:none!important\}/);
 });
 
 test("profile menu has a reliable trigger, accessible state, and working settings routes", async () => {
@@ -349,7 +363,7 @@ test("REPLIK desktop metadata and preview installer workflow use the new product
   const tauri = await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../.github/workflows/build-windows.yml", import.meta.url), "utf8");
   assert.match(tauri, /"productName": "REPLIK"/);
-  assert.ok(tauri.includes('"version": "0.4.6"'));
+  assert.ok(tauri.includes('"version": "0.4.7"'));
   assert.match(workflow, /build-preview:/);
   assert.match(workflow, /replik-desktop-windows-preview/);
 });
