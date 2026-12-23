@@ -131,7 +131,7 @@ try {
         Set-Content -LiteralPath $MarkerPath -Value $Revision -Encoding ASCII
     }
 
-    $VenvPythonW = Join-Path $VenvDir "Scripts\\pythonw.exe"
+    $VenvPythonW = Join-Path $VenvDir "Scripts\pythonw.exe"
     if (Test-Path -LiteralPath $VenvPythonW) {
         # pythonw is a GUI-subsystem executable: PyQt6 remains visible and no console flashes.
         $process = Start-Process -FilePath $VenvPythonW -ArgumentList @("main.py") -WorkingDirectory $TargetDir -PassThru -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
