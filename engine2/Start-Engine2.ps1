@@ -201,7 +201,7 @@ try {
     $env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
     $env:PIP_NO_INPUT = "1"
     $env:PIP_RETRIES = "5"
-    $env:PIP_DEFAULT_TIMEOUT = "45"
+    $env:PIP_TIMEOUT = "45"
     $env:PIP_PROGRESS_BAR = "off"
     $env:PYTHONUNBUFFERED = "1"
 
