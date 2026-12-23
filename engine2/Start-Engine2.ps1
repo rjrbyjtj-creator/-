@@ -6,6 +6,25 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+# Rust/Tauri may provide Windows paths with the extended-length \\?\ prefix.
+# Windows PowerShell 5.1's FileSystem provider can fail to resolve these paths
+# and report that the argument "drive" is null. Convert them to ordinary paths
+# before Join-Path, Test-Path, Get-ChildItem, and Copy-Item are used.
+function ConvertTo-LegacyPowerShellPath {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    if ($Path.StartsWith('\\?\UNC\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return ('\\' + $Path.Substring(8))
+    }
+    if ($Path.StartsWith('\\?\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $Path.Substring(4)
+    }
+    return $Path
+}
+
+$SourceDir = ConvertTo-LegacyPowerShellPath -Path $SourceDir
+$DataDir = ConvertTo-LegacyPowerShellPath -Path $DataDir
 $TargetDir = Join-Path $DataDir "Mark-LVIII"
 $VenvDir = Join-Path $DataDir ".venv"
 $StatusPath = Join-Path $DataDir "engine2-status.json"
