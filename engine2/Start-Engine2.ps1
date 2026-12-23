@@ -131,10 +131,38 @@ try {
         Set-Content -LiteralPath $MarkerPath -Value $Revision -Encoding ASCII
     }
 
-    $process = Start-Process -FilePath $VenvPython -ArgumentList @("main.py") -WorkingDirectory $TargetDir -PassThru -WindowStyle Hidden -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
-    Write-EngineStatus "running" "پنجره مستقل MARK LVIII در حال اجراست." $process.Id
+    $VenvPythonW = Join-Path $VenvDir "Scripts\\pythonw.exe"
+    if (Test-Path -LiteralPath $VenvPythonW) {
+        # pythonw is a GUI-subsystem executable: PyQt6 remains visible and no console flashes.
+        $process = Start-Process -FilePath $VenvPythonW -ArgumentList @("main.py") -WorkingDirectory $TargetDir -PassThru -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
+    }
+    else {
+        # Fallback for unusual Python distributions. Keep the application window visible.
+        $process = Start-Process -FilePath $VenvPython -ArgumentList @("main.py") -WorkingDirectory $TargetDir -PassThru -WindowStyle Normal -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
+    }
+
+    # Detect an import/Qt startup failure instead of reporting a dead process as running.
+    Start-Sleep -Milliseconds 1400
+    $process.Refresh()
+    if ($process.HasExited) {
+        $diagnostics = ""
+        if (Test-Path -LiteralPath $StderrPath) {
+            $diagnostics = (Get-Content -LiteralPath $StderrPath -Tail 12 -ErrorAction SilentlyContinue) -join " | "
+        }
+        throw "MARK closed during startup (exit code $($process.ExitCode)). $diagnostics"
+    }
+
+    Write-EngineStatus "running" "پنجره مستقل MARK LVIII باز شد و در حال اجراست." $process.Id
     Wait-Process -Id $process.Id
-    Write-EngineStatus "stopped" "پنجره MARK LVIII بسته شد." $process.Id
+    $process.Refresh()
+    if ($process.ExitCode -ne 0) {
+        $diagnostics = ""
+        if (Test-Path -LiteralPath $StderrPath) {
+            $diagnostics = (Get-Content -LiteralPath $StderrPath -Tail 12 -ErrorAction SilentlyContinue) -join " | "
+        }
+        throw "MARK exited with code $($process.ExitCode). $diagnostics"
+    }
+    Write-EngineStatus "stopped" "پنجره MARK LVIII بسته شد."
 }
 catch {
     $message = $_.Exception.Message
