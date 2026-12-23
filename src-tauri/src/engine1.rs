@@ -177,6 +177,7 @@ pub fn engine1_start(app: AppHandle, state: State<'_, Engine1State>) -> Result<E
             .arg("-SourceDir").arg(&source_dir)
             .arg("-DataDir").arg(&data_dir)
             .arg("-Revision").arg(ENGINE1_REVISION)
+            .arg("-EngineId").arg("1")
             .creation_flags(0x08000000)
             .stdin(Stdio::null())
             .stdout(Stdio::from(log))
