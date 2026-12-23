@@ -80,6 +80,10 @@ class FakeElement {
       const hud = this.document.getElementById("skydiveHud");
       if (hud) hud.hidden = false;
     }
+    if (this.id === "skydiveStopBtn") {
+      const hud = this.document.getElementById("skydiveHud");
+      if (hud) hud.hidden = true;
+    }
     const event = {
       target: this,
       defaultPrevented: false,
