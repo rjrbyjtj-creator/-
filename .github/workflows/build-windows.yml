@@ -52,6 +52,22 @@ jobs:
 
       - name: Prepare MARK LVIII engine resources
         run: npm run prepare:engine2
+
+      - name: Validate packaged MARK LVIII bootstrap with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $scriptPath = Join-Path $PWD "engine2-package/Start-Engine2.ps1"
+          $bytes = [System.IO.File]::ReadAllBytes($scriptPath)
+          if ($bytes.Length -lt 3 -or $bytes[0] -ne 0xEF -or $bytes[1] -ne 0xBB -or $bytes[2] -ne 0xBF) {
+            throw "MARK LVIII bootstrap must be UTF-8 with BOM for Windows PowerShell 5.1."
+          }
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List *
+            throw "Packaged MARK LVIII bootstrap is not valid in Windows PowerShell 5.1."
+          }
       - name: Prepare bundled frontend
         run: npm run prepare:frontend
       - name: Generate application icons required by tauri-build
