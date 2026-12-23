@@ -320,7 +320,7 @@ try {
         $venvArguments += @("-m", "venv", $VenvDir)
         $null = Invoke-PythonCommand -Label "Create isolated Python environment" -Executable $pythonRuntime.Executable -Arguments $venvArguments
         if (-not (Test-Path -LiteralPath $VenvPython)) {
-            throw "ساخت محیط Python موتور دوم انجام نشد؛ فایل python.exe محیط مجازی پیدا نشد."
+            throw "ساخت محیط Python موتور $EngineId انجام نشد؛ فایل python.exe محیط مجازی پیدا نشد."
         }
     }
 
@@ -420,6 +420,6 @@ catch {
     if ($details -and $message -notlike "*$details*") {
         $message = "$message | گزارش نصب: $details"
     }
-    try { Write-EngineStatus "failed" "راه‌اندازی موتور دوم ناموفق بود: $message" } catch {}
+    try { Write-EngineStatus "failed" "راه‌اندازی موتور $EngineId ناموفق بود: $message" } catch {}
     exit 1
 }
