@@ -122,6 +122,8 @@ test("toolbar MARK button starts the engine and GUI process is not hidden", asyn
   assert.match(script, /wingetOutput = & \$winget\.Source/);
   assert.match(script, /Set-Content -LiteralPath \$InstallLogPath/);
   assert.match(script, /PIP_TIMEOUT = "45"/);
+  assert.match(script, /\$env:PYTHONUTF8 = "1"/);
+  assert.match(script, /\$env:PYTHONIOENCODING = "utf-8:backslashreplace"/);
   assert.match(script, /\$EnginePrefix-install\.log/);
   assert.match(script, /ValidateSet\("1", "2"\)/);
   assert.match(script, /HKCU:\\Software\\Python\\PythonCore\\3\.12/);
