@@ -69,7 +69,10 @@ fn is_bootstrap_state(state: &str) -> bool {
 
 fn recent_launcher_log(data_dir: &Path) -> Option<String> {
     for name in ["engine2-install.log", "engine2-launch.log"] {
-        let content = fs::read_to_string(data_dir.join(name)).ok()?;
+        let content = match fs::read_to_string(data_dir.join(name)) {
+            Ok(content) => content,
+            Err(_) => continue,
+        };
         let lines: Vec<&str> = content
             .lines()
             .filter(|line| !line.trim().is_empty())
