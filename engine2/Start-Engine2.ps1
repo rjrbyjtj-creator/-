@@ -295,14 +295,21 @@ try {
 
     Write-EngineStatus "running" "پنجره مستقل MARK LVIII باز شد و در حال اجراست." $process.Id
     Write-InstallLog "MARK GUI process started; PID $($process.Id)."
-    Wait-Process -Id $process.Id
+    # Wait on the same .NET Process handle returned by Start-Process. In
+    # Windows PowerShell 5.1, Wait-Process can leave the original wrapper's
+    # ExitCode unset for GUI-subsystem pythonw.exe processes even after the
+    # process has exited. Process.WaitForExit() synchronizes that handle before
+    # reading ExitCode and avoids treating $null as a non-zero exit code.
+    $process.WaitForExit()
     $process.Refresh()
-    if ($process.ExitCode -ne 0) {
+    $processExitCode = $process.ExitCode
+    Write-InstallLog "MARK GUI process exited; exit code $processExitCode."
+    if ($processExitCode -ne 0) {
         $diagnostics = ""
         if (Test-Path -LiteralPath $StderrPath) {
             $diagnostics = (Get-Content -LiteralPath $StderrPath -Tail 16 -ErrorAction SilentlyContinue) -join " | "
         }
-        throw "MARK با کد خروج $($process.ExitCode) بسته شد. $diagnostics"
+        throw "MARK با کد خروج $processExitCode بسته شد. $diagnostics"
     }
     Write-EngineStatus "stopped" "پنجره MARK LVIII بسته شد."
     Write-InstallLog "MARK GUI closed normally."
