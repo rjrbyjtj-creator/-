@@ -349,7 +349,7 @@ test("REPLIK desktop metadata and preview installer workflow use the new product
   const tauri = await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../.github/workflows/build-windows.yml", import.meta.url), "utf8");
   assert.match(tauri, /"productName": "REPLIK"/);
-  assert.match(tauri, /"version": "0\\.4\\.2"/);
+  assert.match(tauri, /"version": "0\.4\.2"/);
   assert.match(workflow, /build-preview:/);
   assert.match(workflow, /replik-desktop-windows-preview/);
 });
