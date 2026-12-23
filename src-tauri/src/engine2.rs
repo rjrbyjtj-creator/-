@@ -163,7 +163,10 @@ pub fn engine2_start(app: AppHandle, state: State<'_, Engine2State>) -> Result<E
         fs::create_dir_all(&data_dir).map_err(|error| format!("ساخت پوشه داده موتور دوم ناموفق بود: {error}"))?;
 
         let log_path = data_dir.join("engine2-launch.log");
-        let log = OpenOptions::new().create(true).append(true).open(&log_path)
+        // Each attempt gets a clean diagnostic log so stale errors cannot
+        // obscure the current launch failure.
+        let _ = fs::write(data_dir.join("engine2-install.log"), "");
+        let log = OpenOptions::new().create(true).truncate(true).write(true).open(&log_path)
             .map_err(|error| format!("فایل گزارش موتور دوم باز نشد: {error}"))?;
         let log_err = log.try_clone().map_err(|error| error.to_string())?;
 
