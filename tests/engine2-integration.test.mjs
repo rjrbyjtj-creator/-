@@ -14,7 +14,7 @@ test("MARK LVIII is pinned as an isolated upstream submodule", async () => {
   assert.match(modules, /FatihMakes\/Mark-LVIII\.git/);
   assert.match(prepare, /87ae1c6c50acbbee19020fe646b0f04512a70635/);
   assert.match(prepare, /api_keys\.json/);
-  assert.match(cargo, /version = "0\.4\.2"/);
+  assert.match(cargo, /version = "0.4.3"/);
 });
 
 test("desktop app bundles the second engine and exposes native start/status/stop controls", async () => {
@@ -58,4 +58,25 @@ test("closing REPLIK shuts down the owned MARK process tree", async () => {
   assert.match(main, /engine2::shutdown\(app\)/);
   assert.match(script, /Wait-Process -Id/);
   assert.match(script, /Write-EngineStatus "failed"/);
+});
+
+
+test("ORBIT status HUD is a text-only transient toast", async () => {
+  const runtime = await read("desktop/workspace/replik_runtime.js");
+  assert.match(runtime, /hudMessageTimer/);
+  assert.match(runtime, /durationMs = 3200/);
+  assert.match(runtime, /hud\.style\.display = 'none'/);
+  assert.match(runtime, /hud\.innerHTML = '<span id="replikOrbitHudText"><\\/span>'/);
+});
+
+test("toolbar MARK button starts the engine and GUI process is not hidden", async () => {
+  const [ui, script] = await Promise.all([
+    read("desktop/orbit-engine2.js"),
+    read("engine2/Start-Engine2.ps1"),
+  ]);
+  assert.match(ui, /await startEngine\(\)/);
+  assert.match(ui, /const activeStates = \["running", "starting", "preparing", "installing_python", "installing_dependencies"\]/);
+  assert.match(script, /Scripts\\\\pythonw\.exe/);
+  assert.match(script, /WindowStyle Normal/);
+  assert.match(script, /closed during startup/);
 });
