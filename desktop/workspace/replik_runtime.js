@@ -2816,9 +2816,15 @@
           hud.id = 'replikOrbitHud';
           hud.setAttribute('role', 'status');
           hud.setAttribute('aria-live', 'polite');
-          hud.style.cssText = 'position:fixed;z-index:99999;top:14px;left:50%;transform:translateX(-50%);display:none;align-items:center;max-width:min(560px,calc(100vw - 28px));padding:9px 14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 8px 26px rgba(0,0,0,.22);font:500 12px/1.5 Inter, sans-serif;pointer-events:none;backdrop-filter:blur(10px);opacity:0;transition:opacity .18s ease';
+          hud.style.cssText = 'position:fixed;z-index:99999;top:14px;right:16px;left:auto;transform:none;display:none;align-items:center;max-width:min(420px,calc(100vw - 32px));padding:9px 14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(20,23,30,.94);color:#f8fafc;box-shadow:0 8px 26px rgba(0,0,0,.22);font:500 12px/1.5 Inter, sans-serif;pointer-events:none;backdrop-filter:blur(10px);opacity:0;transition:opacity .18s ease';
           hud.innerHTML = '<span id="replikOrbitHudText"></span>';
           document.body.appendChild(hud);
+        }
+        if (!document.getElementById('replik-orbit-hud-theme')) {
+          const hudTheme = document.createElement('style');
+          hudTheme.id = 'replik-orbit-hud-theme';
+          hudTheme.textContent = 'html.light #replikOrbitHud{background:rgba(255,255,255,.97)!important;color:#111827!important;border-color:rgba(15,23,42,.14)!important;box-shadow:0 10px 28px rgba(15,23,42,.16)!important}html.dark #replikOrbitHud{background:rgba(20,23,30,.96)!important;color:#f8fafc!important;border-color:rgba(148,163,184,.28)!important}@media(max-width:620px){#replikOrbitHud{right:12px!important;max-width:calc(100vw - 24px)!important}}';
+          document.head.appendChild(hudTheme);
         }
         window.REPLIK_ORBIT_HUD = (message, visible = true, durationMs = 3200) => {
           clearTimeout(hudMessageTimer);
