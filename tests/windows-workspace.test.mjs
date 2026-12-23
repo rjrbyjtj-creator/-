@@ -11,8 +11,8 @@ test("Windows packaging applies the profile menu fix to the compressed productio
   assert.match(prepare, /replik-profile-menu-fix/);
   assert.match(prepare, /replik-orbit-settings-styles/);
   assert.match(prepare, /replik-model-dropdown-theme-fix/);
-  assert.match(prepare, /html\\.light #modelDropdown/);
-  assert.match(prepare, /html\\.dark #modelDropdown/);
+  assert.match(prepare, /html\.light #modelDropdown/);
+  assert.match(prepare, /html\.dark #modelDropdown/);
   assert.match(prepare, /\.orbit-settings-card\{/);
   assert.match(prepare, /\.orbit-settings-actions\{/);
   assert.match(prepare, /\.profile-popover\.open\{max-height:min\(520px,calc\(100vh - 120px\)\)/);
