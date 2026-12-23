@@ -213,7 +213,7 @@ test("MARK LVIII controls are mounted inside the existing hidden ORBIT HUD", () 
   assert.ok(h.hud.children.indexOf(controls) < h.hud.children.indexOf(h.usage));
   assert.equal(h.document.getElementById("replikEngine2Button")?.parentElement, h.topbar);
   assert.equal(h.hud.hidden, true, "boot must not open ORBIT without user action");
-  assert.match(h.document.getElementById("replikEngine2Styles").textContent, /html\.light \.replik-engines-controls/);
+  assert.match(h.document.getElementById("replikMarkEnginesStyles").textContent, /html\.light \.replik-engines-controls/);
 });
 
 test("HUD start button starts MARK once, updates controls, and status polling reflects the native state", async () => {
