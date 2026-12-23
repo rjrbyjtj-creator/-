@@ -111,6 +111,20 @@ if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includ
 if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-settings-styles')) {
   windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, orbitSettingsStyles + "</head>");
 }
+const modelDropdownThemeStyles = `<style id="replik-model-dropdown-theme-fix">
+#modelDropdown[hidden]{display:none!important}
+html.light #modelDropdown{background:#fff!important;color:#111827!important;border-color:#cbd5e1!important;box-shadow:0 14px 36px rgba(15,23,42,.16)!important}
+html.light #modelDropdown .popover-item{color:#1f2937!important;background:transparent!important}
+html.light #modelDropdown .popover-item:hover,html.light #modelDropdown .popover-item:focus-visible{background:#eff6ff!important;color:#0f172a!important}
+html.light #modelDropdown .popover-item-sub{color:#64748b!important}
+html.dark #modelDropdown{background:#1d1d20!important;color:#e4e4e7!important;border-color:var(--border-strong)!important}
+html.dark #modelDropdown .popover-item{color:#e4e4e7!important}
+html.dark #modelDropdown .popover-item:hover,html.dark #modelDropdown .popover-item:focus-visible{background:rgba(255,255,255,.08)!important}
+html.dark #modelDropdown .popover-item-sub{color:#a1a1aa!important}
+</style>`;
+if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-model-dropdown-theme-fix')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, modelDropdownThemeStyles + "</head>");
+}
 const orbitScrollbarStyles = `<style id="replik-orbit-scrollbar-styles">
 html, body, *, *::before, *::after {
   scrollbar-width: none !important;
