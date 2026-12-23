@@ -84,8 +84,11 @@
       stop.textContent = "توقف";
       stop.disabled = true;
 
-      actions.append(start, stop);
-      row.append(label, status, actions);
+      actions.appendChild(start);
+      actions.appendChild(stop);
+      row.appendChild(label);
+      row.appendChild(status);
+      row.appendChild(actions);
       controls.appendChild(row);
     }
 
@@ -107,6 +110,8 @@
     statusNode.textContent = message;
     statusNode.title = message;
     statusNode.dataset.state = state;
+    controls.dataset[engine.id + "State"] = state;
+    if (engine.id === "engine2") controls.dataset.state = state;
 
     const signature = state + "\u0000" + message;
     if (message && signatures.get(engine.id) !== signature) {
@@ -212,7 +217,10 @@
   }
 
   document.addEventListener("click", async event => {
-    const target = event.target instanceof Element ? event.target.closest("[data-engine-action][data-engine]") : null;
+    const eventTarget = event.target;
+    const target = eventTarget && typeof eventTarget.closest === "function"
+      ? eventTarget.closest("[data-engine-action][data-engine]")
+      : null;
     if (!target) return;
     event.preventDefault();
     event.stopPropagation();
@@ -227,7 +235,10 @@
   });
 
   document.addEventListener("click", event => {
-    const orbitControl = event.target instanceof Element ? event.target.closest("#skydiveBtn,#skydiveStopBtn") : null;
+    const eventTarget = event.target;
+    const orbitControl = eventTarget && typeof eventTarget.closest === "function"
+      ? eventTarget.closest("#skydiveBtn,#skydiveStopBtn")
+      : null;
     if (!orbitControl) return;
     window.setTimeout(async () => {
       const hud = document.getElementById("skydiveHud");
