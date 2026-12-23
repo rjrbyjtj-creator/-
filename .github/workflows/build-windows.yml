@@ -39,6 +39,10 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run frontend bridge tests
         run: npm test
+      - name: Setup Python for MARK LVIII bootstrap smoke test
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Validate MARK LVIII bootstrap PowerShell syntax
         shell: pwsh
         run: |
@@ -68,6 +72,10 @@ jobs:
             $parseErrors | Format-List *
             throw "Packaged MARK LVIII bootstrap is not valid in Windows PowerShell 5.1."
           }
+      - name: Run packaged MARK LVIII bootstrap smoke test on Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          & (Join-Path $PWD "tests/windows-engine2-bootstrap.smoke.ps1") -BootstrapPath (Join-Path $PWD "engine2-package/Start-Engine2.ps1")
       - name: Prepare bundled frontend
         run: npm run prepare:frontend
       - name: Generate application icons required by tauri-build
