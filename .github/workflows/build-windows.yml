@@ -39,6 +39,17 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run frontend bridge tests
         run: npm test
+      - name: Validate MARK LVIII bootstrap PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "engine2/Start-Engine2.ps1"), [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List *
+            throw "MARK LVIII bootstrap script contains PowerShell syntax errors."
+          }
+
       - name: Prepare MARK LVIII engine resources
         run: npm run prepare:engine2
       - name: Prepare bundled frontend

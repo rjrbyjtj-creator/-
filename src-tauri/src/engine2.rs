@@ -60,6 +60,38 @@ fn read_status(data_dir: &Path) -> Option<Engine2Status> {
     serde_json::from_slice(&bytes).ok()
 }
 
+fn is_bootstrap_state(state: &str) -> bool {
+    matches!(
+        state,
+        "starting" | "preparing" | "installing_python" | "installing_dependencies"
+    )
+}
+
+fn recent_launcher_log(data_dir: &Path) -> Option<String> {
+    for name in ["engine2-install.log", "engine2-launch.log"] {
+        let content = match fs::read_to_string(data_dir.join(name)) {
+            Ok(content) => content,
+            Err(_) => continue,
+        };
+        let lines: Vec<&str> = content
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .rev()
+            .take(12)
+            .collect();
+        if lines.is_empty() {
+            continue;
+        }
+        let joined = lines.into_iter().rev().collect::<Vec<_>>().join(" | ");
+        let chars: Vec<char> = joined.chars().collect();
+        if chars.len() > 900 {
+            return Some(chars[chars.len() - 900..].iter().collect());
+        }
+        return Some(joined);
+    }
+    None
+}
+
 fn make_status(state: &str, message: &str, pid: Option<u32>) -> Engine2Status {
     Engine2Status {
         state: state.to_string(),
@@ -131,7 +163,10 @@ pub fn engine2_start(app: AppHandle, state: State<'_, Engine2State>) -> Result<E
         fs::create_dir_all(&data_dir).map_err(|error| format!("ساخت پوشه داده موتور دوم ناموفق بود: {error}"))?;
 
         let log_path = data_dir.join("engine2-launch.log");
-        let log = OpenOptions::new().create(true).append(true).open(&log_path)
+        // Each attempt gets a clean diagnostic log so stale errors cannot
+        // obscure the current launch failure.
+        let _ = fs::write(data_dir.join("engine2-install.log"), "");
+        let log = OpenOptions::new().create(true).truncate(true).write(true).open(&log_path)
             .map_err(|error| format!("فایل گزارش موتور دوم باز نشد: {error}"))?;
         let log_err = log.try_clone().map_err(|error| error.to_string())?;
 
@@ -147,24 +182,36 @@ pub fn engine2_start(app: AppHandle, state: State<'_, Engine2State>) -> Result<E
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(log_err));
 
-        let child = command.spawn().map_err(|error| format!("اجرای راه‌انداز موتور دوم ناموفق بود: {error}"))?;
+        // Persist the initial state before spawning PowerShell. Writing it
+        // afterwards can overwrite the installer's first "preparing" or
+        // "installing_dependencies" update when the child starts quickly.
+        let starting_message = "موتور دوم راه‌اندازی شد. در اجرای اول وابستگی‌ها نصب می‌شوند و سپس پنجره مستقل آن باز می‌شود.";
+        write_status(&data_dir, &make_status("starting", starting_message, None))?;
+
+        let child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                let message = format!("اجرای راه‌انداز موتور دوم ناموفق بود: {error}");
+                let _ = write_status(&data_dir, &make_status("failed", &message, None));
+                return Err(message);
+            }
+        };
         let pid = child.id();
         runtime.child = Some(child);
         runtime.data_dir = Some(data_dir.clone());
-        let status = make_status("starting", "موتور دوم راه‌اندازی شد. در اجرای اول وابستگی‌ها نصب می‌شوند و سپس پنجره مستقل آن باز می‌شود.", Some(pid));
-        write_status(&data_dir, &status)?;
-        Ok(status)
+        Ok(make_status("starting", starting_message, Some(pid)))
     }
 }
 
 #[tauri::command]
 pub fn engine2_status(state: State<'_, Engine2State>) -> Result<Engine2Status, String> {
     let mut runtime = state.runtime.lock().map_err(|_| "قفل موتور دوم در دسترس نیست.".to_string())?;
-    let running = match runtime.child.as_mut() {
-        Some(child) => child.try_wait().map_err(|error| format!("خواندن وضعیت موتور دوم ناموفق بود: {error}"))?.is_none(),
-        None => false,
+    let exit_status = match runtime.child.as_mut() {
+        Some(child) => child.try_wait().map_err(|error| format!("خواندن وضعیت موتور دوم ناموفق بود: {error}"))?,
+        None => None,
     };
-    if running {
+
+    if exit_status.is_none() && runtime.child.is_some() {
         if let Some(dir) = runtime.data_dir.as_deref() {
             return Ok(read_status(dir).unwrap_or_else(|| make_status(
                 "starting",
@@ -173,19 +220,58 @@ pub fn engine2_status(state: State<'_, Engine2State>) -> Result<Engine2Status, S
             )));
         }
     }
-    runtime.child.take();
-    if let Some(dir) = runtime.data_dir.as_deref() {
-        if let Some(mut status) = read_status(dir) {
-            if status.state == "running" || status.state == "starting" {
-                status.state = "stopped".into();
-                status.message = "فرایند موتور دوم متوقف شده است.".into();
-                status.pid = None;
-                status.updated_at = timestamp();
-                let _ = write_status(dir, &status);
+
+    if let Some(exit_status) = exit_status {
+        runtime.child.take();
+        if let Some(dir) = runtime.data_dir.as_deref() {
+            if let Some(mut status) = read_status(dir) {
+                let was_bootstrapping = is_bootstrap_state(&status.state);
+                let was_running = status.state == "running";
+
+                if was_bootstrapping || was_running {
+                    let exit_code = exit_status
+                        .code()
+                        .map(|code| code.to_string())
+                        .unwrap_or_else(|| "نامشخص".to_string());
+                    let diagnostics = recent_launcher_log(dir)
+                        .map(|text| format!(" جزئیات گزارش: {text}"))
+                        .unwrap_or_default();
+
+                    if !exit_status.success() || was_bootstrapping {
+                        status.state = "failed".into();
+                        status.message = format!(
+                            "راه‌انداز موتور دوم پیش از تکمیل اجرا متوقف شد (کد خروج {exit_code}).{diagnostics}"
+                        );
+                    } else {
+                        status.state = "stopped".into();
+                        status.message = "فرایند موتور دوم متوقف شده است.".into();
+                    }
+                    status.pid = None;
+                    status.updated_at = timestamp();
+                    let _ = write_status(dir, &status);
+                }
+                return Ok(status);
             }
-            return Ok(status);
+
+            let diagnostics = recent_launcher_log(dir).unwrap_or_else(|| {
+                "فایل وضعیت ساخته نشد؛ گزارش engine2-launch.log را بررسی کن.".to_string()
+            });
+            return Ok(make_status(
+                "failed",
+                &format!("راه‌انداز موتور دوم بدون ثبت وضعیت پایان یافت. {diagnostics}"),
+                None,
+            ));
         }
     }
+
+    if let Some(dir) = runtime.data_dir.as_deref() {
+        return Ok(read_status(dir).unwrap_or_else(|| make_status(
+            "not_installed",
+            "موتور دوم هنوز اجرا نشده است.",
+            None,
+        )));
+    }
+
     Ok(make_status("not_installed", "موتور دوم هنوز اجرا نشده است.", None))
 }
 

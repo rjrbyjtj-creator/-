@@ -14,7 +14,7 @@ test("MARK LVIII is pinned as an isolated upstream submodule", async () => {
   assert.match(modules, /FatihMakes\/Mark-LVIII\.git/);
   assert.match(prepare, /87ae1c6c50acbbee19020fe646b0f04512a70635/);
   assert.match(prepare, /api_keys\.json/);
-  assert.match(cargo, /version = "0.4.3"/);
+  assert.match(cargo, /version = "0.4.4"/);
 });
 
 test("desktop app bundles the second engine and exposes native start/status/stop controls", async () => {
@@ -79,5 +79,15 @@ test("toolbar MARK button starts the engine and GUI process is not hidden", asyn
   assert.match(ui, /const activeStates = \["running", "starting", "preparing", "installing_python", "installing_dependencies"\]/);
   assert.match(script, /Scripts\\pythonw\.exe/);
   assert.match(script, /WindowStyle Normal/);
-  assert.match(script, /closed during startup/);
+  assert.match(script, /MARK هنگام شروع بسته شد/);
+  assert.match(script, /PIP_RETRIES = "5"/);
+  assert.match(script, /ErrorActionPreference = "Continue"/);
+  assert.match(script, /function Test-PythonRuntime/);
+  assert.match(script, /wingetOutput = & \$winget\.Source/);
+  assert.match(script, /Set-Content -LiteralPath \$InstallLogPath/);
+  assert.match(script, /PIP_TIMEOUT = "45"/);
+  assert.match(script, /engine2-install\.log/);
+  const native = await read("src-tauri/src/engine2.rs");
+  assert.match(native, /is_bootstrap_state/);
+  assert.match(native, /راه‌انداز موتور دوم پیش از تکمیل اجرا متوقف شد/);
 });
