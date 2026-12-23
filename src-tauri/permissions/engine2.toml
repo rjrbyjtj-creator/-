@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-engine2-controls"
+description = "Allows the user to start, inspect and stop the separate MARK LVIII desktop engine."
+commands.allow = ["engine2_start", "engine2_status", "engine2_stop"]

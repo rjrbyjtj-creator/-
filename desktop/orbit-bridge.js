@@ -66,6 +66,9 @@
     },
     clickPrimary() { return invoke("orbit_pointer_click"); },
     stopAll() { return invoke("orbit_stop_all"); },
+    engine2Start() { return invoke("engine2_start"); },
+    engine2Status() { return invoke("engine2_status"); },
+    engine2Stop() { return invoke("engine2_stop"); },
   });
   Object.defineProperty(window, "REPLIK_ORBIT", {
     value: api, configurable: false, enumerable: false, writable: false,

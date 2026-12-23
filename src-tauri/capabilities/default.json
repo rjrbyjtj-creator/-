@@ -18,6 +18,7 @@
     "allow-orbit-stop",
     "allow-orbit-pointer-actions",
     "allow-orbit-app-control",
-    "allow-orbit-browser-control"
+    "allow-orbit-browser-control",
+    "allow-engine2-controls"
   ]
 }

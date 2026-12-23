@@ -24,6 +24,8 @@ mod orbit_pointer;
 #[path = "orbit_pointer_stub.rs"]
 mod orbit_pointer;
 
+mod engine2;
+
 use tauri::State;
 
 struct OrbitState {
@@ -440,6 +442,9 @@ fn shutdown_orbit_runtime(app: &tauri::AppHandle) {
         return;
     }
 
+    // Stop the separately managed MARK LVIII process tree when REPLIK exits.
+    engine2::shutdown(app);
+
     if let Some(state) = app.try_state::<Arc<Mutex<OrbitState>>>() {
         state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).stop_all();
     }
@@ -464,8 +469,9 @@ fn main() {
     tauri::Builder::default()
         .manage(Arc::new(Mutex::new(OrbitState::default())))
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
+        .manage(engine2::Engine2State::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click, engine2::engine2_start, engine2::engine2_status, engine2::engine2_stop])
         .setup(|app| {
             let orbit_permission_state = app.state::<Arc<Mutex<OrbitState>>>().inner().clone();
             let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
