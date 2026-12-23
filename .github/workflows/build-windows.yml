@@ -134,6 +134,9 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Prepare MARK LVIII engine resources
+        run: npm run prepare:engine2
+
       - name: Configure signed updater artifacts
         shell: pwsh
         run: |
