@@ -6,9 +6,10 @@
   "scripts": {
     "tauri": "tauri",
     "prepare:frontend": "node scripts/prepare-frontend.mjs",
-    "build": "npm run prepare:engine2 && npm run prepare:frontend && node scripts/generate-app-icon.mjs && tauri icon src-tauri/icons/replik-app-icon.png && tauri build",
+    "build": "npm run prepare:engines && npm run prepare:frontend && node scripts/generate-app-icon.mjs && tauri icon src-tauri/icons/replik-app-icon.png && tauri build",
     "test": "node --check scripts/prepare-engine2.mjs && node --check scripts/prepare-frontend.mjs && node --check desktop/workspace/replik_runtime.js && node --check desktop/orbit-live.js && node --check desktop/orbit-bridge.js && node --check desktop/orbit-engine2.js && node --check desktop/orbit-audio-worklet.js && node --check desktop/desktop-updater.js && node --test",
-    "prepare:engine2": "node scripts/prepare-engine2.mjs"
+    "prepare:engine2": "node scripts/prepare-engine2.mjs",
+    "prepare:engines": "node scripts/prepare-engine2.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
