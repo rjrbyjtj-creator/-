@@ -1,7 +1,16 @@
+[CmdletBinding()]
+param([string]$BootstrapPath)
+
 $ErrorActionPreference = "Stop"
 
-$bootstrap = Join-Path $PSScriptRoot "..\engine2\Start-Engine2.ps1"
-$bootstrap = [System.IO.Path]::GetFullPath($bootstrap)
+if ([string]::IsNullOrWhiteSpace($BootstrapPath)) {
+    $BootstrapPath = Join-Path $PSScriptRoot "..\engine2\Start-Engine2.ps1"
+}
+$bootstrap = [System.IO.Path]::GetFullPath($BootstrapPath)
+if (-not (Test-Path -LiteralPath $bootstrap)) {
+    throw "Packaged MARK LVIII bootstrap was not found: $bootstrap"
+}
+
 $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
 $sourceDir = Join-Path $tempRoot "REPLIK Engine2 Source With Spaces"
 $dataDir = Join-Path $tempRoot "REPLIK Engine2 Data With Spaces"
