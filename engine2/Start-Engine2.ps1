@@ -49,8 +49,19 @@ function Invoke-PythonCommand {
     )
 
     Write-InstallLog "START: $Label"
-    $output = & $Executable @Arguments 2>&1
-    $exitCode = $LASTEXITCODE
+    # Windows PowerShell 5.1 can promote native stderr output to a terminating
+    # NativeCommandError when ErrorActionPreference is Stop. pip legitimately
+    # writes warnings/progress to stderr, so keep native stderr merged for
+    # diagnostics and decide success from the actual process exit code.
+    $previousErrorActionPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $output = & $Executable @Arguments 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
 
     if ($null -ne $output) {
         foreach ($item in $output) {
@@ -113,6 +124,7 @@ function Find-PythonRuntime {
 
 try {
     New-Item -ItemType Directory -Force -Path $DataDir, $TargetDir | Out-Null
+    Set-Content -LiteralPath $InstallLogPath -Value "" -Encoding UTF8
     Write-InstallLog "===== MARK LVIII bootstrap started; revision $Revision ====="
     Write-InstallLog "Source: $SourceDir"
     Write-InstallLog "Data: $DataDir"
