@@ -38,8 +38,12 @@ Set-Content -LiteralPath (Join-Path $sourceDir "main.py") -Value $mainScript -En
 $env:PIP_NO_INDEX = "1"
 
 $quotedBootstrap = '"' + $bootstrap + '"'
-$quotedSource = '"' + $sourceDir + '"'
-$quotedData = '"' + $dataDir + '"'
+# Reproduce the exact extended-length path format Tauri can pass to Windows
+# PowerShell 5.1. The source/data folders also contain spaces, so this covers
+# both the historical "drive is null" regression and argument quoting.
+$extendedPathPrefix = '\\?\'
+$quotedSource = '"' + $extendedPathPrefix + $sourceDir + '"'
+$quotedData = '"' + $extendedPathPrefix + $dataDir + '"'
 $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $quotedBootstrap -SourceDir $quotedSource -DataDir $quotedData -Revision $revision"
 
 Write-Host "Starting MARK LVIII bootstrap against paths containing spaces."
