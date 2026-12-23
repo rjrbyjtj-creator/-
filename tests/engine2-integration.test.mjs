@@ -79,7 +79,7 @@ test("closing REPLIK shuts down the owned MARK process tree", async () => {
   assert.match(native, /taskkill/);
   assert.match(native, /\/T/);
   assert.match(main, /engine2::shutdown\(app\)/);
-  assert.match(script, /Wait-Process -Id/);
+  assert.match(script, /\$process\.WaitForExit\(\)/);
   assert.match(script, /Write-EngineStatus "failed"/);
 });
 
