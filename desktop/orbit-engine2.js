@@ -145,6 +145,22 @@
     }
   });
 
+  document.addEventListener("click", event => {
+    const orbitControl = event.target.closest("#skydiveBtn,#skydiveStopBtn");
+    if (!orbitControl) return;
+    window.setTimeout(async () => {
+      const hud = document.getElementById("skydiveHud");
+      if (!hud || hud.hidden) {
+        stopPolling();
+        return;
+      }
+      const status = await refreshStatus();
+      const activeStates = ["running", "starting", "preparing", "installing_python", "installing_dependencies"];
+      if (status && activeStates.includes(status.state)) startPolling();
+      else stopPolling();
+    }, 0);
+  });
+
   function attachButton() {
     const orbitButton = document.getElementById("skydiveBtn");
     if (!orbitButton || document.getElementById("replikEngine2Button")) return false;
