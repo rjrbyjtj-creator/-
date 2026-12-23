@@ -302,14 +302,29 @@ try {
     # reading ExitCode and avoids treating $null as a non-zero exit code.
     $process.WaitForExit()
     $process.Refresh()
-    $processExitCode = $process.ExitCode
-    Write-InstallLog "MARK GUI process exited; exit code $processExitCode."
-    if ($processExitCode -ne 0) {
-        $diagnostics = ""
-        if (Test-Path -LiteralPath $StderrPath) {
-            $diagnostics = (Get-Content -LiteralPath $StderrPath -Tail 16 -ErrorAction SilentlyContinue) -join " | "
+    $processExitCode = $null
+    try { $processExitCode = $process.ExitCode } catch {
+        Write-InstallLog "Could not read the GUI process exit code: $($_.Exception.Message)"
+    }
+    $diagnostics = ""
+    if (Test-Path -LiteralPath $StderrPath) {
+        $diagnostics = (Get-Content -LiteralPath $StderrPath -Tail 24 -ErrorAction SilentlyContinue) -join " | "
+    }
+    if ($null -eq $processExitCode) {
+        # Some Windows PowerShell 5.1 / pythonw.exe combinations do not expose
+        # an exit code through the Start-Process wrapper even after WaitForExit.
+        # An absent code is not itself a crash. Treat explicit Python fatal
+        # diagnostics as failure; the owned process has already ended.
+        Write-InstallLog "MARK GUI process exited; Windows did not expose an exit code through the process wrapper."
+        if ($diagnostics -match "(?i)Traceback \(most recent call last\)|Fatal Python error|ImportError:|ModuleNotFoundError:") {
+            throw "MARK با خطای Python بسته شد. $diagnostics"
         }
-        throw "MARK با کد خروج $processExitCode بسته شد. $diagnostics"
+    }
+    else {
+        Write-InstallLog "MARK GUI process exited; exit code $processExitCode."
+        if ([int]$processExitCode -ne 0) {
+            throw "MARK با کد خروج $processExitCode بسته شد. $diagnostics"
+        }
     }
     Write-EngineStatus "stopped" "پنجره MARK LVIII بسته شد."
     Write-InstallLog "MARK GUI closed normally."
