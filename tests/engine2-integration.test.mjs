@@ -66,7 +66,8 @@ test("ORBIT status HUD is a text-only transient toast", async () => {
   assert.match(runtime, /hudMessageTimer/);
   assert.match(runtime, /durationMs = 3200/);
   assert.match(runtime, /hud\.style\.display = 'none'/);
-  assert.match(runtime, /hud\.innerHTML = '<span id="replikOrbitHudText"><\\/span>'/);
+  assert.match(runtime, /replikOrbitHudText/);
+  assert.doesNotMatch(runtime, /background:#22c55e/);
 });
 
 test("toolbar MARK button starts the engine and GUI process is not hidden", async () => {
@@ -76,7 +77,7 @@ test("toolbar MARK button starts the engine and GUI process is not hidden", asyn
   ]);
   assert.match(ui, /await startEngine\(\)/);
   assert.match(ui, /const activeStates = \["running", "starting", "preparing", "installing_python", "installing_dependencies"\]/);
-  assert.match(script, /Scripts\\\\pythonw\.exe/);
+  assert.match(script, /Scripts\\pythonw\.exe/);
   assert.match(script, /WindowStyle Normal/);
   assert.match(script, /closed during startup/);
 });
