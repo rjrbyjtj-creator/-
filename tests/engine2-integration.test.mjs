@@ -61,6 +61,8 @@ test("MARK LVIII controls live inside the existing ORBIT floating HUD", async ()
   assert.match(ui, /replikEngine2Controls/);
   assert.doesNotMatch(ui, /position:fixed;z-index:99991/);
   assert.doesNotMatch(ui, /document\.body\.appendChild\(panel\)/);
+  assert.match(ui, /skydiveStopBtn/);
+  assert.match(ui, /refreshStatus\(\)/);
 });
 
 test("ORBIT notification toast is top-right and theme-aware", async () => {
