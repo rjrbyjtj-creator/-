@@ -79,7 +79,7 @@ test("toolbar MARK button starts the engine and GUI process is not hidden", asyn
   assert.match(ui, /const activeStates = \["running", "starting", "preparing", "installing_python", "installing_dependencies"\]/);
   assert.match(script, /Scripts\\pythonw\.exe/);
   assert.match(script, /WindowStyle Normal/);
-  assert.match(script, /closed during startup/);
+  assert.match(script, /MARK هنگام شروع بسته شد/);
   assert.match(script, /PIP_RETRIES = "5"/);
   assert.match(script, /ErrorActionPreference = "Continue"/);
   assert.match(script, /function Test-PythonRuntime/);
