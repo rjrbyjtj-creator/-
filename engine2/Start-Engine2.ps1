@@ -101,23 +101,41 @@ function Write-EngineStatus {
     Move-Item -LiteralPath $tempPath -Destination $StatusPath -Force
 }
 
+function Test-PythonRuntime {
+    param(
+        [string]$Executable,
+        [string[]]$Prefix = @()
+    )
+    $previousErrorActionPreference = $ErrorActionPreference
+    try {
+        # A py launcher can write to stderr when one requested minor version is
+        # absent. That is an expected probe miss, not a bootstrap failure.
+        $ErrorActionPreference = "Continue"
+        $null = & $Executable @Prefix -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] <= (3,13) else 1)" 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    catch {
+        $exitCode = 1
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+    return ($exitCode -eq 0)
+}
+
 function Find-PythonRuntime {
     $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue
     if ($launcher) {
         foreach ($version in @("-3.12", "-3.11", "-3.13")) {
-            & $launcher.Source $version -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] <= (3,13) else 1)" *> $null
-            if ($LASTEXITCODE -eq 0) {
+            if (Test-PythonRuntime -Executable $launcher.Source -Prefix @($version)) {
                 return @{ Executable = $launcher.Source; Prefix = @($version) }
             }
         }
     }
 
     $python = Get-Command "python.exe" -ErrorAction SilentlyContinue
-    if ($python) {
-        & $python.Source -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] <= (3,13) else 1)" *> $null
-        if ($LASTEXITCODE -eq 0) {
-            return @{ Executable = $python.Source; Prefix = @() }
-        }
+    if ($python -and (Test-PythonRuntime -Executable $python.Source)) {
+        return @{ Executable = $python.Source; Prefix = @() }
     }
     return $null
 }
@@ -154,8 +172,18 @@ try {
         if (-not $winget) {
             throw "Python 3.11 تا 3.13 پیدا نشد و winget نیز در دسترس نیست. Python 3.12 را نصب کن و دوباره موتور دوم را اجرا کن."
         }
-        & $winget.Source install --exact --id Python.Python.3.12 --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements
-        $wingetExitCode = $LASTEXITCODE
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            $wingetOutput = & $winget.Source install --exact --id Python.Python.3.12 --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements 2>&1
+            $wingetExitCode = $LASTEXITCODE
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
+        if ($null -ne $wingetOutput) {
+            foreach ($line in $wingetOutput) { Write-InstallLog ([string]$line) }
+        }
         Write-InstallLog "winget Python installer exit code: $wingetExitCode"
         if ($wingetExitCode -ne 0) {
             throw "نصب Python 3.12 با winget ناموفق بود. کد خطا: $wingetExitCode"
