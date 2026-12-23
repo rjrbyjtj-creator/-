@@ -267,7 +267,7 @@ try {
         Write-InstallLog "A supported Python runtime was not found; trying winget."
         $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
         if (-not $winget) {
-            throw "Python 3.11 تا 3.13 پیدا نشد و winget نیز در دسترس نیست. Python 3.12 را نصب کن و دوباره موتور دوم را اجرا کن."
+            throw "Python 3.11 تا 3.13 پیدا نشد و winget نیز در دسترس نیست. Python 3.12 را نصب کن و دوباره همان موتور را اجرا کن."
         }
         $previousErrorActionPreference = $ErrorActionPreference
         try {
@@ -310,7 +310,7 @@ try {
 
     $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $VenvPython) -or -not (Test-PythonRuntime -Executable $VenvPython)) {
-        Write-EngineStatus "installing_dependencies" "در حال ساخت محیط مستقل Python برای موتور دوم…"
+        Write-EngineStatus "installing_dependencies" "در حال ساخت محیط مستقل Python برای موتور $EngineId…"
         if (Test-Path -LiteralPath $VenvDir) {
             Remove-Item -LiteralPath $VenvDir -Recurse -Force
         }
@@ -329,7 +329,7 @@ try {
         $installedRevision = (Get-Content -LiteralPath $MarkerPath -Raw).Trim()
     }
     if ($installedRevision -ne $Revision) {
-        Write-EngineStatus "installing_dependencies" "در حال نصب وابستگی‌های MARK LVIII؛ این مرحله در نصب یا به‌روزرسانی انجام می‌شود…"
+        Write-EngineStatus "installing_dependencies" "در حال نصب وابستگی‌های مستقل MARK LVIII برای موتور $EngineId…"
 
         # Upgrading pip is helpful but must not block setup when package-index
         # access is temporarily unavailable; the bundled pip can still install
