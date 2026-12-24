@@ -2517,11 +2517,11 @@
         renderReplikMessage('user', prompt);
         composerInput.value = '';
         composerInput.style.height = 'auto';
+        syncComposerPrimaryAction();
         mainArea.classList.remove('is-empty-chat');
         emptyHero.hidden = true;
         chatThread.hidden = false;
-        sendIconWave.hidden = true;
-        sendIconArrow.hidden = false;
+        syncComposerPrimaryAction();
         const pending = document.createElement('div');
         pending.className = 'msg-assistant';
         pending.textContent = 'در حال دریافت پاسخ از REPLIK…';
@@ -2593,8 +2593,7 @@
         } finally {
           replikBusy = false;
           el('sendBtn').disabled = false;
-          sendIconWave.hidden = false;
-          sendIconArrow.hidden = true;
+          syncComposerPrimaryAction();
           composerInput.focus();
         }
       }
