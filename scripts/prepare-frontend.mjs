@@ -41,10 +41,7 @@ async function rewriteDirectory(directory) {
     }
     if (item.name === "auth.html") {
       // The desktop launcher opens auth.html; its "home" action must return to the chat workspace.
-      content = content.replace(
-        /(<a\\b(?=[^>]*\\bclass=["'][^"']*\\bback-home-link\\b[^"']*["'])[^>]*\\bhref=["'])\\/(["'])/i,
-        "$1/ai/$2",
-      );
+      content = content.replace('<a class="back-home-link" href="/">', '<a class="back-home-link" href="/ai/">');
     }
     if (item.name.endsWith(".html")) {
       // Register the bridge before deferred application scripts.
@@ -131,7 +128,7 @@ if (!desktopAuthPage.includes('id="replik-auth-codex-design"') ||
     !desktopAuthPage.includes('id="panel-register" class="form-core panel-anim" hidden')) {
   throw new Error("صفحه ورود با طراحی جدید REPLIK در بسته دسکتاپ کامل نیست.");
 }
-if (!/<a\\b(?=[^>]*\\bclass=["'][^"']*\\bback-home-link\\b)[^>]*\\bhref=["']\\/ai\\/["']/i.test(desktopAuthPage)) {
+if (!desktopAuthPage.includes('<a class="back-home-link" href="/ai/">')) {
   throw new Error("پیوند بازگشت از صفحه ورود باید به فضای گفت‌وگوی دسکتاپ برگردد.");
 }
 for (const requiredScript of ["/orbit-bridge.js", "/desktop-updater.js", "/mark-embedded.js"]) {
