@@ -363,7 +363,7 @@ test("REPLIK desktop metadata and CI keeps pull-request installers disabled", as
   assert.ok(tauri.includes('"version": "0.4.9"'));
   assert.ok(!workflow.includes("build-preview:"));
   assert.ok(!workflow.includes("replik-desktop-windows-preview"));
-  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')"));
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || startsWith(github.ref, 'refs/tags/v')"));
 });
 
 test("custom model settings can run an authenticated backend connection check", async () => {
@@ -440,5 +440,5 @@ test("pull request validation never builds preview installers", async () => {
   assert.ok(!workflow.includes("build-preview:"));
   assert.ok(!workflow.includes("Build unsigned Windows preview installers"));
   assert.ok(!workflow.includes("replik-desktop-windows-preview"));
-  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')"));
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || startsWith(github.ref, 'refs/tags/v')"));
 });
