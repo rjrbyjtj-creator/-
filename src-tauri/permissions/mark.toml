@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-mark-controls"
+description = "Allows starting, checking and stopping the single local MARK LVIII application."
+commands.allow = ["mark_start", "mark_status", "mark_stop"]

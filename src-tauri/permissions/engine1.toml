@@ -1,4 +1,0 @@
-[[permission]]
-identifier = "allow-engine1-controls"
-description = "Allows the user to start, inspect and stop the separate first MARK LVIII desktop engine."
-commands.allow = ["engine1_start", "engine1_status", "engine1_stop"]

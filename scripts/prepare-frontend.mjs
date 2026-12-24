@@ -9,7 +9,6 @@ const source = path.join(root, "frontend-source");
 const dist = path.join(root, "dist");
 const updaterSource = path.join(root, "desktop", "desktop-updater.js");
 const orbitBridgeSource = path.join(root, "desktop", "orbit-bridge.js");
-const orbitEngine2Source = path.join(root, "desktop", "orbit-engine2.js");
 
 try { await readdir(source); } catch {
   throw new Error("پوشه frontend-source پیدا نشد. مخزن رابط کاربری REPLIK را در این مسیر دریافت کنید.");
@@ -62,7 +61,6 @@ const launcher = [
 await writeFile(path.join(dist, "index.html"), launcher, "utf8");
 await writeFile(path.join(dist, "desktop-updater.js"), await readFile(updaterSource, "utf8"), "utf8");
 await writeFile(path.join(dist, "orbit-bridge.js"), await readFile(orbitBridgeSource, "utf8"), "utf8");
-await writeFile(path.join(dist, "orbit-engine2.js"), await readFile(orbitEngine2Source, "utf8"), "utf8");
 await cp(path.join(root, "desktop", "orbit-audio-worklet.js"), path.join(dist, "orbit-audio-worklet.js"));
 await cp(path.join(root, "desktop", "orbit-overlay.html"), path.join(dist, "orbit-overlay.html"));
 
@@ -85,6 +83,27 @@ const designParts = await Promise.all(
 );
 const submittedDesign = brotliDecompressSync(Buffer.concat(designParts)).toString("utf8");
 let windowsWorkspaceContent = submittedDesign;
+const orbitSettingsLabel = "ORBIT Desktop Control";
+const orbitSettingsIndex = windowsWorkspaceContent.indexOf(orbitSettingsLabel);
+if (orbitSettingsIndex >= 0) {
+  const cardStart = windowsWorkspaceContent.lastIndexOf('<div class="setting-row"', orbitSettingsIndex);
+  const messageMarker = "Mouse control remains off until you enable it here.</div>";
+  const messageIndex = windowsWorkspaceContent.indexOf(messageMarker, orbitSettingsIndex);
+  if (cardStart < 0 || messageIndex < 0) throw new Error("Could not safely remove the legacy ORBIT permission panel.");
+  const cardClose = windowsWorkspaceContent.indexOf("</div>", messageIndex + messageMarker.length);
+  if (cardClose < 0) throw new Error("Legacy ORBIT permission panel has no closing wrapper.");
+  windowsWorkspaceContent = windowsWorkspaceContent.slice(0, cardStart) + windowsWorkspaceContent.slice(cardClose + 6);
+}
+const orbitPermissionJs = windowsWorkspaceContent.indexOf("// ORBIT native controls are available only in the signed desktop runtime.");
+if (orbitPermissionJs >= 0) {
+  const orbitPermissionJsEnd = windowsWorkspaceContent.indexOf("// Bind dynamic controls inside modal", orbitPermissionJs);
+  if (orbitPermissionJsEnd < 0) throw new Error("Could not safely remove legacy ORBIT permission handlers.");
+  windowsWorkspaceContent = windowsWorkspaceContent.slice(0, orbitPermissionJs) + windowsWorkspaceContent.slice(orbitPermissionJsEnd);
+}
+if (windowsWorkspaceContent.includes("ORBIT Desktop Control") || windowsWorkspaceContent.includes("orbitStartBtn")) {
+  throw new Error("Legacy ORBIT permission controls remain in the packaged workspace.");
+}
+
 // Keep the packaged desktop HTML in sync with the maintained workspace source.
 // The Windows build starts from the compressed submitted design, not the checked-in
 // replik_workspace.html, so apply the profile-menu visibility/accessibility fix here too.
@@ -94,23 +113,6 @@ const profileMenuStyles = `<style id="replik-profile-menu-fix">
 .profile-popover.open{max-height:min(520px,calc(100vh - 120px))!important;opacity:1!important;pointer-events:auto!important;transform:translateY(0)!important}
 #openSettingsProfile{position:relative;z-index:46;pointer-events:auto}
 </style>`;
-const orbitSettingsStyles = `<style id="replik-orbit-settings-styles">
-.orbit-settings-card{width:100%;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:15px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-surface)}
-.orbit-settings-card .setting-desc{line-height:1.65;max-width:760px}
-.orbit-settings-card .setting-label{font-size:13px;font-weight:650}
-.orbit-settings-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
-.orbit-settings-actions .connector-btn{min-height:36px;padding:8px 11px;border-radius:9px;text-align:center;white-space:normal}
-.orbit-settings-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.orbit-screen-preview{width:100%;max-height:210px;object-fit:contain;background:#08090b;border:1px solid var(--border-subtle);border-radius:10px}
-#orbitVoiceWakeBtn[aria-pressed="true"]{border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.13);color:#6ee7b7}
-@media(max-width:620px){.orbit-settings-actions{grid-template-columns:1fr}.orbit-settings-card{padding:12px}}
-</style>`;
-if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-profile-menu-fix')) {
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, profileMenuStyles + "</head>");
-}
-if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-settings-styles')) {
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, orbitSettingsStyles + "</head>");
-}
 const modelDropdownThemeStyles = `<style id="replik-model-dropdown-theme-fix">
 #modelDropdown[hidden]{display:none!important}
 html.light #modelDropdown{background:#fff!important;color:#111827!important;border-color:#cbd5e1!important;box-shadow:0 14px 36px rgba(15,23,42,.16)!important}

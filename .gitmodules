@@ -1,3 +1,3 @@
-[submodule "engine2/Mark-LVIII"]
-	path = engine2/Mark-LVIII
+[submodule "mark/Mark-LVIII"]
+	path = mark/Mark-LVIII
 	url = https://github.com/FatihMakes/Mark-LVIII.git

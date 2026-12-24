@@ -66,13 +66,11 @@
     },
     clickPrimary() { return invoke("orbit_pointer_click"); },
     stopAll() { return invoke("orbit_stop_all"); },
-    engine1Start() { return invoke("engine1_start"); },
-    engine1Status() { return invoke("engine1_status"); },
-    engine1Stop() { return invoke("engine1_stop"); },
-    engine2Start() { return invoke("engine2_start"); },
-    engine2Status() { return invoke("engine2_status"); },
-    engine2Stop() { return invoke("engine2_stop"); },
+    markStart() { return invoke("mark_start"); },
+    markStatus() { return invoke("mark_status"); },
+    markStop() { return invoke("mark_stop"); },
   });
+
   Object.defineProperty(window, "REPLIK_ORBIT", {
     value: api, configurable: false, enumerable: false, writable: false,
   });

@@ -8,10 +8,10 @@ use std::{
 };
 use tauri::{AppHandle, Manager, State};
 
-const ENGINE1_REVISION: &str = "87ae1c6c50acbbee19020fe646b0f04512a70635";
+const MARK_REVISION: &str = "87ae1c6c50acbbee19020fe646b0f04512a70635";
 
 #[derive(Default)]
-pub struct Engine1State {
+pub struct MarkState {
     runtime: Mutex<Runtime>,
 }
 
@@ -22,7 +22,7 @@ struct Runtime {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Engine1Status {
+pub struct MarkStatus {
     pub state: String,
     pub message: String,
     pub pid: Option<u32>,
@@ -39,23 +39,23 @@ fn timestamp() -> String {
 }
 
 fn status_path(data_dir: &Path) -> PathBuf {
-    data_dir.join("engine1-status.json")
+    data_dir.join("mark-status.json")
 }
 
-fn write_status(data_dir: &Path, status: &Engine1Status) -> Result<(), String> {
-    fs::create_dir_all(data_dir).map_err(|error| format!("ساخت پوشه موتور اول ناموفق بود: {error}"))?;
+fn write_status(data_dir: &Path, status: &MarkStatus) -> Result<(), String> {
+    fs::create_dir_all(data_dir).map_err(|error| format!("ساخت پوشه MARK LVIII ناموفق بود: {error}"))?;
     let path = status_path(data_dir);
     let temp = path.with_extension("json.tmp");
     let encoded = serde_json::to_vec_pretty(status).map_err(|error| error.to_string())?;
-    fs::write(&temp, encoded).map_err(|error| format!("ذخیره وضعیت موتور اول ناموفق بود: {error}"))?;
+    fs::write(&temp, encoded).map_err(|error| format!("ذخیره وضعیت MARK LVIII ناموفق بود: {error}"))?;
     fs::rename(&temp, &path).or_else(|_| {
         let _ = fs::remove_file(&path);
         fs::rename(&temp, &path)
-    }).map_err(|error| format!("ثبت وضعیت موتور اول ناموفق بود: {error}"))?;
+    }).map_err(|error| format!("ثبت وضعیت MARK LVIII ناموفق بود: {error}"))?;
     Ok(())
 }
 
-fn read_status(data_dir: &Path) -> Option<Engine1Status> {
+fn read_status(data_dir: &Path) -> Option<MarkStatus> {
     let bytes = fs::read(status_path(data_dir)).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
@@ -68,7 +68,7 @@ fn is_bootstrap_state(state: &str) -> bool {
 }
 
 fn recent_launcher_log(data_dir: &Path) -> Option<String> {
-    for name in ["engine1-install.log", "engine1-launch.log"] {
+    for name in ["mark-install.log", "mark-launch.log"] {
         let content = match fs::read_to_string(data_dir.join(name)) {
             Ok(content) => content,
             Err(_) => continue,
@@ -92,12 +92,12 @@ fn recent_launcher_log(data_dir: &Path) -> Option<String> {
     None
 }
 
-fn make_status(state: &str, message: &str, pid: Option<u32>) -> Engine1Status {
-    Engine1Status {
+fn make_status(state: &str, message: &str, pid: Option<u32>) -> MarkStatus {
+    MarkStatus {
         state: state.to_string(),
         message: message.to_string(),
         pid,
-        revision: ENGINE1_REVISION.to_string(),
+        revision: MARK_REVISION.to_string(),
         updated_at: timestamp(),
     }
 }
@@ -123,7 +123,7 @@ fn terminate_process_tree(child: &mut Child) {
 }
 
 #[tauri::command]
-pub fn engine1_start(app: AppHandle, state: State<'_, Engine1State>) -> Result<Engine1Status, String> {
+pub fn mark_start(app: AppHandle, state: State<'_, MarkState>) -> Result<MarkStatus, String> {
     #[cfg(not(target_os = "windows"))]
     {
         let _ = app;
@@ -134,16 +134,16 @@ pub fn engine1_start(app: AppHandle, state: State<'_, Engine1State>) -> Result<E
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        let mut runtime = state.runtime.lock().map_err(|_| "قفل موتور اول در دسترس نیست.".to_string())?;
+        let mut runtime = state.runtime.lock().map_err(|_| "قفل MARK LVIII در دسترس نیست.".to_string())?;
         let already_running = match runtime.child.as_mut() {
-            Some(child) => child.try_wait().map_err(|error| format!("بررسی وضعیت موتور اول ناموفق بود: {error}"))?.is_none(),
+            Some(child) => child.try_wait().map_err(|error| format!("بررسی وضعیت MARK LVIII ناموفق بود: {error}"))?.is_none(),
             None => false,
         };
         if already_running {
             if let Some(dir) = runtime.data_dir.as_deref() {
                 return Ok(read_status(dir).unwrap_or_else(|| make_status(
                     "starting",
-                    "موتور اول در حال راه‌اندازی است.",
+                    "MARK LVIII در حال راه‌اندازی است.",
                     runtime.child.as_ref().map(Child::id),
                 )));
             }
@@ -151,23 +151,23 @@ pub fn engine1_start(app: AppHandle, state: State<'_, Engine1State>) -> Result<E
         runtime.child.take();
 
         let resource_dir = app.path().resource_dir().map_err(|error| format!("مسیر منابع برنامه پیدا نشد: {error}"))?;
-        let source_dir = resource_dir.join("engine1").join("Mark-LVIII");
-        let script = resource_dir.join("engine1").join("Start-Engine1.ps1");
+        let source_dir = resource_dir.join("mark").join("Mark-LVIII");
+        let script = resource_dir.join("mark").join("Start-Mark.ps1");
         if !source_dir.join("main.py").is_file() || !script.is_file() {
-            return Err("فایل‌های موتور اول داخل بسته دسکتاپ پیدا نشدند. نصب‌کننده REPLIK را به نسخه جدید به‌روزرسانی کن.".into());
+            return Err("فایل‌های MARK LVIII داخل بسته دسکتاپ پیدا نشدند. نصب‌کننده REPLIK را به نسخه جدید به‌روزرسانی کن.".into());
         }
 
         let data_dir = app.path().app_local_data_dir()
             .map_err(|error| format!("مسیر داده‌های محلی REPLIK پیدا نشد: {error}"))?
-            .join("engine1");
-        fs::create_dir_all(&data_dir).map_err(|error| format!("ساخت پوشه داده موتور اول ناموفق بود: {error}"))?;
+            .join("mark");
+        fs::create_dir_all(&data_dir).map_err(|error| format!("ساخت پوشه داده MARK LVIII ناموفق بود: {error}"))?;
 
-        let log_path = data_dir.join("engine1-launch.log");
+        let log_path = data_dir.join("mark-launch.log");
         // Each attempt gets a clean diagnostic log so stale errors cannot
         // obscure the current launch failure.
-        let _ = fs::write(data_dir.join("engine1-install.log"), "");
+        let _ = fs::write(data_dir.join("mark-install.log"), "");
         let log = OpenOptions::new().create(true).truncate(true).write(true).open(&log_path)
-            .map_err(|error| format!("فایل گزارش موتور اول باز نشد: {error}"))?;
+            .map_err(|error| format!("فایل گزارش MARK LVIII باز نشد: {error}"))?;
         let log_err = log.try_clone().map_err(|error| error.to_string())?;
 
         let mut command = Command::new("powershell.exe");
@@ -176,8 +176,8 @@ pub fn engine1_start(app: AppHandle, state: State<'_, Engine1State>) -> Result<E
             .arg(&script)
             .arg("-SourceDir").arg(&source_dir)
             .arg("-DataDir").arg(&data_dir)
-            .arg("-Revision").arg(ENGINE1_REVISION)
-            .arg("-EngineId").arg("1")
+            .arg("-Revision").arg(MARK_REVISION)
+            .arg("-EngineId").arg("MARK")
             .creation_flags(0x08000000)
             .stdin(Stdio::null())
             .stdout(Stdio::from(log))
@@ -186,13 +186,13 @@ pub fn engine1_start(app: AppHandle, state: State<'_, Engine1State>) -> Result<E
         // Persist the initial state before spawning PowerShell. Writing it
         // afterwards can overwrite the installer's first "preparing" or
         // "installing_dependencies" update when the child starts quickly.
-        let starting_message = "موتور اول راه‌اندازی شد. در اجرای اول وابستگی‌ها نصب می‌شوند و سپس پنجره مستقل آن باز می‌شود.";
+        let starting_message = "MARK LVIII راه‌اندازی شد. در اجرای اول وابستگی‌ها نصب می‌شوند و سپس پنجره مستقل آن باز می‌شود.";
         write_status(&data_dir, &make_status("starting", starting_message, None))?;
 
         let child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
-                let message = format!("اجرای راه‌انداز موتور اول ناموفق بود: {error}");
+                let message = format!("اجرای راه‌انداز MARK LVIII ناموفق بود: {error}");
                 let _ = write_status(&data_dir, &make_status("failed", &message, None));
                 return Err(message);
             }
@@ -205,10 +205,10 @@ pub fn engine1_start(app: AppHandle, state: State<'_, Engine1State>) -> Result<E
 }
 
 #[tauri::command]
-pub fn engine1_status(state: State<'_, Engine1State>) -> Result<Engine1Status, String> {
-    let mut runtime = state.runtime.lock().map_err(|_| "قفل موتور اول در دسترس نیست.".to_string())?;
+pub fn mark_status(state: State<'_, MarkState>) -> Result<MarkStatus, String> {
+    let mut runtime = state.runtime.lock().map_err(|_| "قفل MARK LVIII در دسترس نیست.".to_string())?;
     let exit_status = match runtime.child.as_mut() {
-        Some(child) => child.try_wait().map_err(|error| format!("خواندن وضعیت موتور اول ناموفق بود: {error}"))?,
+        Some(child) => child.try_wait().map_err(|error| format!("خواندن وضعیت MARK LVIII ناموفق بود: {error}"))?,
         None => None,
     };
 
@@ -216,7 +216,7 @@ pub fn engine1_status(state: State<'_, Engine1State>) -> Result<Engine1Status, S
         if let Some(dir) = runtime.data_dir.as_deref() {
             return Ok(read_status(dir).unwrap_or_else(|| make_status(
                 "starting",
-                "موتور اول در حال آماده‌سازی است.",
+                "MARK LVIII در حال آماده‌سازی است.",
                 runtime.child.as_ref().map(Child::id),
             )));
         }
@@ -241,11 +241,11 @@ pub fn engine1_status(state: State<'_, Engine1State>) -> Result<Engine1Status, S
                     if !exit_status.success() || was_bootstrapping {
                         status.state = "failed".into();
                         status.message = format!(
-                            "راه‌انداز موتور اول پیش از تکمیل اجرا متوقف شد (کد خروج {exit_code}).{diagnostics}"
+                            "راه‌انداز MARK LVIII پیش از تکمیل اجرا متوقف شد (کد خروج {exit_code}).{diagnostics}"
                         );
                     } else {
                         status.state = "stopped".into();
-                        status.message = "فرایند موتور اول متوقف شده است.".into();
+                        status.message = "فرایند MARK LVIII متوقف شده است.".into();
                     }
                     status.pid = None;
                     status.updated_at = timestamp();
@@ -255,11 +255,11 @@ pub fn engine1_status(state: State<'_, Engine1State>) -> Result<Engine1Status, S
             }
 
             let diagnostics = recent_launcher_log(dir).unwrap_or_else(|| {
-                "فایل وضعیت ساخته نشد؛ گزارش engine1-launch.log را بررسی کن.".to_string()
+                "فایل وضعیت ساخته نشد؛ گزارش mark-launch.log را بررسی کن.".to_string()
             });
             return Ok(make_status(
                 "failed",
-                &format!("راه‌انداز موتور اول بدون ثبت وضعیت پایان یافت. {diagnostics}"),
+                &format!("راه‌انداز MARK LVIII بدون ثبت وضعیت پایان یافت. {diagnostics}"),
                 None,
             ));
         }
@@ -268,36 +268,36 @@ pub fn engine1_status(state: State<'_, Engine1State>) -> Result<Engine1Status, S
     if let Some(dir) = runtime.data_dir.as_deref() {
         return Ok(read_status(dir).unwrap_or_else(|| make_status(
             "not_installed",
-            "موتور اول هنوز اجرا نشده است.",
+            "MARK LVIII هنوز اجرا نشده است.",
             None,
         )));
     }
 
-    Ok(make_status("not_installed", "موتور اول هنوز اجرا نشده است.", None))
+    Ok(make_status("not_installed", "MARK LVIII هنوز اجرا نشده است.", None))
 }
 
 #[tauri::command]
-pub fn engine1_stop(state: State<'_, Engine1State>) -> Result<Engine1Status, String> {
-    let mut runtime = state.runtime.lock().map_err(|_| "قفل موتور اول در دسترس نیست.".to_string())?;
+pub fn mark_stop(state: State<'_, MarkState>) -> Result<MarkStatus, String> {
+    let mut runtime = state.runtime.lock().map_err(|_| "قفل MARK LVIII در دسترس نیست.".to_string())?;
     if let Some(mut child) = runtime.child.take() {
         terminate_process_tree(&mut child);
     }
     if let Some(dir) = runtime.data_dir.as_deref() {
-        let status = make_status("stopped", "موتور اول متوقف شد.", None);
+        let status = make_status("stopped", "MARK LVIII متوقف شد.", None);
         write_status(dir, &status)?;
         return Ok(status);
     }
-    Ok(make_status("stopped", "موتور اول متوقف است.", None))
+    Ok(make_status("stopped", "MARK LVIII متوقف است.", None))
 }
 
 pub fn shutdown(app: &AppHandle) {
-    if let Some(state) = app.try_state::<Engine1State>() {
+    if let Some(state) = app.try_state::<MarkState>() {
         if let Ok(mut runtime) = state.runtime.lock() {
             if let Some(mut child) = runtime.child.take() {
                 terminate_process_tree(&mut child);
             }
             if let Some(dir) = runtime.data_dir.as_deref() {
-                let status = make_status("stopped", "REPLIK بسته شد و موتور اول نیز متوقف شد.", None);
+                let status = make_status("stopped", "REPLIK بسته شد و MARK LVIII نیز متوقف شد.", None);
                 let _ = write_status(dir, &status);
             }
         }

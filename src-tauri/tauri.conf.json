@@ -40,11 +40,10 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "shortDescription": "نسخه دسکتاپ REPLIK با دستیار ORBIT",
+    "shortDescription": "نسخه دسکتاپ REPLIK با backend اصلی MARK LVIII",
     "category": "Education",
     "resources": {
-      "../engine1-package/": "engine1/",
-      "../engine2-package/": "engine2/"
+      "../mark-package/": "mark/"
     }
   },
   "plugins": {
