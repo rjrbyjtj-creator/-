@@ -2,13 +2,11 @@
 param(
     [Parameter(Mandatory = $true)][string]$SourceDir,
     [Parameter(Mandatory = $true)][string]$DataDir,
-    [Parameter(Mandatory = $true)][string]$Revision,
-    [Parameter(Mandatory = $true)][ValidateSet("1", "2")][string]$EngineId
+    [Parameter(Mandatory = $true)][string]$Revision
 )
 
 $ErrorActionPreference = "Stop"
 
-if ($EngineId -notin @("1", "2")) { throw "EngineId must be 1 or 2." }
 
 # Rust/Tauri may provide Windows paths with the extended-length \\?\ prefix.
 # Windows PowerShell 5.1's FileSystem provider can fail to resolve these paths
@@ -30,11 +28,11 @@ $SourceDir = ConvertTo-LegacyPowerShellPath -Path $SourceDir
 $DataDir = ConvertTo-LegacyPowerShellPath -Path $DataDir
 $TargetDir = Join-Path $DataDir "Mark-LVIII"
 $VenvDir = Join-Path $DataDir ".venv"
-$EnginePrefix = "engine$EngineId"
+$EnginePrefix = "mark"
 $StatusPath = Join-Path $DataDir "$EnginePrefix-status.json"
 $MarkerPath = Join-Path $DataDir "installed-revision.txt"
-$StdoutPath = Join-Path $DataDir "$EnginePrefix-mark-stdout.log"
-$StderrPath = Join-Path $DataDir "$EnginePrefix-mark-stderr.log"
+$StdoutPath = Join-Path $DataDir "$EnginePrefix-stdout.log"
+$StderrPath = Join-Path $DataDir "$EnginePrefix-stderr.log"
 $InstallLogPath = Join-Path $DataDir "$EnginePrefix-install.log"
 
 function Write-InstallLog {
@@ -243,10 +241,10 @@ try {
     Write-InstallLog "===== MARK LVIII bootstrap started; revision $Revision ====="
     Write-InstallLog "Source: $SourceDir"
     Write-InstallLog "Data: $DataDir"
-    Write-EngineStatus "preparing" "در حال آماده‌سازی فایل‌های مستقل MARK LVIII برای موتور $EngineId…"
+    Write-EngineStatus "preparing" "در حال آماده‌سازی فایل‌های مستقل MARK LVIII برای MARK…"
 
-    if (-not (Test-Path -LiteralPath (Join-Path $SourceDir "main.py"))) {
-        throw "سورس MARK LVIII در بسته نصب پیدا نشد."
+    if (-not (Test-Path -LiteralPath (Join-Path $SourceDir "main.py")) -or -not (Test-Path -LiteralPath (Join-Path $SourceDir "mark_host.py"))) {
+        throw "فایل‌های MARK برای اجرای تعبیه‌شده پیدا نشدند."
     }
 
     # Copy the pinned source into a writable user-data directory.
@@ -263,7 +261,7 @@ try {
 
     $pythonRuntime = Find-PythonRuntime
     if (-not $pythonRuntime) {
-        Write-EngineStatus "installing_python" "برای اجرای موتور $EngineId، Python 3.12 نصب می‌شود…"
+        Write-EngineStatus "installing_python" "برای اجرای MARK، Python 3.12 نصب می‌شود…"
         Write-InstallLog "A supported Python runtime was not found; trying winget."
         $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
         if (-not $winget) {
@@ -317,7 +315,7 @@ try {
 
     $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $VenvPython) -or -not (Test-PythonRuntime -Executable $VenvPython)) {
-        Write-EngineStatus "installing_dependencies" "در حال ساخت محیط مستقل Python برای موتور $EngineId…"
+        Write-EngineStatus "installing_dependencies" "در حال ساخت محیط مستقل Python برای MARK…"
         if (Test-Path -LiteralPath $VenvDir) {
             Remove-Item -LiteralPath $VenvDir -Recurse -Force
         }
@@ -327,7 +325,7 @@ try {
         $venvArguments += @("-m", "venv", $VenvDir)
         $null = Invoke-PythonCommand -Label "Create isolated Python environment" -Executable $pythonRuntime.Executable -Arguments $venvArguments
         if (-not (Test-Path -LiteralPath $VenvPython)) {
-            throw "ساخت محیط Python موتور $EngineId انجام نشد؛ فایل python.exe محیط مجازی پیدا نشد."
+            throw "ساخت محیط Python MARK انجام نشد؛ فایل python.exe محیط مجازی پیدا نشد."
         }
     }
 
@@ -336,7 +334,7 @@ try {
         $installedRevision = (Get-Content -LiteralPath $MarkerPath -Raw).Trim()
     }
     if ($installedRevision -ne $Revision) {
-        Write-EngineStatus "installing_dependencies" "در حال نصب وابستگی‌های مستقل MARK LVIII برای موتور $EngineId…"
+        Write-EngineStatus "installing_dependencies" "در حال نصب وابستگی‌های مستقل MARK LVIII برای MARK…"
 
         # Upgrading pip is helpful but must not block setup when package-index
         # access is temporarily unavailable; the bundled pip can still install
@@ -364,11 +362,11 @@ try {
     $VenvPythonW = Join-Path $VenvDir "Scripts\pythonw.exe"
     if (Test-Path -LiteralPath $VenvPythonW) {
         # pythonw is a GUI-subsystem executable: PyQt6 remains visible and no console flashes.
-        $process = Start-Process -FilePath $VenvPythonW -ArgumentList @("main.py") -WorkingDirectory $TargetDir -PassThru -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
+        $process = Start-Process -FilePath $VenvPythonW -ArgumentList @("mark_host.py") -WorkingDirectory $TargetDir -PassThru -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
     }
     else {
         # Fallback for unusual Python distributions. Keep the application window visible.
-        $process = Start-Process -FilePath $VenvPython -ArgumentList @("main.py") -WorkingDirectory $TargetDir -PassThru -WindowStyle Normal -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
+        $process = Start-Process -FilePath $VenvPython -ArgumentList @("mark_host.py") -WorkingDirectory $TargetDir -PassThru -WindowStyle Hidden -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
     }
 
     # Give Qt and the first imports time to initialise before deciding that the
@@ -384,7 +382,7 @@ try {
         throw "MARK هنگام شروع بسته شد (کد خروج $($process.ExitCode)). $diagnostics"
     }
 
-    Write-EngineStatus "running" "پنجره مستقل MARK LVIII باز شد و در حال اجراست." $process.Id
+    Write-EngineStatus "running" "MARK درون محیط REPLIK اجرا شد؛ پنجره جداگانه‌ای باز نمی‌شود." $process.Id
     Write-InstallLog "MARK GUI process started; PID $($process.Id)."
     # Wait on the same .NET Process handle returned by Start-Process. In
     # Windows PowerShell 5.1, Wait-Process can leave the original wrapper's
@@ -417,7 +415,7 @@ try {
             throw "MARK با کد خروج $processExitCode بسته شد. $diagnostics"
         }
     }
-    Write-EngineStatus "stopped" "پنجره MARK LVIII بسته شد."
+    Write-EngineStatus "stopped" "MARK متوقف شد."
     Write-InstallLog "MARK GUI closed normally."
 }
 catch {
@@ -427,6 +425,6 @@ catch {
     if ($details -and $message -notlike "*$details*") {
         $message = "$message | گزارش نصب: $details"
     }
-    try { Write-EngineStatus "failed" "راه‌اندازی موتور $EngineId ناموفق بود: $message" } catch {}
+    try { Write-EngineStatus "failed" "راه‌اندازی MARK ناموفق بود: $message" } catch {}
     exit 1
 }

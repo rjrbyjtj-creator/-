@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-mark-controls"
+description = "Allows starting, checking, stopping, and positioning the single embedded MARK LVIII runtime."
+commands.allow = ["mark_start", "mark_status", "mark_stop", "mark_set_bounds"]
