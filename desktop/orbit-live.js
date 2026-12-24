@@ -55,8 +55,9 @@ async function refresh() {
     $("orbitLiveListen").textContent = listening ? "توقف شنیدن" : "شروع شنیدن";
     $("orbitLiveApps").disabled = !active; $("orbitLiveBrowser").disabled = !active;
     $("orbitLiveStop").disabled = !active && !s.enabled;
-    if (!active) message("برای شروع، ORBIT را روشن کن.");
-    else message(s.pointer_control ? "آماده‌ام. نشانگر ORBIT فعال است؛ با حرکت موس، کنترل فوراً به تو برمی‌گردد." : "آماده‌ام. نشست فعال است؛ مجوز نشانگر موس هنوز خاموش است.");
+    if (!active) message("برای شروع، ORBIT را روشن کن.", "off");
+    else if (listening) message("در حال گوش دادن", "listening");
+    else message(s.pointer_control ? "آماده‌ام. نشانگر ORBIT فعال است؛ با حرکت موس، کنترل فوراً به تو برمی‌گردد." : "آماده‌ام. نشست فعال است؛ مجوز نشانگر موس هنوز خاموش است.", "ready");
   } catch(e) { message("ارتباط با ORBIT برقرار نشد: " + (e.message || e), "error"); }
 }
 async function open() {
