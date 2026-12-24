@@ -22,9 +22,11 @@ test("one pinned MARK source is staged once without modifying upstream files", a
 test("MARK launches through the embedded host and not a second app window", async () => {
   const bootstrap = await read("mark/Start-Mark.ps1");
   const host = await read("mark/mark_host.py");
+  const native = await read("src-tauri/src/mark.rs");
   assert.match(bootstrap, /Start-Process[\s\S]*?mark_host\.py/);
   assert.doesNotMatch(bootstrap, /@\("main\.py"\)/);
-  assert.match(bootstrap, /REPLIK_MARK_PARENT_HWND/);
+  assert.match(native, /\.env\("REPLIK_MARK_PARENT_HWND"/);
+  assert.match(host, /REPLIK_MARK_PARENT_HWND/);
   assert.match(host, /SetParent/);
   assert.match(host, /WS_CHILD/);
   assert.match(host, /MainWindow\.show = _embed_main_window/);
