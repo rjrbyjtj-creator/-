@@ -308,6 +308,10 @@ windowsWorkspaceContent = windowsWorkspaceContent.replace(
   "pending.remove();\n          renderReplikMessage('assistant', data.reply, prompt);\n          pendingStatus.setStage('done');\n          await new Promise(resolve => setTimeout(resolve, 650));",
   "renderReplikMessage('assistant', data.reply, prompt);\n          pendingStatus.setStage('done');\n          await new Promise(resolve => setTimeout(resolve, 650));\n          pending.remove();"
 );
+windowsWorkspaceContent = windowsWorkspaceContent.replaceAll(
+  "renderReplikMessage('assistant', reply);",
+  "renderReplikMessage('assistant', reply, text);"
+);
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
   "renderReplikMessage('user', text);",
   "renderReplikMessage('user', text, text);"
