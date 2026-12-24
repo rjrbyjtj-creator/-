@@ -109,24 +109,24 @@ test("MARK frontend, authenticated local API, and native process bridge form one
   const prepareMark = await readFile(new URL("../scripts/prepare-mark.mjs", import.meta.url), "utf8");
   const workspace = await readFile(new URL("../desktop/workspace/replik_workspace.html", import.meta.url), "utf8");
 
-  assert.match(injection, /src="\\/mark-embedded\\.js"/);
-  assert.match(injection, /src="\\/orbit-bridge\\.js"/);
-  assert.match(bridge, /markStart\\(\\) \\{ return invoke\\("mark_start"\\); \\}/);
-  assert.match(bridge, /markStatus\\(\\) \\{ return invoke\\("mark_status"\\); \\}/);
-  assert.match(bridge, /markStop\\(\\) \\{ return invoke\\("mark_stop"\\); \\}/);
-  assert.match(native, /mod mark;/);
-  assert.match(native, /mark::mark_start, mark::mark_status, mark::mark_stop/);
-  assert.match(nativeMark, /127\\.0\\.0\\.1/);
-  assert.match(nativeMark, /create_token\\(\\)/);
-  assert.match(nativeMark, /pub fn mark_start/);
-  assert.match(nativeMark, /pub fn mark_status/);
-  assert.match(nativeMark, /pub fn mark_stop/);
-  assert.match(packageConfig, /"\\.\\.\\/mark-package\\/": "mark\\/"/);
-  assert.match(prepareMark, /vendor", "mark-lviii"/);
-  assert.match(prepareMark, /replik_mark_service\\.py/);
-  assert.match(workspace, /class="[^"]*center-stage/);
-  assert.match(workspace, /class="[^"]*nav-list/);
-  assert.match(workspace, /id="mainArea"/);
+  assert.ok(injection.includes('src="/mark-embedded.js"'));
+  assert.ok(injection.includes('src="/orbit-bridge.js"'));
+  assert.ok(bridge.includes('markStart() { return invoke("mark_start"); }'));
+  assert.ok(bridge.includes('markStatus() { return invoke("mark_status"); }'));
+  assert.ok(bridge.includes('markStop() { return invoke("mark_stop"); }'));
+  assert.ok(native.includes("mod mark;"));
+  assert.ok(native.includes("mark::mark_start, mark::mark_status, mark::mark_stop"));
+  assert.ok(nativeMark.includes("127.0.0.1"));
+  assert.ok(nativeMark.includes("create_token()"));
+  assert.ok(nativeMark.includes("pub fn mark_start"));
+  assert.ok(nativeMark.includes("pub fn mark_status"));
+  assert.ok(nativeMark.includes("pub fn mark_stop"));
+  assert.ok(packageConfig.includes('"../mark-package/": "mark/"'));
+  assert.ok(prepareMark.includes('"vendor", "mark-lviii"'));
+  assert.ok(prepareMark.includes("replik_mark_service.py"));
+  assert.ok(workspace.includes('class="center-stage"'));
+  assert.ok(workspace.includes('class="nav-list"'));
+  assert.ok(workspace.includes('id="mainArea"'));
 
   const expectedRoutes = [
     ["get", "/health"], ["get", "/settings"], ["patch", "/settings"], ["post", "/setup"],
@@ -143,7 +143,7 @@ test("MARK frontend, authenticated local API, and native process bridge form one
     assert.ok(service.includes(`@router.${method}("${route}"`),
       `MARK local API route missing: ${method.toUpperCase()} ${route}`);
   }
-  assert.match(ui, /api\\("\\/plugins\\/"\\+encodeURIComponent\\(namespace\\)\\+"\\/settings"/);
-  assert.match(ui, /api\\("\\/memory\\/"\\+encodeURIComponent\\(action\\.dataset\\.category\\)/);
-  assert.match(ui, /headers\\.set\\("X-REPLIK-MARK-TOKEN",\\s*apiToken\\)/);
+  assert.ok(ui.includes('api("/plugins/"+encodeURIComponent(namespace)+"/settings"'));
+  assert.ok(ui.includes('api("/memory/"+encodeURIComponent(action.dataset.category)'));
+  assert.ok(ui.includes('headers.set("X-REPLIK-MARK-TOKEN", apiToken)'));
 });
