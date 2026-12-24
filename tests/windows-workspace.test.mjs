@@ -418,7 +418,7 @@ test("desktop packaging includes the supplied new login design and returns to th
   assert.ok(sourceLogin.includes('id="panel-register" class="form-core panel-anim" hidden'));
   assert.ok(sourceLogin.includes('id="loginForm"'));
   assert.ok(sourceLogin.includes('id="registerForm"'));
-  assert.ok(sourceLogin.includes('id="codexThemeBtn"'));
+  assert.ok(sourceLogin.includes('id="replikThemeBtn"'));
   assert.ok(sourceLogin.includes('id="blueprintSvg"'));
   assert.ok(sourceLogin.includes('id="remember-me"'));
   assert.ok(sourceLogin.includes('class="brand-word">CODEX</span>'));
