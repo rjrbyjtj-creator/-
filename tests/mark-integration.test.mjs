@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = relative => readFile(path.join(root, relative));
 const gitBlobSha = bytes => createHash("sha1")
-  .update(Buffer.from("blob " + bytes.length + "\\0"))
+  .update(Buffer.from("blob " + bytes.length + "\0"))
   .update(bytes)
   .digest("hex");
 
