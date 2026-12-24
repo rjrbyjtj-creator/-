@@ -111,6 +111,108 @@ if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includ
 if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-orbit-settings-styles')) {
   windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, orbitSettingsStyles + "</head>");
 }
+const settingsLayoutStyles = `<style id="replik-settings-claude-layout">
+/* Wider, calmer settings workspace inspired by Claude's settings layout. */
+#settingsModal.modal-backdrop{padding:24px}
+#settingsModal .settings-modal{
+  width:min(1160px,calc(100vw - 48px));
+  max-width:1160px;
+  height:min(740px,calc(100vh - 48px));
+  max-height:calc(100vh - 48px);
+  border-radius:16px;
+  border-color:var(--border-strong);
+  box-shadow:0 30px 90px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.035)
+}
+#settingsModal .settings-nav{
+  width:248px;
+  padding:22px 16px;
+  gap:6px;
+  background:var(--bg-sidebar);
+}
+#settingsModal .settings-nav-title{
+  padding:5px 12px 14px;
+  font-size:11px;
+  letter-spacing:.08em;
+}
+#settingsModal .settings-tab-btn{
+  min-height:40px;
+  padding:9px 12px;
+  border-radius:9px;
+  font-size:13px;
+  gap:11px;
+}
+#settingsModal .settings-tab-btn.active{
+  background:var(--bg-surface-hover);
+  color:var(--text-primary);
+  box-shadow:inset 0 0 0 1px var(--border-subtle)
+}
+#settingsModal .settings-tab-btn.active svg{color:var(--accent-blue)}
+#settingsModal .settings-content{min-width:0;background:var(--bg-surface)}
+#settingsModal .settings-content-header{
+  min-height:68px;
+  padding:18px 32px;
+}
+#settingsModal .settings-content-title{font-size:17px;letter-spacing:-.02em}
+#settingsModal .settings-body{
+  width:100%;
+  max-width:1000px;
+  margin:0 auto;
+  padding:26px 32px 34px;
+  gap:12px;
+}
+#settingsModal .setting-row{
+  min-height:72px;
+  padding:16px 18px;
+  gap:24px;
+  border:1px solid var(--border-subtle);
+  border-radius:12px;
+  background:rgba(255,255,255,.018);
+}
+html.light #settingsModal .setting-row{background:#fff}
+#settingsModal .setting-row:last-child{border-bottom:1px solid var(--border-subtle)}
+#settingsModal .setting-label{font-size:13px;font-weight:600;line-height:1.5}
+#settingsModal .setting-desc{max-width:600px;line-height:1.65;margin-top:4px}
+#settingsModal .setting-select,
+#settingsModal .setting-input,
+#settingsModal .setting-textarea{border-radius:9px;min-height:38px}
+#settingsModal .color-mode-grid{gap:12px;margin-top:14px}
+#settingsModal .color-mode-card{min-height:70px;border-radius:12px;padding:13px 15px}
+@media(max-width:760px){
+  #settingsModal.modal-backdrop{padding:12px}
+  #settingsModal .settings-modal{
+    width:calc(100vw - 24px);
+    height:calc(100vh - 24px);
+    max-height:calc(100vh - 24px);
+    flex-direction:column;
+    border-radius:14px
+  }
+  #settingsModal .settings-nav{
+    width:100%;
+    flex-direction:row;
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    overflow-y:hidden;
+    padding:9px 12px;
+    gap:6px;
+    border-right:0;
+    border-bottom:1px solid var(--border-subtle)
+  }
+  #settingsModal .settings-nav-title{display:none}
+  #settingsModal .settings-tab-btn{width:auto;flex:0 0 auto;white-space:nowrap;min-height:36px;padding:8px 10px}
+  #settingsModal .settings-content-header{min-height:58px;padding:14px 18px}
+  #settingsModal .settings-body{padding:16px 18px 22px;gap:10px}
+}
+@media(max-width:520px){
+  #settingsModal .setting-row{align-items:stretch;flex-direction:column;gap:12px;padding:14px}
+  #settingsModal .setting-row> :last-child{width:100%;max-width:none}
+  #settingsModal .setting-select,
+  #settingsModal .setting-input{width:100%;max-width:none}
+  #settingsModal .color-mode-grid{grid-template-columns:1fr}
+}
+</style>`;
+if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-settings-claude-layout')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, settingsLayoutStyles + "</head>");
+}
 const modelDropdownThemeStyles = `<style id="replik-model-dropdown-theme-fix">
 #modelDropdown[hidden]{display:none!important}
 html.light #modelDropdown{background:#fff!important;color:#111827!important;border-color:#cbd5e1!important;box-shadow:0 14px 36px rgba(15,23,42,.16)!important}
