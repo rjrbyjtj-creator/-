@@ -13,7 +13,7 @@ function panel() {
   const p = document.createElement("section");
   p.id = "orbitLivePanel"; p.hidden = true; p.dataset.state = "off";
   p.setAttribute("role","dialog"); p.setAttribute("aria-label","کنترل زنده ORBIT");
-  p.innerHTML = '<div class="ol-head"><span class="ol-dot"></span><div><div class="ol-title">ORBIT</div><div class="ol-sub" id="orbitLiveStatus">غیرفعال</div></div><button id="orbitLiveClose" type="button" style="margin-right:auto">بستن</button></div><div class="ol-message" id="orbitLiveMessage" role="status" aria-live="polite"><span class="ol-loader" id="orbitLiveLoader" hidden aria-hidden="true"></span><span id="orbitLiveMessageText">غیرفعال</span></div><div class="ol-actions"><button id="orbitLiveStart" class="primary" type="button">روشن‌کردن ORBIT</button><button id="orbitLiveListen" type="button" disabled>شروع شنیدن</button><button id="orbitLiveApps" type="button" disabled>اجازه اجرای برنامه</button><button id="orbitLiveBrowser" type="button" disabled>اجازه کنترل Chrome</button><button id="orbitLiveStop" class="danger" type="button" disabled>توقف کامل</button></div><div class="ol-foot">فرمان صوتی برای تحلیل به چت فرستاده می‌شود؛ اقدامات پیشنهادی پیش از اجرا برای تأیید نمایش داده می‌شوند.</div>';
+  p.innerHTML = '<div class="ol-head"><span class="ol-dot"></span><div><div class="ol-title">ORBIT</div><div class="ol-sub" id="orbitLiveStatus">غیرفعال</div></div><button id="orbitLiveClose" type="button" style="margin-right:auto">بستن</button></div><div class="ol-message" id="orbitLiveMessage" role="status" aria-live="polite"><span class="ol-loader" id="orbitLiveLoader" hidden aria-hidden="true"></span><span id="orbitLiveMessageText">غیرفعال</span></div><div class="ol-actions"><button id="orbitLiveStart" class="primary" type="button">روشن‌کردن ORBIT</button><button id="orbitLiveListen" type="button" disabled>شروع شنیدن</button><button id="orbitLiveApps" type="button" disabled>اجازه اجرای برنامه</button><button id="orbitLiveBrowser" type="button" disabled>اجازه کنترل Chrome</button><button id="orbitLiveStop" class="danger" type="button" disabled>توقف کامل</button></div><div class="ol-foot">با ORBIT صحبت کن؛ پاسخ را صوتی می‌شنوی و فرمان‌ها بدون نمایش متن مکالمه اجرا می‌شوند. اقدامات نیازمند تأیید، پیش از اجرا از تو اجازه می‌گیرند.</div>';
   document.body.appendChild(p); return p;
 }
 function message(detail, state) {
@@ -68,12 +68,22 @@ async function open() {
     message("اتصال به موتور ORBIT برقرار نشد: " + (error?.message || error), "error");
   }
 }
-function submitTranscript(transcript) {
-  const input = $("composerInput"), send = $("sendBtn");
-  if (!input || !send) { message("کادر گفت‌وگو پیدا نشد؛ متن تشخیص داده شد اما ارسال نشد."); return; }
-  input.value = transcript; input.dispatchEvent(new Event("input", { bubbles: true }));
-  message("فرمان دریافت شد: «" + transcript + "»؛ برای تحلیل ارسال شد.", "ready");
-  send.click();
+async function submitTranscript(transcript) {
+  const command = String(transcript || "").trim();
+  if (!command) return;
+  const dispatch = window.REPLIK_ORBIT_VOICE_COMMAND;
+  if (typeof dispatch !== "function") {
+    message("مسیر اجرای فرمان صوتی در دسترس نیست.", "error");
+    return;
+  }
+  try {
+    message("فرمان دریافت شد؛ در حال پردازش…", "processing");
+    await dispatch(command);
+    message("فرمان پردازش شد؛ آماده شنیدن هستم.", "ready");
+  } catch (error) {
+    message("اجرای فرمان صوتی ناموفق بود.", "error");
+    console.warn("ORBIT voice command failed:", error);
+  }
 }
 async function transcribeRecording(blob) {
   if (!blob || blob.size < 1024) { message("صدای ضبط‌شده خیلی کوتاه یا خالی بود."); return; }
@@ -132,12 +142,12 @@ async function startRecorderFallback(stream = null) {
       recorderStream = null;
       if ($("orbitLiveListen")) $("orbitLiveListen").textContent = "شروع شنیدن";
       if (discard) message("ضبط صدا لغو شد.", "ready");
-      else { message("صدا دریافت شد؛ در حال تبدیل گفتار به متن…", "ready"); transcribeRecording(blob); }
+      else { message("در حال پردازش فرمان صوتی…", "processing"); transcribeRecording(blob); }
     };
     recorder.start(250);
     listening = true;
     $("orbitLiveListen").textContent = "پایان و تحلیل";
-    message("در حال ضبط فرمان فارسی هستم. پس از گفتن فرمان، «پایان و تحلیل» را بزن.", "listening");
+    message("در حال گوش دادن", "listening");
   } catch (error) {
     listening = false;
     if (recorderStream) recorderStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
