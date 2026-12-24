@@ -26,6 +26,19 @@ test("ORBIT connection and processing states show an animated loader", async () 
   assert.match(panel, /message\("در حال تبدیل گفتار به متن…", "processing"\)/);
 });
 
+test("floating ORBIT panel starts and stops the real Gemini Live duplex call", async () => {
+  const panel = await read("desktop/orbit-live.js");
+  const runtime = await read("desktop/workspace/replik_runtime.js");
+  assert.match(runtime, /window\.REPLIK_ORBIT_LIVE_START = startOrbitWakeListening/);
+  assert.match(runtime, /window\.REPLIK_ORBIT_LIVE_STOP = stopOrbitLiveCall/);
+  assert.match(runtime, /window\.REPLIK_ORBIT_LIVE_STATUS\?\.\(labels\[next\], panelState\)/);
+  const listen = panel.slice(panel.indexOf("async function listen()"), panel.indexOf("async function start()"));
+  assert.match(listen, /window\.REPLIK_ORBIT_LIVE_START/);
+  assert.match(listen, /await startLive\(\)/);
+  assert.match(listen, /await stopLive\(\)/);
+  assert.doesNotMatch(listen, /SpeechRecognition|MediaRecorder|transcribeRecording|submitTranscript/);
+});
+
 test("compact ORBIT panel routes fallback speech recognition to the silent voice command path", async () => {
   const panel = await read("desktop/orbit-live.js");
   const runtime = await read("desktop/workspace/replik_runtime.js");
