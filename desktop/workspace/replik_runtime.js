@@ -505,7 +505,7 @@
           state.model = provider;
           state.modelId = provider === 'custom' ? state.customModelId : (btn.getAttribute('data-model-id') || modelCatalog[provider].id);
           state.modelLabel = btn.getAttribute('data-model-label') || modelCatalog[provider].label;
-          state.effort = btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
+          state.effort = btn.getAttribute('data-effort') || btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
           el('modelEffort').textContent = state.effort;
           savePrefs();
@@ -515,7 +515,7 @@
 
       // Theme switcher (Dark/Light color mode + 4 accent palettes)
       const themes = {
-        Midnight: { main: '#0f1013', sidebar: '#151518', surface: '#191a1f', composer: '#18191e', accent: '#3b82f6', glow: 'rgba(59, 130, 246, 0.08)', lightGlow: 'rgba(59, 130, 246, 0.06)' },
+        Midnight: { main: '#262624', sidebar: '#1f1f1d', surface: '#2c2c2a', composer: '#30302e', accent: '#d97757', glow: 'rgba(217, 119, 87, 0.09)', lightGlow: 'rgba(217, 119, 87, 0.06)' },
         Nordic:   { main: '#0e141b', sidebar: '#121a24', surface: '#17212d', composer: '#161f2b', accent: '#38bdf8', glow: 'rgba(56, 189, 248, 0.09)', lightGlow: 'rgba(14, 165, 233, 0.07)' },
         Emerald:  { main: '#0c1311', sidebar: '#111a17', surface: '#16221e', composer: '#15201c', accent: '#10b981', glow: 'rgba(16, 185, 129, 0.08)', lightGlow: 'rgba(16, 185, 129, 0.06)' },
         Amethyst: { main: '#110f17', sidebar: '#171420', surface: '#1d1928', composer: '#1b1825', accent: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.09)', lightGlow: 'rgba(139, 92, 246, 0.07)' }
@@ -526,7 +526,7 @@
         state.settings.theme = name;
         const isLight = state.settings.colorMode === 'Light';
         const root = document.documentElement.style;
-        root.setProperty('--bg-shell', isLight ? '#e3e7ee' : '#09090b');
+        root.setProperty('--bg-shell', isLight ? '#e3e7ee' : (name === 'Midnight' ? '#262624' : '#09090b'));
         root.setProperty('--bg-main', isLight ? '#f4f6f9' : t.main);
         root.setProperty('--bg-sidebar', isLight ? '#ebeff5' : t.sidebar);
         root.setProperty('--bg-surface', isLight ? '#fafbfd' : t.surface);
