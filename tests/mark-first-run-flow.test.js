@@ -4,6 +4,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 const ui = await readFile(new URL("../desktop/mark-embedded.js", import.meta.url), "utf8");
+const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
 
 function section(source, startMarker, endMarker) {
   const start = source.indexOf(startMarker);
@@ -59,4 +60,24 @@ test("MARK embedded layout has explicit RTL and scoped component styling", () =>
   assert.match(ui, /#replikMarkWorkspace\{[^}]*direction:rtl!important/s);
   assert.match(ui, /#replikMarkWorkspace \.mark-head,#replikMarkWorkspace \.mark-tabs,#replikMarkWorkspace \.mark-card\{[^}]*background/s);
   assert.match(ui, /#replikMarkWorkspace \.mark-grid\{[^}]*display:grid!important/s);
+});
+
+test("desktop startup restores the last complete authenticated conversation", () => {
+  assert.doesNotThrow(() => new vm.Script(runtime, { filename: "replik_runtime.js" }));
+  assert.match(runtime, /REPLIK_LAST_CONVERSATION_KEY/);
+  assert.match(runtime, /REPLIK_NEW_CHAT_SENTINEL/);
+  const history = section(runtime, "async function loadReplikHistory()", "// Screen sharing stays local");
+  assert.match(history, /readLastConversation\(\)/);
+  assert.match(history, /loadReplikConversation\(savedId, \{ silent: true \}\)/);
+  assert.match(history, /conversations\[0\]._id/);
+  const loader = section(runtime, "async function loadReplikConversation(id, options = {})", "// Screen sharing stays local");
+  assert.match(loader, /persistLastConversation\(id\)/);
+  assert.match(loader, /data\.conversation\.messages \|\| \[\]/);
+});
+
+test("starting a new chat clears the saved conversation selection", () => {
+  const startNew = section(runtime, "function startNewChat()", "function highlightSearchItem()");
+  assert.match(startNew, /persistLastConversation\(null\)/);
+  const send = section(runtime, "async function sendMessage()", "el\('sendBtn'\)\.addEventListener");
+  assert.match(send, /persistLastConversation\(replikConversationId\)/);
 });
