@@ -1980,6 +1980,13 @@
         const likeBtn = bodyEl.querySelector('[data-msg-act="like"]');
         const dislikeBtn = bodyEl.querySelector('[data-msg-act="dislike"]');
         const regenBtn = bodyEl.querySelector('[data-msg-act="regen"]');
+        const speakBtn = bodyEl.querySelector('[data-msg-act="speak"]');
+        if (speakBtn) speakBtn.addEventListener('click', () => {
+          const utterance = new SpeechSynthesisUtterance(replyText || bodyEl.querySelector('.msg-reply-text')?.textContent || '');
+          utterance.lang = /[\\u0600-\\u06FF]/.test(utterance.text) ? 'fa-IR' : 'en-US';
+          window.speechSynthesis?.cancel();
+          window.speechSynthesis?.speak(utterance);
+        });
         if (copyBtn) {
           copyBtn.addEventListener('click', () => {
             const plain = bodyEl.querySelector('.msg-reply-text')?.textContent || '';
@@ -2033,26 +2040,33 @@
         }
         return API_BASE_URL;
       };
-      function renderReplikMessage(role, text) {
+      function renderReplikMessage(role, text, meta = {}) {
         const node = document.createElement('div');
-        if (role === 'user') {
-          node.className = 'msg-user';
-          node.dir = /[\\u0600-\\u06FF]/.test(text) ? 'rtl' : 'auto';
-          node.textContent = text;
+        const isUser = role === 'user';
+        node.className = isUser ? 'msg-user' : 'msg-assistant';
+        const content = document.createElement('div');
+        content.className = isUser ? 'msg-user-text' : 'msg-reply-text';
+        content.style.whiteSpace = 'pre-wrap';
+        content.textContent = text;
+        content.dir = /[\\u0600-\\u06FF]/.test(text) ? 'rtl' : 'auto';
+        if (isUser) {
+          node.appendChild(content);
+          const actions = document.createElement('div');
+          actions.className = 'msg-actions';
+          actions.dir = 'ltr';
+          actions.innerHTML = '<button class="msg-action-btn" type="button" data-msg-act="copy-user" title="Copy message" aria-label="Copy message"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>';
+          actions.querySelector('[data-msg-act="copy-user"]').addEventListener('click', () => navigator.clipboard?.writeText(text).then(() => showToast('Copied to clipboard')).catch(() => showToast('Clipboard unavailable')));
+          chatThread.append(node, actions);
         } else {
-          node.className = 'msg-assistant';
           const avatar = document.createElement('div');
           avatar.className = 'msg-avatar';
           avatar.innerHTML = replikAvatarHtml;
           const body = document.createElement('div');
           body.className = 'msg-body';
-          body.dir = /[\\u0600-\\u06FF]/.test(text) ? 'rtl' : 'auto';
-          const content = document.createElement('div');
-          content.className = 'msg-reply-text';
-          content.style.whiteSpace = 'pre-wrap';
-          content.textContent = text;
           body.appendChild(content);
+          body.insertAdjacentHTML('beforeend', msgActionsHtml.replace('</div>', '<button class="msg-action-btn" type="button" data-msg-act="speak" title="Read aloud" aria-label="Read response aloud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>'));
           node.append(avatar, body);
+          bindMsgActions(body, text, meta.prompt || state.messages.filter(m => m.role === 'user').at(-1)?.text || '', meta.attachments || []);
         }
         chatThread.appendChild(node);
         chatThread.scrollTop = chatThread.scrollHeight;
@@ -2431,6 +2445,54 @@
         chatThread.scrollTop = chatThread.scrollHeight;
       }
 
+      function createAIActivity(prompt) {
+        const card = document.createElement('section');
+        card.className = 'ai-activity';
+        card.dataset.state = 'working';
+        card.setAttribute('aria-live', 'polite');
+        const steps = document.createElement('ol');
+        steps.className = 'ai-activity-steps';
+        const head = document.createElement('div');
+        head.className = 'ai-activity-head';
+        const icon = document.createElement('span');
+        icon.className = 'ai-activity-icon';
+        icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/><circle cx="12" cy="12" r="4"/></svg>';
+        const copy = document.createElement('div'); copy.className = 'ai-activity-copy';
+        const title = document.createElement('div'); title.className = 'ai-activity-title'; title.textContent = 'در حال تحلیل درخواست';
+        const subtitle = document.createElement('div'); subtitle.className = 'ai-activity-subtitle'; subtitle.textContent = prompt ? 'در حال آماده‌سازی پاسخ متناسب با درخواست شما' : 'در حال آماده‌سازی';
+        copy.append(title, subtitle);
+        const pulse = document.createElement('span'); pulse.className = 'ai-activity-pulse'; pulse.innerHTML = '<i></i><i></i><i></i>';
+        head.append(icon, copy, pulse); card.append(head, steps);
+        const history = [];
+        const addStep = (label, state = 'active') => {
+          const previous = history[history.length - 1];
+          if (previous && previous.dataset.state === 'active') previous.dataset.state = 'done';
+          const item = document.createElement('li'); item.className = 'ai-activity-step'; item.dataset.state = state; item.textContent = label;
+          steps.appendChild(item); history.push(item);
+        };
+        addStep('تحلیل پیام و آماده‌سازی درخواست');
+        return {
+          element: card,
+          update(label, detail) {
+            if (label) title.textContent = String(label).slice(0, 120);
+            if (detail) subtitle.textContent = String(detail).slice(0, 180);
+            if (label || detail) addStep(detail || label);
+          },
+          finish(label = 'پاسخ آماده شد') {
+            if (history.length) history[history.length - 1].dataset.state = 'done';
+            title.textContent = label; subtitle.textContent = 'پردازش این درخواست به پایان رسید';
+            card.dataset.state = 'done';
+            pulse.hidden = true;
+          },
+          fail(label = 'پردازش ناموفق بود') {
+            title.textContent = label; subtitle.textContent = 'برای جزئیات بیشتر پیام خطا را بررسی کنید';
+            card.dataset.state = 'error';
+            if (history.length) history[history.length - 1].dataset.state = 'active';
+            pulse.hidden = true;
+          }
+        };
+      }
+
       async function sendMessage(options = {}) {
         const silentVoice = options.silentVoice === true;
         const text = silentVoice ? String(options.prompt || '').trim() : composerInput.value.trim();
@@ -2502,15 +2564,15 @@
           chatThread.hidden = false;
           syncComposerPrimaryAction();
         }
-        const pending = silentVoice ? null : document.createElement('div');
+        const activity = silentVoice ? null : createAIActivity(prompt);
+        const pending = activity?.element || null;
         if (pending) {
-          pending.className = 'msg-assistant';
-          pending.textContent = 'در حال دریافت پاسخ از REPLIK…';
           chatThread.appendChild(pending);
           chatThread.scrollTop = chatThread.scrollHeight;
         }
         el('sendBtn').disabled = true;
         try {
+          activity?.update('بررسی وضعیت محیط', 'بررسی دسترسی‌های فعال ORBIT و آماده‌سازی زمینه درخواست');
           let screenFrame = null;
           let orbitActionMode = false;
           let orbitAppMode = false;
@@ -2528,6 +2590,7 @@
               orbitActionMode = orbitAppMode || orbitBrowserMode || Boolean(screenFrame && orbitStatus.session_active && orbitStatus.pointer_control);
             } catch (_) { orbitActionMode = false; orbitAppMode = false; orbitBrowserMode = false; }
           }
+          activity?.update('ارسال درخواست به مدل', 'درخواست برای پردازش به سرویس هوش مصنوعی ارسال شد');
           const response = await fetch(base + '/ai/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...Auth.headers() },
@@ -2549,14 +2612,16 @@
           });
           let data = await response.json().catch(() => ({}));
           if (response.status === 202 && data.jobId) {
+            activity?.update('در حال اجرای وظیفه', data.message || 'درخواست به‌صورت وظیفه پس‌زمینه در حال پردازش است');
             const deadline = Date.now() + 570000;
             while (Date.now() < deadline) {
               await new Promise(resolve => setTimeout(resolve, 3000));
               const jobResponse = await fetch(base + '/ai/jobs/' + encodeURIComponent(data.jobId), { headers: Auth.headers(), cache: 'no-store' });
               const job = await jobResponse.json().catch(() => ({}));
               if (!jobResponse.ok) throw new Error(job.message || 'وضعیت پاسخ دریافت نشد.');
+              if (job.message || job.progress?.message) activity?.update(job.title || 'در حال انجام وظیفه', job.message || job.progress.message);
               if (job.status === 'failed') throw new Error(job.error || 'پردازش درخواست ناموفق بود.');
-              if (job.status === 'completed' && job.result) { data = job.result; break; }
+              if (job.status === 'completed' && job.result) { activity?.finish('وظیفه تکمیل شد'); data = job.result; break; }
             }
           }
           if (!response.ok && response.status !== 202) throw new Error(data.message || 'ارسال پیام به REPLIK ناموفق بود.');
@@ -2565,19 +2630,19 @@
             replikConversationId = data.conversationId || replikConversationId;
             if (replikConversationId) persistLastConversation(replikConversationId);
             state.messages.push({ role: 'assistant', text: data.reply });
-            pending?.remove();
-            renderReplikMessage('assistant', data.reply);
+            activity?.finish('پاسخ آماده شد');
+            renderReplikMessage('assistant', data.reply, { prompt, attachments });
             if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
             await loadReplikHistory();
             composerInput.focus();
           } else {
-            pending?.remove();
+            activity?.finish('پاسخ آماده شد');
             if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
             window.REPLIK_ORBIT_HUD?.('پاسخ آماده است.');
           }
           speakOrbitReply(data.reply);
         } catch (error) {
-          pending?.remove();
+          activity?.fail('پردازش ناموفق بود');
           if (!silentVoice) {
             showToast(error.message || 'ارتباط با سرویس چت برقرار نشد.');
             state.messages.pop();
