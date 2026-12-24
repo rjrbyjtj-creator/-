@@ -128,27 +128,34 @@ windowsWorkspaceContent = windowsWorkspaceContent.replace(
   /(<textarea\b(?=[^>]*\bid=["']composerInput["'])[^>]*)(>)/i,
   (full, opening, close) => /\bdir=/.test(opening) ? opening + close : opening + ' dir="auto"' + close
 );
-const composerInputHandler = `composerInput.addEventListener('input', () => {
-        composerInput.style.height = 'auto';
-        composerInput.style.height = Math.min(composerInput.scrollHeight, 140) + 'px';
-        const hasText = composerInput.value.trim().length > 0;
-        sendIconWave.hidden = hasText;
-        sendIconArrow.hidden = !hasText;
-      });`;
-const expandedComposerInputHandler = `composerInput.addEventListener('input', () => {
-        const maxHeight = Math.min(240, Math.max(120, Math.round(window.innerHeight * 0.32)));
-        composerInput.style.height = 'auto';
-        const contentHeight = composerInput.scrollHeight;
-        composerInput.style.height = Math.min(contentHeight, maxHeight) + 'px';
-        composerInput.style.overflowY = contentHeight > maxHeight ? 'auto' : 'hidden';
-        const hasText = composerInput.value.trim().length > 0;
-        sendIconWave.hidden = hasText;
-        sendIconArrow.hidden = !hasText;
-      });`;
-if (!windowsWorkspaceContent.includes(composerInputHandler)) {
-  throw new Error("Could not find the existing composer input handler; refusing to apply a partial chat-box fix.");
+// Apply composer auto-growth independently of the source design's internal handler.
+const composerAutoGrowScript = `<script id="replik-composer-autogrow">
+(() => {
+  const init = () => {
+    const textarea = document.getElementById('composerInput');
+    if (!textarea || textarea.dataset.replikAutogrow === 'true') return;
+    textarea.dataset.replikAutogrow = 'true';
+    const resize = () => {
+      const maxHeight = Math.min(240, Math.max(120, Math.round(window.innerHeight * 0.32)));
+      textarea.style.height = 'auto';
+      const contentHeight = textarea.scrollHeight;
+      textarea.style.height = Math.min(contentHeight, maxHeight) + 'px';
+      textarea.style.overflowY = contentHeight > maxHeight ? 'auto' : 'hidden';
+    };
+    textarea.addEventListener('input', resize);
+    window.addEventListener('resize', resize);
+    resize();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
+  else init();
+})();
+</script>`;
+if (!windowsWorkspaceContent.includes('id="replik-composer-autogrow"')) {
+  if (!/<\/body>/i.test(windowsWorkspaceContent)) {
+    throw new Error("Could not find the workspace body insertion point for composer auto-growth.");
+  }
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/body>/i, composerAutoGrowScript + "</body>");
 }
-windowsWorkspaceContent = windowsWorkspaceContent.replace(composerInputHandler, expandedComposerInputHandler);
 
 const messageToolbarStyles = `<style id="replik-chat-message-actions">
 .msg-user-wrap{align-self:flex-end;display:flex;flex-direction:column;gap:5px;width:fit-content;max-width:80%}
