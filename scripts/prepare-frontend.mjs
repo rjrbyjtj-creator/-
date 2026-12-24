@@ -317,8 +317,8 @@ windowsWorkspaceContent = windowsWorkspaceContent.replace(
   "renderReplikMessage('user', text, text);"
 );
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
-  "(data.conversation.messages || []).forEach(message => {\\n            const role = message.role === 'user' ? 'user' : 'assistant';\\n            renderReplikMessage(role, message.content || '');\\n            state.messages.push({ role, text: message.content || '' });\\n          });",
-  "let lastUserPrompt = '';\\n          (data.conversation.messages || []).forEach(message => {\\n            const role = message.role === 'user' ? 'user' : 'assistant';\\n            const messageText = message.content || '';\\n            if (role === 'user') lastUserPrompt = messageText;\\n            renderReplikMessage(role, messageText, role === 'user' ? messageText : lastUserPrompt);\\n            state.messages.push({ role, text: messageText });\\n          });"
+  "(data.conversation.messages || []).forEach(message => {\n            const role = message.role === 'user' ? 'user' : 'assistant';\n            renderReplikMessage(role, message.content || '');\n            state.messages.push({ role, text: message.content || '' });\n          });",
+  "let lastUserPrompt = '';\n          (data.conversation.messages || []).forEach(message => {\n            const role = message.role === 'user' ? 'user' : 'assistant';\n            const messageText = message.content || '';\n            if (role === 'user') lastUserPrompt = messageText;\n            renderReplikMessage(role, messageText, role === 'user' ? messageText : lastUserPrompt);\n            state.messages.push({ role, text: messageText });\n          });"
 );
 
 
