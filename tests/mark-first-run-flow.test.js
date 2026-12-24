@@ -94,6 +94,6 @@ test("desktop startup restores the last complete authenticated conversation", ()
 test("starting a new chat clears the saved conversation selection", () => {
   const startNew = section(runtime, "function startNewChat()", "function highlightSearchItem()");
   assert.match(startNew, /persistLastConversation\(null\)/);
-  const send = section(runtime, "async function sendMessage()", "el('sendBtn').addEventListener");
+  const send = section(runtime, "async function sendMessage(options = {})", "el('sendBtn').addEventListener");
   assert.match(send, /persistLastConversation\(replikConversationId\)/);
 });
