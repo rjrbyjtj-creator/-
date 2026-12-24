@@ -122,12 +122,26 @@ pub fn mark_start(app: AppHandle, state: State<'_, MarkState>) -> Result<MarkSta
         let data_dir = local_data.join("mark");
         // Reuse the previous single-engine installation when present. This keeps
         // the user's local key, memory and already-installed Python dependencies.
-        let legacy_dir = local_data.join("engine2");
-        if !data_dir.exists() && legacy_dir.exists() {
-            fs::rename(&legacy_dir, &data_dir).or_else(|_| {
-                fs::create_dir_all(&data_dir)?;
-                Ok::<(), std::io::Error>(())
-            }).map_err(|e| format!("انتقال تنظیمات محلی MARK ناموفق بود: {e}"))?;
+        // Recover data and the installed Python environment from any earlier
+        // experimental engine folder. Prefer the most recent single-engine
+        // folder so an already-entered Gemini key and dependencies survive.
+        let legacy_dir = ["engine3", "engine2", "engine1"]
+            .into_iter()
+            .map(|name| local_data.join(name))
+            .find(|path| {
+                path.is_dir() && (
+                    path.join(".venv").is_dir()
+                    || path.join("Mark-LVIII").is_dir()
+                    || path.join("Mark-LVIII").join("config").join("api_keys.json").is_file()
+                )
+            });
+        if !data_dir.exists() {
+            if let Some(legacy_dir) = legacy_dir {
+                fs::rename(&legacy_dir, &data_dir).or_else(|_| {
+                    fs::create_dir_all(&data_dir)?;
+                    Ok::<(), std::io::Error>(())
+                }).map_err(|e| format!("انتقال تنظیمات محلی MARK ناموفق بود: {e}"))?;
+            }
         }
         fs::create_dir_all(&data_dir).map_err(|e| format!("ساخت پوشه داده MARK ناموفق بود: {e}"))?;
 
