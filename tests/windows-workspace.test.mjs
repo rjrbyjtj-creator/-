@@ -356,13 +356,14 @@ test("model selection sends provider identifiers supported by the backend", asyn
   assert.ok(runtime.includes("customModelIdInput"));
   assert.ok(!html.includes("buildSampleReply"));
 });
-test("REPLIK desktop metadata and preview installer workflow use the new product identity", async () => {
+test("REPLIK desktop metadata and CI keeps pull-request installers disabled", async () => {
   const tauri = await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../.github/workflows/build-windows.yml", import.meta.url), "utf8");
   assert.match(tauri, /"productName": "REPLIK"/);
   assert.ok(tauri.includes('"version": "0.4.9"'));
-  assert.match(workflow, /build-preview:/);
-  assert.match(workflow, /replik-desktop-windows-preview/);
+  assert.ok(!workflow.includes("build-preview:"));
+  assert.ok(!workflow.includes("replik-desktop-windows-preview"));
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')"));
 });
 
 test("custom model settings can run an authenticated backend connection check", async () => {
