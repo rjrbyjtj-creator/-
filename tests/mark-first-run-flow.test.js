@@ -97,3 +97,53 @@ test("starting a new chat clears the saved conversation selection", () => {
   const send = section(runtime, "async function sendMessage(options = {})", "el('sendBtn').addEventListener");
   assert.match(send, /persistLastConversation\(replikConversationId\)/);
 });
+
+
+test("MARK frontend, authenticated local API, and native process bridge form one integrated runtime", async () => {
+  const bridge = await readFile(new URL("../desktop/orbit-bridge.js", import.meta.url), "utf8");
+  const injection = await readFile(new URL("../scripts/desktop-script-injection.mjs", import.meta.url), "utf8");
+  const service = await readFile(new URL("../mark/mark_service.py", import.meta.url), "utf8");
+  const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
+  const nativeMark = await readFile(new URL("../src-tauri/src/mark.rs", import.meta.url), "utf8");
+  const packageConfig = await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8");
+  const prepareMark = await readFile(new URL("../scripts/prepare-mark.mjs", import.meta.url), "utf8");
+  const workspace = await readFile(new URL("../desktop/workspace/replik_workspace.html", import.meta.url), "utf8");
+
+  assert.match(injection, /src="\\/mark-embedded\\.js"/);
+  assert.match(injection, /src="\\/orbit-bridge\\.js"/);
+  assert.match(bridge, /markStart\\(\\) \\{ return invoke\\("mark_start"\\); \\}/);
+  assert.match(bridge, /markStatus\\(\\) \\{ return invoke\\("mark_status"\\); \\}/);
+  assert.match(bridge, /markStop\\(\\) \\{ return invoke\\("mark_stop"\\); \\}/);
+  assert.match(native, /mod mark;/);
+  assert.match(native, /mark::mark_start, mark::mark_status, mark::mark_stop/);
+  assert.match(nativeMark, /127\\.0\\.0\\.1/);
+  assert.match(nativeMark, /create_token\\(\\)/);
+  assert.match(nativeMark, /pub fn mark_start/);
+  assert.match(nativeMark, /pub fn mark_status/);
+  assert.match(nativeMark, /pub fn mark_stop/);
+  assert.match(packageConfig, /"\\.\\.\\/mark-package\\/": "mark\\/"/);
+  assert.match(prepareMark, /vendor", "mark-lviii"/);
+  assert.match(prepareMark, /replik_mark_service\\.py/);
+  assert.match(workspace, /class="[^"]*center-stage/);
+  assert.match(workspace, /class="[^"]*nav-list/);
+  assert.match(workspace, /id="mainArea"/);
+
+  const expectedRoutes = [
+    "GET /health", "GET /settings", "PATCH /settings", "POST /setup",
+    "GET /permissions", "PATCH /permissions", "GET /audio-devices",
+    "GET /wake/state", "POST /wake/install", "POST /wake/manual",
+    "GET /memory", "POST /memory", "DELETE /memory/{category}/{key}",
+    "GET /providers", "PATCH /providers", "GET /plugins",
+    "PATCH /plugins/{namespace}/settings", "POST /plugins/{namespace}/test",
+    "PATCH /plugins/{name}/enabled", "GET /tools", "POST /voice/start",
+    "POST /voice/stop", "POST /voice/mute", "POST /dashboard/pair",
+    "POST /confirmation/resolve", "POST /media/state", "POST /chat"
+  ];
+  for (const [method, route] of expectedRoutes) {
+    assert.ok(service.includes(`@router.${method.toLowerCase()}("${route.replace(/^\\/api/, "")}`) || service.includes(`@router.${method.toLowerCase()}("${route}`),
+      `MARK local API route missing: ${method} ${route}`);
+  }
+  assert.match(ui, /api\\("\\/plugins\\/"\\+encodeURIComponent\\(namespace\\)\\+"\\/settings"/);
+  assert.match(ui, /api\\("\\/memory\\/"\\+encodeURIComponent\\(action\\.dataset\\.category\\)/);
+  assert.match(ui, /headers\\.set\\("X-REPLIK-MARK-TOKEN",apiToken\\)/);
+});
