@@ -153,3 +153,14 @@ test("MARK native media controls and capability permissions remain connected to 
   assert.match(ui, /markAudioMeter/);
   assert.doesNotMatch(bootstrap, /Python313|firefox/);
 });
+
+test("the old first-run permission modal is gone and ORBIT capabilities stay opt-in", async () => {
+  const runtime = await read("desktop/workspace/replik_runtime.js");
+  assert.doesNotMatch(runtime, /orbit-permission-backdrop/);
+  assert.match(runtime, /function requestOrbitPermissionSelection\(\)\s*\{/);
+  assert.match(runtime, /microphone_control:\s*false/);
+  assert.match(runtime, /screen_preview:\s*false/);
+  assert.match(runtime, /pointer_control:\s*false/);
+  assert.match(runtime, /app_control:\s*false/);
+  assert.match(runtime, /browser_control:\s*false/);
+});
