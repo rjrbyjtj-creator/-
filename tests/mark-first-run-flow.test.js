@@ -129,21 +129,21 @@ test("MARK frontend, authenticated local API, and native process bridge form one
   assert.match(workspace, /id="mainArea"/);
 
   const expectedRoutes = [
-    "GET /health", "GET /settings", "PATCH /settings", "POST /setup",
-    "GET /permissions", "PATCH /permissions", "GET /audio-devices",
-    "GET /wake/state", "POST /wake/install", "POST /wake/manual",
-    "GET /memory", "POST /memory", "DELETE /memory/{category}/{key}",
-    "GET /providers", "PATCH /providers", "GET /plugins",
-    "PATCH /plugins/{namespace}/settings", "POST /plugins/{namespace}/test",
-    "PATCH /plugins/{name}/enabled", "GET /tools", "POST /voice/start",
-    "POST /voice/stop", "POST /voice/mute", "POST /dashboard/pair",
-    "POST /confirmation/resolve", "POST /media/state", "POST /chat"
+    ["get", "/health"], ["get", "/settings"], ["patch", "/settings"], ["post", "/setup"],
+    ["get", "/permissions"], ["patch", "/permissions"], ["get", "/audio-devices"],
+    ["get", "/wake/state"], ["post", "/wake/install"], ["post", "/wake/manual"],
+    ["get", "/memory"], ["post", "/memory"], ["delete", "/memory/{category}/{key}"],
+    ["get", "/providers"], ["patch", "/providers"], ["get", "/plugins"],
+    ["patch", "/plugins/{namespace}/settings"], ["post", "/plugins/{namespace}/test"],
+    ["patch", "/plugins/{name}/enabled"], ["get", "/tools"], ["post", "/voice/start"],
+    ["post", "/voice/stop"], ["post", "/voice/mute"], ["post", "/dashboard/pair"],
+    ["post", "/confirmation/resolve"], ["post", "/media/state"], ["post", "/chat"]
   ];
   for (const [method, route] of expectedRoutes) {
-    assert.ok(service.includes(`@router.${method.toLowerCase()}("${route.replace(/^\\/api/, "")}`) || service.includes(`@router.${method.toLowerCase()}("${route}`),
-      `MARK local API route missing: ${method} ${route}`);
+    assert.ok(service.includes(`@router.${method}("${route}"`),
+      `MARK local API route missing: ${method.toUpperCase()} ${route}`);
   }
   assert.match(ui, /api\\("\\/plugins\\/"\\+encodeURIComponent\\(namespace\\)\\+"\\/settings"/);
   assert.match(ui, /api\\("\\/memory\\/"\\+encodeURIComponent\\(action\\.dataset\\.category\\)/);
-  assert.match(ui, /headers\\.set\\("X-REPLIK-MARK-TOKEN",apiToken\\)/);
+  assert.match(ui, /headers\\.set\\("X-REPLIK-MARK-TOKEN",\\s*apiToken\\)/);
 });
