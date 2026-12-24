@@ -1085,8 +1085,9 @@
       permissions=Object.fromEntries(Object.entries(data.permissions||values).map(([key,value])=>[key,Boolean(typeof value==="object"?value.enabled:value)]));
       permissionDraft={...permissions};
       if(status)status.textContent="مجوزها ذخیره و تأیید شدند.";
+      const dashboardButton=root.querySelector('[data-action="start-dashboard"]');
+      if(dashboardButton)dashboardButton.disabled=!permissions.remote_dashboard;
       pushActivity("مجوزهای MARK پس از تأیید کاربر ذخیره شدند.");
-      await renderPermissions();
       return true;
     } catch(error) {
       if(status){status.textContent=error.message;status.classList.add("error");}
