@@ -1090,8 +1090,6 @@
         }
         await sendMessage({ silentVoice: true, prompt: command });
       }
-      window.REPLIK_ORBIT_VOICE_COMMAND = submitOrbitVoiceCommand;
-
       async function finishOrbitLiveTurn() {
         const userText = orbitLiveUserTranscript.trim();
         const modelText = orbitLiveModelTranscript.trim();
