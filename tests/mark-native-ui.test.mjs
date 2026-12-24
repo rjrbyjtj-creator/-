@@ -120,5 +120,7 @@ test("packaging and the native Tauri bridge expose one MARK service only", async
   assert.deepEqual(tauri.bundle.resources, { "../mark-package/": "mark/" });
   assert.match(main, /mod mark;/);
   assert.match(main, /mark::mark_start/);
-  assert.doesNotMatch(main + bridge + injector, /engine1|engine2|orbit-engine2/);
+  assert.doesNotMatch(main + bridge, /engine1|engine2|orbit-engine2/);
+  assert.match(injector, /orbit-engine2\\.js/); // legacy page markup is sanitized during packaging
+  assert.match(injector, /mark-embedded\\.js/);
 });
