@@ -697,7 +697,7 @@
           stopping: 'processing',
           failed: 'error'
         }[next] || 'ready';
-        window.REPLIK_ORBIT_LIVE_STATUS?.(labels[next], panelState);
+        if (typeof window !== 'undefined') window.REPLIK_ORBIT_LIVE_STATUS?.(labels[next], panelState);
         return true;
       }
 
