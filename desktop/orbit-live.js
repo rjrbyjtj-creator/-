@@ -8,22 +8,41 @@ let active = false, recognition = null, listening = false, recorder = null, reco
 function panel() {
   if ($("orbitLivePanel")) return $("orbitLivePanel");
   const style = document.createElement("style");
-  style.textContent = '#orbitLivePanel{position:fixed;z-index:99990;top:68px;right:22px;width:min(360px,calc(100vw - 32px));padding:16px;border:1px solid rgba(145,170,205,.28);border-radius:18px;background:rgba(18,22,30,.97);color:#f5f7fb;box-shadow:0 18px 55px rgba(0,0,0,.42);font:13px/1.65 Tahoma,sans-serif;backdrop-filter:blur(18px)}#orbitLivePanel[hidden]{display:none!important}#orbitLivePanel .ol-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}#orbitLivePanel .ol-dot{width:9px;height:9px;border-radius:50%;background:#8a93a3}#orbitLivePanel[data-state=ready] .ol-dot{background:#45d49a}#orbitLivePanel[data-state=listening] .ol-dot{background:#58a6ff}#orbitLivePanel .ol-title{font-weight:700;font-size:14px}#orbitLivePanel .ol-sub{color:#aeb8c8;font-size:12px}#orbitLivePanel .ol-message{margin:12px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.055);min-height:42px}#orbitLivePanel .ol-actions{display:flex;flex-wrap:wrap;gap:8px}#orbitLivePanel button{border:1px solid rgba(170,190,220,.22);border-radius:10px;padding:8px 11px;background:#252d3b;color:#f7f9fc;font:inherit;cursor:pointer}#orbitLivePanel button.primary{background:#e8edf6;color:#151a22;font-weight:700}#orbitLivePanel button.danger{background:#542c35}#orbitLivePanel button:disabled{opacity:.45;cursor:not-allowed}#orbitLivePanel .ol-foot{margin-top:10px;color:#9ca9bb;font-size:11px}';
+  style.textContent = '#orbitLivePanel{position:fixed;z-index:99990;top:68px;right:22px;width:min(360px,calc(100vw - 32px));padding:16px;border:1px solid rgba(145,170,205,.28);border-radius:18px;background:rgba(18,22,30,.97);color:#f5f7fb;box-shadow:0 18px 55px rgba(0,0,0,.42);font:13px/1.65 Tahoma,sans-serif;backdrop-filter:blur(18px)}#orbitLivePanel[hidden]{display:none!important}#orbitLivePanel .ol-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}#orbitLivePanel .ol-dot{width:9px;height:9px;border-radius:50%;background:#8a93a3}#orbitLivePanel[data-state=ready] .ol-dot{background:#45d49a}#orbitLivePanel[data-state=listening] .ol-dot{background:#58a6ff}#orbitLivePanel .ol-title{font-weight:700;font-size:14px}#orbitLivePanel .ol-sub{color:#aeb8c8;font-size:12px}#orbitLivePanel .ol-message{display:flex;align-items:center;gap:10px;margin:12px 0;padding:12px;border-radius:12px;background:rgba(255,255,255,.055);min-height:44px;font-weight:600}#orbitLivePanel .ol-loader{width:16px;height:16px;flex:0 0 16px;border:2px solid rgba(255,255,255,.22);border-top-color:#78b5ff;border-radius:50%;animation:orbitLiveSpin .75s linear infinite}#orbitLivePanel .ol-loader[hidden]{display:none!important}@keyframes orbitLiveSpin{to{transform:rotate(360deg)}}#orbitLivePanel .ol-actions{display:flex;flex-wrap:wrap;gap:8px}#orbitLivePanel button{border:1px solid rgba(170,190,220,.22);border-radius:10px;padding:8px 11px;background:#252d3b;color:#f7f9fc;font:inherit;cursor:pointer}#orbitLivePanel button.primary{background:#e8edf6;color:#151a22;font-weight:700}#orbitLivePanel button.danger{background:#542c35}#orbitLivePanel button:disabled{opacity:.45;cursor:not-allowed}#orbitLivePanel .ol-foot{margin-top:10px;color:#9ca9bb;font-size:11px}';
   document.head.appendChild(style);
   const p = document.createElement("section");
   p.id = "orbitLivePanel"; p.hidden = true; p.dataset.state = "off";
   p.setAttribute("role","dialog"); p.setAttribute("aria-label","کنترل زنده ORBIT");
-  p.innerHTML = '<div class="ol-head"><span class="ol-dot"></span><div><div class="ol-title">ORBIT</div><div class="ol-sub" id="orbitLiveStatus">غیرفعال</div></div><button id="orbitLiveClose" type="button" style="margin-right:auto">بستن</button></div><div class="ol-message" id="orbitLiveMessage">برای شروع، ORBIT را روشن کن.</div><div class="ol-actions"><button id="orbitLiveStart" class="primary" type="button">روشن‌کردن ORBIT</button><button id="orbitLiveListen" type="button" disabled>شروع شنیدن</button><button id="orbitLiveApps" type="button" disabled>اجازه اجرای برنامه</button><button id="orbitLiveBrowser" type="button" disabled>اجازه کنترل Chrome</button><button id="orbitLiveStop" class="danger" type="button" disabled>توقف کامل</button></div><div class="ol-foot">فرمان صوتی برای تحلیل به چت فرستاده می‌شود؛ اقدامات پیشنهادی پیش از اجرا برای تأیید نمایش داده می‌شوند.</div>';
+  p.innerHTML = '<div class="ol-head"><span class="ol-dot"></span><div><div class="ol-title">ORBIT</div><div class="ol-sub" id="orbitLiveStatus">غیرفعال</div></div><button id="orbitLiveClose" type="button" style="margin-right:auto">بستن</button></div><div class="ol-message" id="orbitLiveMessage" role="status" aria-live="polite"><span class="ol-loader" id="orbitLiveLoader" hidden aria-hidden="true"></span><span id="orbitLiveMessageText">غیرفعال</span></div><div class="ol-actions"><button id="orbitLiveStart" class="primary" type="button">روشن‌کردن ORBIT</button><button id="orbitLiveListen" type="button" disabled>شروع شنیدن</button><button id="orbitLiveApps" type="button" disabled>اجازه اجرای برنامه</button><button id="orbitLiveBrowser" type="button" disabled>اجازه کنترل Chrome</button><button id="orbitLiveStop" class="danger" type="button" disabled>توقف کامل</button></div><div class="ol-foot">فرمان صوتی برای تحلیل به چت فرستاده می‌شود؛ اقدامات پیشنهادی پیش از اجرا برای تأیید نمایش داده می‌شوند.</div>';
   document.body.appendChild(p); return p;
 }
-function message(msg, state) {
-  const p = panel(); p.dataset.state = state || (active ? "ready" : "off");
-  $("orbitLiveMessage").textContent = msg;
-  $("orbitLiveStatus").textContent = p.dataset.state === "listening" ? "در حال شنیدن" : p.dataset.state === "ready" ? "آماده‌ام" : "غیرفعال";
+function message(detail, state) {
+  const p = panel();
+  const failed = /خطا|ناموفق|ممکن نشد|برقرار نشد|در دسترس نیست|پیدا نشد/i.test(String(detail || ""));
+  const current = state || (failed ? "error" : (active ? "ready" : "off"));
+  const labels = {
+    off: "غیرفعال",
+    connecting: "در حال اتصال…",
+    loading: "در حال آماده‌سازی…",
+    processing: "در حال پردازش…",
+    listening: "در حال گوش دادن",
+    ready: "آماده",
+    error: "خطا"
+  };
+  const label = labels[current] || labels.ready;
+  p.dataset.state = current;
+  p.title = String(detail || label);
+  const text = $("orbitLiveMessageText");
+  if (text) text.textContent = label;
+  const status = $("orbitLiveStatus");
+  if (status) status.textContent = label;
+  const loader = $("orbitLiveLoader");
+  if (loader) loader.hidden = !["connecting", "loading", "processing"].includes(current);
 }
+window.REPLIK_ORBIT_LIVE_STATUS = (detail, state) => message(detail, state);
 async function refresh() {
   panel();
-  if (!api()) { message("پل ارتباطی نسخه دسکتاپ در دسترس نیست."); $("orbitLiveStart").disabled = true; return; }
+  if (!api()) { message("پل ارتباطی نسخه دسکتاپ در دسترس نیست.", "error"); $("orbitLiveStart").disabled = true; return; }
   try {
     const s = await api().getStatus(); active = !!s.session_active;
     $("orbitLiveStart").disabled = active;
@@ -33,20 +52,20 @@ async function refresh() {
     $("orbitLiveStop").disabled = !active && !s.enabled;
     if (!active) message("برای شروع، ORBIT را روشن کن.");
     else message(s.pointer_control ? "آماده‌ام. نشانگر ORBIT فعال است؛ با حرکت موس، کنترل فوراً به تو برمی‌گردد." : "آماده‌ام. نشست فعال است؛ مجوز نشانگر موس هنوز خاموش است.");
-  } catch(e) { message("ارتباط با ORBIT برقرار نشد: " + (e.message || e)); }
+  } catch(e) { message("ارتباط با ORBIT برقرار نشد: " + (e.message || e), "error"); }
 }
 async function open() {
   panel().hidden = false;
   if (!api()) { await refresh(); return; }
   try {
+    message("در حال اتصال به موتور دسکتاپ ORBIT…", "connecting");
     const status = await api().getStatus();
     if (!status.session_active) {
-      message("در حال اتصال به موتور دسکتاپ ORBIT…", "ready");
       await api().startSession();
     }
     await refresh();
   } catch (error) {
-    message("اتصال به موتور ORBIT برقرار نشد: " + (error?.message || error));
+    message("اتصال به موتور ORBIT برقرار نشد: " + (error?.message || error), "error");
   }
 }
 function submitTranscript(transcript) {
@@ -59,6 +78,7 @@ function submitTranscript(transcript) {
 async function transcribeRecording(blob) {
   if (!blob || blob.size < 1024) { message("صدای ضبط‌شده خیلی کوتاه یا خالی بود."); return; }
   try {
+    message("در حال تبدیل گفتار به متن…", "processing");
     if (typeof API_BASE_URL === "undefined" || typeof Auth === "undefined" || !Auth.get()) throw new Error("برای تبدیل صدا ابتدا وارد حساب REPLIK شو.");
     const mimeType = (blob.type || "audio/webm").split(";")[0];
     const response = await fetch(API_BASE_URL + "/ai/transcribe", {
@@ -178,11 +198,12 @@ async function listen() {
 }
 async function start() {
   $("orbitLiveStart").disabled = true;
+  message("در حال اتصال به موتور دسکتاپ ORBIT…", "connecting");
   try {
     await api().startSession(); active = true;
     message("آماده‌ام. نشست ORBIT روشن شد.");
     message("اتصال به موتور دسکتاپ برقرار شد. هیچ مجوزی خودکار فعال نشده؛ می‌توانی شنیدن صدا را جداگانه شروع کنی.");
-  } catch(e) { message("فعال‌سازی ناموفق بود: " + (e.message || e)); }
+  } catch(e) { message("فعال‌سازی ناموفق بود: " + (e.message || e), "error"); }
   await refresh();
 }
 async function permission(name, prompt) {
