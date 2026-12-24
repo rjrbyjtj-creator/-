@@ -1412,10 +1412,10 @@
         }
       }
 
+      // The old first-run permission modal was removed. Starting ORBIT
+      // no longer opens a second full-screen panel. Capabilities remain
+      // disabled until the user enables them individually in REPLIK Settings.
       function requestOrbitPermissionSelection() {
-        // No first-run permissions modal. The floating ORBIT panel can start
-        // without granting capabilities; all permissions remain OFF until the
-        // user explicitly enables them in the REPLIK settings/Access surfaces.
         return Promise.resolve({
           permissions: {
             microphone_control: false,
@@ -1489,7 +1489,7 @@
 
         skydiveHud.hidden = false;
         if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
-        el('skydiveStatusText').textContent = 'در حال راه‌اندازی ORBIT…';
+        el('skydiveStatusText').textContent = 'در حال دریافت مجوزها…';
         try {
           let status = await api.getStatus();
           if (!status.session_active) status = await api.startSession();
@@ -1574,7 +1574,7 @@
           if (status.browser_control) granted.push('Chrome');
           el('skydiveStatusText').textContent = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
           window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ مجوزهای انتخاب‌شده آماده‌اند.' : 'نشست ORBIT فعال شد؛ مجوزها خاموش هستند.');
-          showToast(granted.length ? 'ORBIT فعال شد.' : 'نشست ORBIT فعال شد؛ قابلیت‌ها خاموش ماندند و از تنظیمات قابل فعال‌سازی هستند.');
+          showToast(granted.length ? 'ORBIT فعال شد و انتخاب‌ها ذخیره شدند.' : 'نشست ORBIT فعال شد؛ انتخاب مجوزها ذخیره شد.');
         } catch (error) {
           try { await stopOrbitLiveCall(); stopOrbitScreenPreview(); await api.stopAll(); } catch (_) {}
           state.skydiveActive = false;

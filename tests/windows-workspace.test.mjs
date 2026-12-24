@@ -113,19 +113,21 @@ test("Gemini Live voice commands are sent through the normal authenticated ORBIT
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
-test("ORBIT activation presents capability consent, persists selections, and gates the microphone natively", async () => {
+test("ORBIT keeps native microphone consent but removes the first-run permission modal", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
   const native = await readFile(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8");
   const bridge = await readFile(new URL("../desktop/orbit-bridge.js", import.meta.url), "utf8");
   for (const marker of [
     "ORBIT_PERMISSION_PREFS_KEY", "requestOrbitPermissionSelection()",
     "saveOrbitPermissionPrefs(permissions)", "replik-orbit-permission-consents-v1",
-    "ذخیره و فعال‌سازی ORBIT", "ORBIT_PERMISSION_DEFINITIONS",
-    "microphone_control", "enableOrbitMicrophonePermission",
-    "disableOrbitMicrophonePermission", "navigator.mediaDevices?.getUserMedia",
+    "ORBIT_PERMISSION_DEFINITIONS", "microphone_control",
+    "enableOrbitMicrophonePermission", "disableOrbitMicrophonePermission",
+    "navigator.mediaDevices?.getUserMedia",
     "setPermission('microphone_control', true)", "setPermission('microphone_control', false)",
     "orbitVoiceWakeBtn", "startOrbitWakeListening()"
   ]) assert.ok(runtime.includes(marker), "runtime should include " + marker);
+  assert.ok(!runtime.includes("orbit-permission-backdrop"), "the first-run permission modal must not exist");
+  assert.ok(!runtime.includes("ذخیره و فعال‌سازی ORBIT"), "the old modal action must not exist");
   assert.ok(bridge.includes('"microphone_control"'));
   for (const marker of ["on_permission_request", "PermissionKind::Microphone", "state.microphone_control", "PermissionResponse::Allow", "PermissionResponse::Deny"]) {
     assert.ok(native.includes(marker), "native host should include " + marker);
@@ -133,9 +135,18 @@ test("ORBIT activation presents capability consent, persists selections, and gat
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
-test("ORBIT activation enables selected grants only after the user confirms its permission dialog", async () => {
+test("ORBIT starts with all optional capabilities disabled and keeps their existing safety gates", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
-  const toggle = runtime.slice(runtime.indexOf("async function toggleORBIT(force)"), runtime.indexOf("skydiveBtn.addEventListener('click'"));
+  const selectionStart = runtime.indexOf("function requestOrbitPermissionSelection()");
+  const selectionEnd = runtime.indexOf("async function applyOrbitPermission", selectionStart);
+  assert.ok(selectionStart >= 0 && selectionEnd > selectionStart, "default permission selection should exist");
+  const selection = runtime.slice(selectionStart, selectionEnd);
+  for (const capability of ["microphone_control", "screen_preview", "pointer_control", "app_control", "browser_control"]) {
+    assert.ok(selection.includes(capability + ": false"), "capability must start disabled: " + capability);
+  }
+  const toggleStart = runtime.indexOf("async function toggleORBIT(force)");
+  const toggleEnd = runtime.indexOf("skydiveBtn.addEventListener('click'", toggleStart);
+  const toggle = runtime.slice(toggleStart, toggleEnd);
   assert.ok(toggle.includes("requestOrbitPermissionSelection()"));
   assert.ok(toggle.includes("api.startSession()"));
   for (const capability of ["app_control", "browser_control", "microphone_control", "screen_preview", "pointer_control"]) {
