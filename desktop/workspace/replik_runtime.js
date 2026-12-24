@@ -1078,9 +1078,7 @@
           window.REPLIK_ORBIT_HUD?.('یک پاسخ قبلی هنوز در حال تکمیل است؛ فرمان صوتی ارسال نشد. دوباره پس از پایان پاسخ بگو.');
           throw new Error('پاسخ قبلی هنوز کامل نشده است؛ فرمان صوتی را دوباره تکرار کن.');
         }
-        composerInput.value = command;
-        composerInput.dispatchEvent(new Event('input', { bubbles: true }));
-        await sendMessage();
+        await sendMessage({ silentVoice: true, prompt: command });
       }
 
       async function finishOrbitLiveTurn() {
@@ -1097,16 +1095,9 @@
           return;
         }
         orbitLiveSuppressOutput = false;
-        if (modelText) {
-          await saveOrbitLiveTurn(userText, modelText, orbitLiveSessionId);
-        } else {
-          state.messages.push({ role: 'user', text: userText });
-          mainArea.classList.remove('is-empty-chat');
-          emptyHero.hidden = true;
-          chatThread.hidden = false;
-          renderReplikMessage('user', userText);
-        }
-        window.REPLIK_ORBIT_HUD?.('گفتگوی زنده Gemini آماده است؛ می‌توانی ادامه بدهی.');
+        // Keep the live voice exchange audio-first: never mirror speech transcripts
+        // into the visible chat thread. Gemini audio is already played live.
+        window.REPLIK_ORBIT_HUD?.('گفتگوی صوتی آماده است؛ ادامه بده.');
       }
       async function stopOrbitLiveCall() {
         const sessionId = orbitLiveSessionId;
@@ -2429,8 +2420,9 @@
         chatThread.scrollTop = chatThread.scrollHeight;
       }
 
-      async function sendMessage() {
-        const text = composerInput.value.trim();
+      async function sendMessage(options = {}) {
+        const silentVoice = options.silentVoice === true;
+        const text = silentVoice ? String(options.prompt || '').trim() : composerInput.value.trim();
         const attachments = state.attachments.slice();
         if (!text && !attachments.length) return;
         if (attachments.length) {
@@ -2440,34 +2432,47 @@
         if (replikBusy) return;
         if (/^\/orbit(?:\s|$)/i.test(text)) {
           replikBusy = true;
-          state.messages.push({ role: 'user', text });
-          renderReplikMessage('user', text);
-          composerInput.value = '';
-          composerInput.style.height = 'auto';
-          mainArea.classList.remove('is-empty-chat');
-          emptyHero.hidden = true;
-          chatThread.hidden = false;
-          const pendingOrbit = document.createElement('div');
-          pendingOrbit.className = 'msg-assistant';
-          pendingOrbit.textContent = 'در حال اجرای فرمان محلی ORBIT…';
-          chatThread.appendChild(pendingOrbit);
+          if (!silentVoice) {
+            state.messages.push({ role: 'user', text });
+            renderReplikMessage('user', text);
+            composerInput.value = '';
+            composerInput.style.height = 'auto';
+            mainArea.classList.remove('is-empty-chat');
+            emptyHero.hidden = true;
+            chatThread.hidden = false;
+          }
+          const pendingOrbit = silentVoice ? null : document.createElement('div');
+          if (pendingOrbit) {
+            pendingOrbit.className = 'msg-assistant';
+            pendingOrbit.textContent = 'در حال اجرای فرمان محلی ORBIT…';
+            chatThread.appendChild(pendingOrbit);
+          }
           el('sendBtn').disabled = true;
           try {
             const reply = await runOrbitChatCommand(text);
             if (reply === null) throw new Error('فرمان ORBIT شناسایی نشد.');
-            state.messages.push({ role: 'assistant', text: reply });
-            pendingOrbit.remove();
-            renderReplikMessage('assistant', reply);
+            if (!silentVoice) {
+              state.messages.push({ role: 'assistant', text: reply });
+              pendingOrbit?.remove();
+              renderReplikMessage('assistant', reply);
+            } else {
+              window.REPLIK_ORBIT_HUD?.('فرمان محلی انجام شد.');
+            }
             speakOrbitReply(reply);
           } catch (error) {
-            pendingOrbit.remove();
+            pendingOrbit?.remove();
             const reply = 'اجرای فرمان ORBIT ناموفق بود: ' + (error?.message || String(error));
-            state.messages.push({ role: 'assistant', text: reply });
-            renderReplikMessage('assistant', reply);
+            if (!silentVoice) {
+              state.messages.push({ role: 'assistant', text: reply });
+              renderReplikMessage('assistant', reply);
+            } else {
+              window.REPLIK_ORBIT_HUD?.('اجرای فرمان محلی ناموفق بود.');
+              console.warn('ORBIT local voice command failed:', error);
+            }
           } finally {
             replikBusy = false;
             el('sendBtn').disabled = false;
-            composerInput.focus();
+            if (!silentVoice) composerInput.focus();
           }
           return;
         }
@@ -2475,20 +2480,24 @@
         try { base = replikApi(); } catch (_) { return; }
         replikBusy = true;
         const prompt = text;
-        state.messages.push({ role: 'user', text: prompt });
-        renderReplikMessage('user', prompt);
-        composerInput.value = '';
-        composerInput.style.height = 'auto';
-        syncComposerPrimaryAction();
-        mainArea.classList.remove('is-empty-chat');
-        emptyHero.hidden = true;
-        chatThread.hidden = false;
-        syncComposerPrimaryAction();
-        const pending = document.createElement('div');
-        pending.className = 'msg-assistant';
-        pending.textContent = 'در حال دریافت پاسخ از REPLIK…';
-        chatThread.appendChild(pending);
-        chatThread.scrollTop = chatThread.scrollHeight;
+        if (!silentVoice) {
+          state.messages.push({ role: 'user', text: prompt });
+          renderReplikMessage('user', prompt);
+          composerInput.value = '';
+          composerInput.style.height = 'auto';
+          syncComposerPrimaryAction();
+          mainArea.classList.remove('is-empty-chat');
+          emptyHero.hidden = true;
+          chatThread.hidden = false;
+          syncComposerPrimaryAction();
+        }
+        const pending = silentVoice ? null : document.createElement('div');
+        if (pending) {
+          pending.className = 'msg-assistant';
+          pending.textContent = 'در حال دریافت پاسخ از REPLIK…';
+          chatThread.appendChild(pending);
+          chatThread.scrollTop = chatThread.scrollHeight;
+        }
         el('sendBtn').disabled = true;
         try {
           let screenFrame = null;
@@ -2512,7 +2521,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...Auth.headers() },
             body: JSON.stringify({
-              ...(replikConversationId ? { conversationId: replikConversationId } : {}),
+              ...(!silentVoice && replikConversationId ? { conversationId: replikConversationId } : {}),
               message: prompt,
               ...(screenFrame ? { screenFrame } : {}),
               ...(orbitActionMode ? { orbitActionMode: true } : {}),
@@ -2541,23 +2550,36 @@
           }
           if (!response.ok && response.status !== 202) throw new Error(data.message || 'ارسال پیام به REPLIK ناموفق بود.');
           if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('پاسخ معتبری از سرور دریافت نشد.');
-          replikConversationId = data.conversationId || replikConversationId;
-          if (replikConversationId) persistLastConversation(replikConversationId);
-          state.messages.push({ role: 'assistant', text: data.reply });
-          pending.remove();
-          renderReplikMessage('assistant', data.reply);
+          if (!silentVoice) {
+            replikConversationId = data.conversationId || replikConversationId;
+            if (replikConversationId) persistLastConversation(replikConversationId);
+            state.messages.push({ role: 'assistant', text: data.reply });
+            pending?.remove();
+            renderReplikMessage('assistant', data.reply);
+            if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
+            await loadReplikHistory();
+            composerInput.focus();
+          } else {
+            pending?.remove();
+            window.REPLIK_ORBIT_HUD?.('پاسخ آماده است.');
+          }
           speakOrbitReply(data.reply);
-          if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
-          await loadReplikHistory();
         } catch (error) {
-          pending.remove();
-          showToast(error.message || 'ارتباط با سرویس چت برقرار نشد.');
-          state.messages.pop();
+          pending?.remove();
+          if (!silentVoice) {
+            showToast(error.message || 'ارتباط با سرویس چت برقرار نشد.');
+            state.messages.pop();
+          } else {
+            window.REPLIK_ORBIT_HUD?.('اجرای فرمان صوتی ناموفق بود.');
+            console.warn('ORBIT voice command failed:', error);
+          }
         } finally {
           replikBusy = false;
           el('sendBtn').disabled = false;
-          syncComposerPrimaryAction();
-          composerInput.focus();
+          if (!silentVoice) {
+            syncComposerPrimaryAction();
+            composerInput.focus();
+          }
         }
       }
 
