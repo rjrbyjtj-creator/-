@@ -121,10 +121,14 @@ function stopListening(discard = false) {
   }
   if (recorderStream) recorderStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
   recorderStream = null;
-  if (window.REPLIK_ORBIT_LIVE_STOP) {
-    Promise.resolve(window.REPLIK_ORBIT_LIVE_STOP()).catch(error => console.warn("ORBIT live call stop failed:", error));
-  }
+  const stopPromise = typeof window.REPLIK_ORBIT_LIVE_STOP === "function"
+    ? Promise.resolve(window.REPLIK_ORBIT_LIVE_STOP())
+    : Promise.resolve();
   if ($("orbitLiveListen")) $("orbitLiveListen").textContent = "شروع شنیدن";
+  return stopPromise.catch(error => {
+    console.warn("ORBIT live call stop failed:", error);
+    message("توقف تماس صوتی ناموفق بود.", "error");
+  });
 }
 async function startRecorderFallback(stream = null) {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
@@ -214,7 +218,7 @@ async function permission(name, prompt) {
   catch(e) { message("تغییر دسترسی ناموفق بود: " + (e.message || e)); }
 }
 async function stop() {
-  stopListening(true);
+  await stopListening(true);
   try { await api().stopAll(); active=false; message("ORBIT کاملاً متوقف شد و همه مجوزها خاموش شدند."); }
   catch(e) { message("توقف ناموفق بود: " + (e.message || e)); }
   await refresh();
