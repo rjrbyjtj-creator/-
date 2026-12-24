@@ -39,7 +39,12 @@ function message(detail, state) {
   const loader = $("orbitLiveLoader");
   if (loader) loader.hidden = !["connecting", "loading", "processing"].includes(current);
 }
-window.REPLIK_ORBIT_LIVE_STATUS = (detail, state) => message(detail, state);
+window.REPLIK_ORBIT_LIVE_STATUS = (detail, state) => {
+  listening = state === "listening" || state === "connecting" || state === "loading" || state === "processing";
+  const button = $("orbitLiveListen");
+  if (button) button.textContent = listening ? "پایان گفتگو" : "شروع شنیدن";
+  message(detail, state);
+};
 async function refresh() {
   panel();
   if (!api()) { message("پل ارتباطی نسخه دسکتاپ در دسترس نیست.", "error"); $("orbitLiveStart").disabled = true; return; }
@@ -113,10 +118,12 @@ function stopListening(discard = false) {
   if (recorder && recorder.state !== "inactive") {
     discardRecording = Boolean(discard);
     try { recorder.stop(); } catch (_) {}
-    return;
   }
   if (recorderStream) recorderStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
   recorderStream = null;
+  if (window.REPLIK_ORBIT_LIVE_STOP) {
+    Promise.resolve(window.REPLIK_ORBIT_LIVE_STOP()).catch(error => console.warn("ORBIT live call stop failed:", error));
+  }
   if ($("orbitLiveListen")) $("orbitLiveListen").textContent = "شروع شنیدن";
 }
 async function startRecorderFallback(stream = null) {
@@ -157,53 +164,41 @@ async function startRecorderFallback(stream = null) {
   }
 }
 async function listen() {
+  const startLive = window.REPLIK_ORBIT_LIVE_START;
+  const stopLive = window.REPLIK_ORBIT_LIVE_STOP;
   if (listening) {
-    if (recorder) { stopListening(false); message("ضبط پایان یافت؛ در حال تبدیل صدا…", "ready"); }
-    else { stopListening(); message("شنیدن متوقف شد.", "ready"); }
+    if (typeof stopLive !== "function") {
+      message("کنترل تماس صوتی در دسترس نیست.", "error");
+      return;
+    }
+    try {
+      await stopLive();
+      listening = false;
+      $("orbitLiveListen").textContent = "شروع شنیدن";
+      message("تماس صوتی متوقف شد.", "ready");
+    } catch (error) {
+      message("توقف تماس صوتی ناموفق بود.", "error");
+    }
     return;
   }
-  if (!navigator.mediaDevices?.getUserMedia) {
-    message("دسترسی میکروفون در محیط فعلی در دسترس نیست. مجوز Microphone ویندوز را بررسی کن.");
+  if (typeof startLive !== "function") {
+    message("موتور گفتگوی زنده هنوز آماده نیست.", "error");
     return;
   }
-  let stream;
   try {
-    // Request microphone permission directly from the user's button click.
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    recorderStream = stream;
+    listening = true;
+    $("orbitLiveListen").textContent = "پایان گفتگو";
+    message("در حال اتصال به Gemini Live…", "connecting");
+    await startLive();
+    if (listening) {
+      $("orbitLiveListen").textContent = "پایان گفتگو";
+      message("در حال گوش دادن", "listening");
+    }
   } catch (error) {
-    message("دسترسی به میکروفون ممکن نشد: " + (error?.message || error) + "؛ مجوز Microphone ویندوز را بررسی کن.");
-    return;
-  }
-  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Speech) { await startRecorderFallback(stream); return; }
-  recognition = new Speech(); recognition.lang = "fa-IR"; recognition.continuous = true; recognition.interimResults = false;
-  recognition.onstart = () => { listening = true; $("orbitLiveListen").textContent = "توقف شنیدن"; message("دارم گوش می‌دهم. فرمانت را بگو تا REPLIK تحلیلش کند.", "listening"); };
-  recognition.onresult = event => {
-    for (let i=event.resultIndex;i<event.results.length;i++) {
-      if (!event.results[i].isFinal) continue;
-      const transcript = event.results[i][0]?.transcript?.trim(); if (!transcript) continue;
-      submitTranscript(transcript);
-    }
-  };
-  recognition.onerror = event => {
-    const activeStream = recorderStream;
-    recognition = null; listening = false;
-    if (activeStream?.getAudioTracks().some(track => track.readyState === "live") && window.MediaRecorder) {
-      message("تشخیص مستقیم گفتار در دسترس نبود؛ ضبط صدا را جایگزین می‌کنم…", "ready");
-      startRecorderFallback(activeStream);
-    } else {
-      stopListening();
-      message("خطای میکروفون: " + (event.error || "unknown") + "؛ مجوز Microphone ویندوز را بررسی کن.");
-    }
-  };
-  recognition.onend = () => {
-    if (listening && active && recognition) { try { recognition.start(); } catch (_) { stopListening(); } }
-  };
-  try { recognition.start(); }
-  catch (error) {
-    recognition = null;
-    await startRecorderFallback(stream);
+    listening = false;
+    $("orbitLiveListen").textContent = "شروع شنیدن";
+    message("اتصال گفتگوی زنده ناموفق بود.", "error");
+    console.warn("ORBIT Gemini Live start failed:", error);
   }
 }
 async function start() {
