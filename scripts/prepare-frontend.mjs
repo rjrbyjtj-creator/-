@@ -215,6 +215,27 @@ windowsWorkspaceContent = windowsWorkspaceContent.replace(
   `<script>\n${runtimeScript}\n</script>\n</body>`
 );
 windowsWorkspaceContent = injectDesktopScripts(windowsWorkspaceContent);
+
+// Validate the actual compressed design used by the Windows bundle. The
+// maintained workspace HTML is only a reference copy; this is the page users
+// really see after authentication.
+const nativeMarkMountPoints = [
+  ["main stage", /class=["'][^"']*\bcenter-stage\b/],
+  ["main area", /id=["']mainArea["']/],
+  ["navigation list", /class=["'][^"']*\bnav-list\b/],
+  ["floating ORBIT HUD", /id=["']skydiveHud["']/],
+  ["floating ORBIT button", /id=["']skydiveBtn["']/],
+  ["floating ORBIT stop button", /id=["']skydiveStopBtn["']/],
+];
+for (const [label, pattern] of nativeMarkMountPoints) {
+  if (!pattern.test(windowsWorkspaceContent)) {
+    throw new Error("The submitted desktop design is missing the MARK/ORBIT mount point: " + label);
+  }
+}
+if (!windowsWorkspaceContent.includes("/mark-embedded.js") ||
+    !windowsWorkspaceContent.includes("/orbit-bridge.js")) {
+  throw new Error("The submitted desktop design did not receive the native MARK controller and Tauri bridge.");
+}
 await writeFile(windowsWorkspaceHtml, windowsWorkspaceContent, "utf8");
 
 // Use the submitted design with the existing authenticated chat and ORBIT runtime.

@@ -26,6 +26,7 @@ test("MARK is integrated as a backend with a REPLIK-native interface, not the or
   assert.match(ui, /data-mark-page="plugins"/);
   assert.match(ui, /data-action="install-wake"/);
   assert.match(ui, /data-permission-toggle/);
+  assert.match(ui, /REPLIK_ORBIT\?\.stopAll/);
   assert.match(ui, /savedWorkspaceState/);
   assert.match(ui, /composer\.hidden = savedWorkspaceState\.composerHidden/);
 });
@@ -116,6 +117,9 @@ test("packaging and the native Tauri bridge expose one MARK service only", async
   const main = await read("src-tauri/src/main.rs");
   const bridge = await read("desktop/orbit-bridge.js");
   const injector = await read("scripts/desktop-script-injection.mjs");
+  const frontendPrep = await read("scripts/prepare-frontend.mjs");
+  assert.match(frontendPrep, /nativeMarkMountPoints/);
+  assert.match(frontendPrep, /floating ORBIT HUD/);
   assert.equal(pkg.version, "0.4.9");
   assert.match(pkg.scripts.build, /prepare:mark/);
   assert.doesNotMatch(pkg.scripts.build, /prepare:engines/);
@@ -144,6 +148,8 @@ test("MARK native media controls and capability permissions remain connected to 
   assert.match(service, /"screenshot", "capture", "vision"/);
   assert.match(service, /live\.ui\.run_tool = guarded_plugin_tool/);
   assert.match(service, /permission_required.*plugins/);
+  assert.match(service, /live\._wrap_up\(\)/);
+  assert.match(service, /live\._replik_finalize_started/);
   assert.match(rust, /for old_name in \["engine2", "engine1", "engine3"\]/);
   assert.match(rust, /copy_missing_tree\(&old, target\)/);
   assert.match(bootstrap, /\(3,11\) <= sys\.version_info\[:2\] <= \(3,12\)/);
@@ -151,6 +157,7 @@ test("MARK native media controls and capability permissions remain connected to 
   assert.match(bootstrap, /\$venvRecreated = \$true/);
   assert.match(bootstrap, /\$installedRevision -ne \$Revision -or \$venvRecreated/);
   assert.match(ui, /markAudioMeter/);
+  assert.match(ui, /REPLIK_ORBIT\?\.stopAll/);
   assert.doesNotMatch(bootstrap, /Python313|firefox/);
 });
 

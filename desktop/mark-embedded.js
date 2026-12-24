@@ -929,15 +929,26 @@
   async function stopVoice() {
     if(busy)return;
     busy=true;
+    let stopError = null;
     try {
       if(serviceReady)await api("/voice/stop",{method:"POST",body:"{}"});
-      voiceState="stopped";
-      muted=false;
-      setState("stopped","مکالمه متوقف شد");
-      statusHud("MARK STOPPED",false);
-      hideHud();
-    } catch(error) { showNotice(error.message,true); }
-    finally { busy=false; }
+    } catch(error) {
+      stopError = error;
+    }
+    // The retained ORBIT HUD is the one visible control surface for both
+    // MARK's conversation and any active desktop/pointer/browser session.
+    try {
+      await window.REPLIK_ORBIT?.stopAll?.();
+    } catch(error) {
+      stopError = stopError || error;
+    }
+    voiceState="stopped";
+    muted=false;
+    setState("stopped","همه کنترل‌های فعال متوقف شدند");
+    statusHud("MARK STOPPED",false);
+    hideHud();
+    if(stopError)showNotice(stopError.message || String(stopError),true);
+    busy=false;
   }
 
   async function toggleVoice() {

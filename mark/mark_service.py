@@ -1132,6 +1132,33 @@ async def voice_start(x_replik_mark_token: str | None = Header(default=None, ali
     return {"ok": True, "state": "starting"}
 
 
+async def _finalize_live(live):
+    """Persist the session summary and stop background routines once.
+
+    The original desktop app calls finish() from its Qt thread. REPLIK has no
+    Qt thread, so it awaits the same wrap-up coroutine on this event loop.
+    """
+    if live is None or getattr(live, "_replik_finalize_started", False):
+        return
+    live._replik_finalize_started = True
+    try:
+        pending = tuple(getattr(live, "__dict__", {}).get("_bg_tasks", set()))
+        if pending:
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*pending, return_exceptions=True), timeout=2
+                )
+            except asyncio.TimeoutError:
+                EVENTS.publish({"type": "log", "text": "MARK: برخی کارهای پس‌زمینه در زمان بسته‌شدن کامل نشدند."})
+        await asyncio.wait_for(live._wrap_up(), timeout=13)
+    except Exception as exc:
+        EVENTS.publish({"type": "log", "text": f"MARK: ذخیره خلاصه نشست کامل نشد: {str(exc)[:220]}"})
+    try:
+        live._stop_engines()
+    except Exception as exc:
+        EVENTS.publish({"type": "log", "text": f"MARK: توقف کارهای پس‌زمینه کامل نشد: {str(exc)[:220]}"})
+
+
 async def _watch_voice_task(task: asyncio.Task):
     global _live, _live_ui
     try:
@@ -1143,11 +1170,8 @@ async def _watch_voice_task(task: asyncio.Task):
     finally:
         if task is _voice_task:
             EVENTS.publish({"type": "state", "state": "STOPPED"})
-            if task.done() and _live is not None:
-                try:
-                    _live._stop_engines()
-                except Exception:
-                    pass
+            if task.done():
+                await _finalize_live(_live)
 
 
 @router.post("/voice/stop")
@@ -1161,11 +1185,7 @@ async def voice_stop(x_replik_mark_token: str | None = Header(default=None, alia
             await asyncio.wait_for(task, timeout=12)
         except (asyncio.CancelledError, asyncio.TimeoutError):
             pass
-    if live is not None:
-        try:
-            live._stop_engines()
-        except Exception:
-            pass
+    await _finalize_live(live)
     _voice_task = None
     _live = None
     _live_ui = None
