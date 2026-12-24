@@ -57,6 +57,6 @@ test("permission switches are drafts until the user confirms them", () => {
 
 test("MARK embedded layout has explicit RTL and scoped component styling", () => {
   assert.match(ui, /#replikMarkWorkspace\{[^}]*direction:rtl!important/s);
-  assert.match(ui, /#replikMarkWorkspace \.mark-card\{[^}]*background/s);
+  assert.match(ui, /#replikMarkWorkspace \.mark-head,#replikMarkWorkspace \.mark-tabs,#replikMarkWorkspace \.mark-card\{[^}]*background/s);
   assert.match(ui, /#replikMarkWorkspace \.mark-grid\{[^}]*display:grid!important/s);
 });
