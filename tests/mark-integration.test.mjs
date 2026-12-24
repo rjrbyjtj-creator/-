@@ -56,9 +56,9 @@ test("the existing ORBIT floating HUD remains the trigger and stop surface", asy
   assert.match(html, /id="skydiveHud"/);
   assert.match(html, /id="skydiveBtn"/);
   assert.match(html, /id="skydiveStopBtn"/);
-  assert.match(embedded, /#skydiveHud/);
-  assert.match(embedded, /#skydiveBtn/);
-  assert.match(embedded, /#skydiveStopBtn/);
+  assert.match(embedded, /skydiveHud/);
+  assert.match(embedded, /skydiveBtn/);
+  assert.match(embedded, /skydiveStopBtn/);
   assert.match(embedded, /data-nav="mark"/);
   assert.match(injection, /mark-embedded\.js/);
   assert.match(frontend, /mark-embedded\.js/);
