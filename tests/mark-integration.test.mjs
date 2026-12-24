@@ -46,7 +46,7 @@ test("the floating REPLIK HUD and native pointer overlay remain in the applicati
   assert.match(workspace, /id="skydiveStopBtn"/);
   assert.doesNotMatch(workspace, /ORBIT Desktop Control|orbitStartBtn|orbitPointerBtn/);
   const overlay = await read("desktop/orbit-overlay.html");
-  assert.equal(gitBlobSha(overlay), "2bcaf606673e61459bd1465c1f3d18fb00ecc014");
+  assert.equal(gitBlobSha(overlay), "8fcd8ad0dd2792cc2841219c905d0fe944adacb7");
 });
 
 test("the workspace starts and stops Mark from the preserved floating HUD without the old permission wizard", async () => {

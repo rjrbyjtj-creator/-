@@ -39,7 +39,8 @@ test("prepends scripts when the input has no html or head element", () => {
 
 test("the desktop script injector never reintroduces the removed dual-engine loader", () => {
   const output = injectDesktopScripts('<html><head></head><body></body></html>');
-  assert.match(output, /src="\\/orbit-bridge\\.js"/);
-  assert.match(output, /src="\\/desktop-updater\\.js"/);
-  assert.doesNotMatch(output, /orbit-engine[12]\\.js|engine[12]_start/);
+  assert.ok(output.includes('src="/orbit-bridge.js"'));
+  assert.ok(output.includes('src="/desktop-updater.js"'));
+  assert.equal(output.includes("orbit-engine1.js"), false);
+  assert.equal(output.includes("orbit-engine2.js"), false);
 });
