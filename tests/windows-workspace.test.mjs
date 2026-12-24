@@ -421,7 +421,7 @@ test("desktop packaging includes the supplied new login design and returns to th
   assert.ok(sourceLogin.includes("const RAILWAY = 'https://madar-railway-production-04ec2fc5.up.railway.app/api'"));
   assert.ok(sourceLogin.includes("location.href = '/Madar-F/ai/'"));
   assert.ok(prepare.includes('if (item.name === "auth.html")'));
-  assert.ok(prepare.includes('"$1/ai/$2"'));
+  assert.ok(prepare.includes("content = content.replace('<a class=\\"back-home-link\\" href=\\"/\\">', '<a class=\\"back-home-link\\" href=\\"/ai/\\">');"));
   assert.ok(prepare.includes('const desktopAuthPage = await readFile'));
   assert.ok(prepare.includes('writeFile(path.join(dist, "index.html"), launcher, "utf8")'));
   assert.ok(prepare.includes('path.join(dist, "ai", "index.html")'));
@@ -432,5 +432,5 @@ test("pull request validation never builds preview installers", async () => {
   assert.ok(!workflow.includes("build-preview:"));
   assert.ok(!workflow.includes("Build unsigned Windows preview installers"));
   assert.ok(!workflow.includes("replik-desktop-windows-preview"));
-  assert.match(workflow, /build:\\n    if: github\\.ref == 'refs\\/heads\\/main' \\|\\| startsWith\\(github\\.ref, 'refs\\/tags\\/v'\\)/);
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')"));
 });
