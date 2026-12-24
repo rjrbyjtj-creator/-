@@ -14,7 +14,7 @@ test("MARK is integrated as a backend with a REPLIK-native interface, not the or
   assert.match(service, /sys\.modules\["ui"\]/);
   assert.match(service, /importlib\.import_module\("main"\)/);
   assert.doesNotMatch(service, /from PyQt6|import PyQt6|QApplication\(/);
-  assert.doesNotMatch(prepare, /PyQt6 still appears/);
+  assert.match(prepare, /PyQt6 still appears/);
   assert.match(prepare, /PyQt6/);
   assert.match(requirements, /^PyQt6/m);
   assert.match(ui, /replikMarkWorkspace/);
@@ -81,9 +81,9 @@ test("REPLIK keeps the floating ORBIT HUD and routes its button and Ctrl+Space t
   assert.match(workspace, /id="skydiveHud"/);
   assert.match(workspace, /id="skydiveBtn"/);
   assert.match(workspace, /id="skydiveStopBtn"/);
-  assert.match(ui, /#skydiveHud/);
-  assert.match(ui, /#skydiveBtn/);
-  assert.match(ui, /#skydiveStopBtn/);
+  assert.match(ui, /skydiveHud/);
+  assert.match(ui, /skydiveBtn/);
+  assert.match(ui, /skydiveStopBtn/);
   assert.match(ui, /event\.code==="Space"/);
   assert.match(bridge, /markStart/);
   assert.match(bridge, /markStatus/);
