@@ -251,7 +251,7 @@ pub fn mark_set_bounds(
     {
         use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            EnumChildWindows, GetWindowThreadProcessId, SetWindowPos, ShowWindow,
+            EnumChildWindows, GetParent, GetWindowThreadProcessId, SetWindowPos, ShowWindow,
             SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
         };
         let runtime = state.runtime.lock().map_err(|_| "وضعیت MARK در دسترس نیست.".to_string())?;
@@ -262,18 +262,18 @@ pub fn mark_set_bounds(
         let parent = app.get_webview_window("main").ok_or("پنجره اصلی REPLIK پیدا نشد.")?
             .hwnd().map_err(|e| e.to_string())?.0 as HWND;
 
-        struct Search { pid: u32, hwnd: HWND }
+        struct Search { pid: u32, parent: HWND, hwnd: HWND }
         unsafe extern "system" fn find_child(hwnd: HWND, data: LPARAM) -> BOOL {
             let search = &mut *(data as *mut Search);
             let mut window_pid = 0u32;
             GetWindowThreadProcessId(hwnd, &mut window_pid);
-            if window_pid == search.pid {
+            if window_pid == search.pid && GetParent(hwnd) == search.parent {
                 search.hwnd = hwnd;
                 return 0;
             }
             1
         }
-        let mut search = Search { pid, hwnd: std::ptr::null_mut() };
+        let mut search = Search { pid, parent, hwnd: std::ptr::null_mut() };
         unsafe { EnumChildWindows(parent, Some(find_child), &mut search as *mut Search as LPARAM); }
         if search.hwnd.is_null() { return Ok(false); }
         unsafe {
