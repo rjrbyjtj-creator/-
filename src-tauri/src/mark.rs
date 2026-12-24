@@ -106,27 +106,23 @@ fn copy_missing_tree(source: &Path, target: &Path) -> Result<(), String> {
 }
 
 fn migrate_user_data(local_data: &PathBuf, target: &PathBuf) -> Result<(), String> {
-    for old_name in ["engine3", "engine2", "engine1"] {
+    // Merge all previous engine folders in priority order. engine2 is the
+    // preferred source when both old engines contain the same setting.
+    // Conflicting files are never overwritten; other directories fill gaps.
+    for old_name in ["engine2", "engine1", "engine3"] {
         let old = local_data.join(old_name);
         if !old.is_dir() {
             continue;
         }
         if !target.exists() {
-            // Fast path: a complete previous install is moved intact.
-            match fs::rename(&old, target) {
-                Ok(()) => return Ok(()),
-                Err(_) => {
-                    // Cross-volume and locked-folder cases use a non-destructive copy.
-                    copy_missing_tree(&old, target)?;
-                    return Ok(());
-                }
+            // Fast path: move a complete install intact when it is possible.
+            if fs::rename(&old, target).is_ok() {
+                continue;
             }
         }
-        // A partial MARK directory may already exist after an interrupted
-        // first launch. Fill only missing files from the prior install and
-        // leave that original directory intact as a recovery copy.
+        // Cross-volume, locked-folder, or already-populated cases use a
+        // non-destructive copy and leave the prior folder for recovery.
         copy_missing_tree(&old, target)?;
-        return Ok(());
     }
     Ok(())
 }

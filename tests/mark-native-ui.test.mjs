@@ -126,3 +126,25 @@ test("packaging and the native Tauri bridge expose one MARK service only", async
   assert.ok(injector.includes("orbit-engine2")); // legacy page markup is sanitized during packaging
   assert.ok(injector.includes("mark-embedded.js"));
 });
+
+test("MARK native media controls and capability permissions remain connected to the REPLIK UI", async () => {
+  const service = await read("mark/mark_service.py");
+  const ui = await read("desktop/mark-embedded.js");
+  const rust = await read("src-tauri/src/mark.rs");
+  const bootstrap = await read("mark/Start-Mark.ps1");
+
+  assert.match(service, /@router\.post\("\/media\/state"\)/);
+  assert.match(service, /def update_video_state/);
+  assert.match(service, /def video_is_playing/);
+  assert.match(ui, /api\("\/media\/state"/);
+  assert.match(ui, /video\.play\(\)/);
+  assert.match(ui, /case "camera_frame"/);
+  assert.match(service, /"background_tasks": "desktop_control"/);
+  assert.match(service, /"camera" in lowered/);
+  assert.match(service, /"screenshot", "capture", "vision"/);
+  assert.match(rust, /for old_name in \["engine2", "engine1", "engine3"\]/);
+  assert.match(rust, /copy_missing_tree\(&old, target\)/);
+  assert.match(bootstrap, /\(3,11\) <= sys\.version_info\[:2\] <= \(3,12\)/);
+  assert.match(bootstrap, /"install","chromium"/);
+  assert.doesNotMatch(bootstrap, /Python313|firefox/);
+});

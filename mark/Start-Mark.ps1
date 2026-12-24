@@ -46,7 +46,7 @@ function Test-Python([string]$Executable, [string[]]$Prefix = @()) {
     try {
         $previous = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
-        $null = & $Executable @Prefix -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] <= (3,13) else 1)" 2>&1
+        $null = & $Executable @Prefix -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] <= (3,12) else 1)" 2>&1
         $code = $LASTEXITCODE
         $ErrorActionPreference = $previous
         return ($code -eq 0)
@@ -55,12 +55,12 @@ function Test-Python([string]$Executable, [string[]]$Prefix = @()) {
 function Find-Python {
     $candidates = @()
     if ($env:LOCALAPPDATA) {
-        foreach ($v in @("Python312","Python311","Python313")) {
+        foreach ($v in @("Python312","Python311")) {
             $candidates += (Join-Path $env:LOCALAPPDATA "Programs/Python/$v/python.exe")
         }
     }
     foreach ($base in @($env:ProgramFiles,$env:ProgramW6432,[Environment]::GetEnvironmentVariable("ProgramFiles(x86)"))) {
-        if ($base) { foreach ($v in @("Python312","Python311","Python313")) { $candidates += (Join-Path $base "$v/python.exe") } }
+        if ($base) { foreach ($v in @("Python312","Python311")) { $candidates += (Join-Path $base "$v/python.exe") } }
     }
     foreach ($directory in ($env:Path -split ";")) {
         if ($directory -and $directory -notmatch "\\Microsoft\\WindowsApps\\?$") {
@@ -74,7 +74,7 @@ function Find-Python {
     }
     $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue
     if ($launcher) {
-        foreach ($version in @("-3.12","-3.11","-3.13")) {
+        foreach ($version in @("-3.12","-3.11")) {
             if (Test-Python $launcher.Source @($version)) {
                 return @{ Executable=$launcher.Source; Prefix=@($version) }
             }
@@ -124,7 +124,7 @@ try {
     $python = Find-Python
     if (-not $python) {
         $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
-        if (-not $winget) { throw "Python 3.11–3.13 was not found and winget is unavailable. Install Python 3.12 and retry." }
+        if (-not $winget) { throw "Python 3.11–3.12 was not found and winget is unavailable. Install Python 3.12 and retry." }
         Log "Installing Python 3.12 for the current Windows user."
         $previous = $ErrorActionPreference
         try {
@@ -168,7 +168,7 @@ try {
         # Browser downloads are optional. Browser controls remain visible as
         # permission-gated capabilities and report a clear error until installed.
         try {
-            Invoke-Native "Install Playwright Chromium and Firefox" $VenvPython @("-m","playwright","install","chromium","firefox")
+            Invoke-Native "Install Playwright Chromium" $VenvPython @("-m","playwright","install","chromium")
         } catch {
             Log "OPTIONAL: Playwright browsers could not be downloaded; browser automation will report unavailable until installed. $($_.Exception.Message)"
         }

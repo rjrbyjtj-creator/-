@@ -391,6 +391,9 @@
       case "quiz":
         renderQuiz(event);
         break;
+      case "camera":
+        pushActivity(event.active ? "نمایش دوربین فعال شد." : "نمایش دوربین متوقف شد.");
+        break;
       case "camera_frame":
         if(event.available && event.data_url)renderMedia({kind:"image",title:"پیش‌نمایش دوربین MARK",data_url:event.data_url});
         break;
@@ -559,7 +562,15 @@
     if(event.kind==="video"){
       const video=document.createElement("video");
       video.controls=true;video.playsInline=true;video.preload="metadata";
+      video.muted=event.muted!==false;
       video.style.cssText="width:100%;max-height:460px;border-radius:12px;background:#000";
+      const reportMediaState=()=>api("/media/state",{method:"POST",body:JSON.stringify({
+        position:Number(video.currentTime||0),duration:Number(video.duration||0),
+        paused:Boolean(video.paused),muted:Boolean(video.muted)
+      })}).catch(()=>{});
+      for(const eventName of ["play","pause","timeupdate","durationchange","volumechange","ended"]){
+        video.addEventListener(eventName,reportMediaState);
+      }
       let src=String(event.source||"");
       if(!/^(https?:|blob:|data:|asset:)/i.test(src) && window.__TAURI__?.core?.convertFileSrc){
         try{src=window.__TAURI__.core.convertFileSrc(src);}catch(_){}
@@ -580,6 +591,10 @@
       box.textContent="رسانه متوقف شد.";
     }
     outputPanel(event.title||"رسانه MARK",box);
+    if(event.kind==="video"){
+      const video=window.__REPLIK_MARK_MEDIA__;
+      if(video)void video.play().catch(()=>{});
+    }
   }
 
   function renderConfirmation(event) {

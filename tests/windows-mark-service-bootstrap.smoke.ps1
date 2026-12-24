@@ -31,6 +31,9 @@ if ($bootstrapText -notmatch 'Copy-Item[^\r\n]*-Force' -or $bootstrapText -notma
 if ($bootstrapText -notmatch 'api_keys\.json' -or $bootstrapText -notmatch 'long_term\.json') {
     throw "The bootstrap does not protect the local API key and long-term memory."
 }
+if ($bootstrapText -notmatch '\(3,11\).*\(3,12\)' -or $bootstrapText -notmatch '"install","chromium"') {
+    throw "The bootstrap uses an unsupported Python range or omits the Chromium browser runtime."
+}
 if ($bootstrapText -match 'Start-Process[^\r\n]*main\.py') {
     throw "The bootstrap must not launch the original standalone MARK GUI."
 }

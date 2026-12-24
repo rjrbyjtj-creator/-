@@ -58,12 +58,16 @@ _ACTION_CAPABILITIES = {
     "computer_control": "desktop_control",
     "computer_settings": "desktop_control",
     "desktop": "desktop_control",
+    "desktop_control": "desktop_control",
+    "background_tasks": "desktop_control",
     "window_control": "desktop_control",
     "open_app": "desktop_control",
     "close_app": "desktop_control",
     "game_updater": "desktop_control",
     "browser_control": "browser_control",
     "browser": "browser_control",
+    "browser_navigate": "browser_control",
+    "open_url": "browser_control",
     "file_controller": "file_access",
     "file_processor": "file_access",
     "dev_agent": "file_access",
@@ -133,11 +137,15 @@ def _permission_for_tool(name: str, args: dict | None = None) -> str | None:
     if explicit:
         return explicit
     lowered = name.lower()
-    if any(part in lowered for part in ("browser", "chrome", "web_tab")):
+    if "camera" in lowered:
+        return "camera"
+    if any(part in lowered for part in ("screen", "screenshot", "capture", "vision")):
+        return "screen_capture"
+    if any(part in lowered for part in ("browser", "chrome", "web_tab", "navigate", "_url")):
         return "browser_control"
     if any(part in lowered for part in ("file", "folder", "document", "spreadsheet", "presentation", "project")):
         return "file_access"
-    if any(part in lowered for part in ("computer", "window", "mouse", "keyboard", "app_", "system_setting", "volume")):
+    if any(part in lowered for part in ("computer", "window", "mouse", "keyboard", "app_", "system_setting", "volume", "process_control")):
         return "desktop_control"
     if any(part in lowered for part in ("search", "website", "youtube", "weather", "news")):
         return "web_access"
@@ -227,6 +235,11 @@ class HeadlessUI:
     def __init__(self, *_args, **_kwargs):
         self._win = pytypes.SimpleNamespace(_ready=False)
         self._muted = False
+        self._video_state = {
+            "kind": "", "source": "", "title": "",
+            "position": 0.0, "duration": 0.0,
+            "paused": True, "muted": True,
+        }
         self.current_file: str | None = None
         self.assistant_name = _load_config_manager().get_assistant_name()
         self.on_push_to_talk = None
@@ -304,28 +317,60 @@ class HeadlessUI:
         EVENTS.publish({"type": "camera_frame", "available": bool(img_bytes), "data_url": data_url})
 
     def show_video(self, source: str, title: str = "", muted: bool = True, audio_source: str = ""):
-        EVENTS.publish({"type": "media", "kind": "video", "source": str(source), "title": str(title), "muted": bool(muted)})
+        self._video_state = {
+            "kind": "video", "source": str(source), "title": str(title),
+            "position": 0.0, "duration": 0.0, "paused": True, "muted": bool(muted),
+        }
+        EVENTS.publish({"type": "media", **self._video_state, "audio_source": str(audio_source or "")})
 
     def show_image(self, path: str, title: str = ""):
+        self._video_state = {
+            "kind": "image", "source": str(path), "title": str(title),
+            "position": 0.0, "duration": 0.0, "paused": True, "muted": True,
+        }
         EVENTS.publish({"type": "media", "kind": "image", "path": str(path), "title": str(title)})
 
     def stop_video(self):
+        self._video_state = {
+            "kind": "", "source": "", "title": "",
+            "position": 0.0, "duration": 0.0, "paused": True, "muted": True,
+        }
         EVENTS.publish({"type": "media", "kind": "stop"})
 
     def set_video_muted(self, muted: bool):
+        self._video_state["muted"] = bool(muted)
         EVENTS.publish({"type": "media_mute", "muted": bool(muted)})
 
     def video_is_playing(self) -> bool:
-        return False
+        return self._video_state.get("kind") == "video" and not bool(self._video_state.get("paused", True))
 
     def seek_video(self, seconds: float, relative: bool = True):
+        position = float(seconds)
+        if relative:
+            position += float(self._video_state.get("position", 0.0))
+        duration = float(self._video_state.get("duration", 0.0))
+        self._video_state["position"] = max(0.0, min(duration, position)) if duration > 0 else max(0.0, position)
         EVENTS.publish({"type": "media_seek", "seconds": float(seconds), "relative": bool(relative)})
 
     def pause_video(self, paused: bool = True):
+        self._video_state["paused"] = bool(paused)
         EVENTS.publish({"type": "media_pause", "paused": bool(paused)})
 
     def video_state(self) -> dict:
-        return {"kind": "", "position": 0, "duration": 0, "paused": False}
+        return dict(self._video_state)
+
+    def update_video_state(self, values: dict):
+        if self._video_state.get("kind") != "video":
+            return self.video_state()
+        for key in ("position", "duration"):
+            try:
+                self._video_state[key] = max(0.0, float(values.get(key, self._video_state[key])))
+            except (TypeError, ValueError):
+                pass
+        for key in ("paused", "muted"):
+            if isinstance(values.get(key), bool):
+                self._video_state[key] = values[key]
+        return self.video_state()
 
     def start_camera_stream(self):
         EVENTS.publish({"type": "camera", "active": True})
@@ -1135,6 +1180,17 @@ async def voice_mute(
         raise HTTPException(status_code=400, detail="وضعیت میکروفون معتبر نیست.")
     _live_ui.muted = muted
     return {"ok": True, "muted": muted}
+
+
+@router.post("/media/state")
+async def media_state(
+    payload: dict = Body(...),
+    x_replik_mark_token: str | None = Header(default=None, alias="X-REPLIK-MARK-TOKEN"),
+):
+    _auth(x_replik_mark_token)
+    if _live_ui is None:
+        raise HTTPException(status_code=409, detail="پخش‌کننده MARK فعال نیست.")
+    return _live_ui.update_video_state(payload)
 
 
 @router.post("/chat")
