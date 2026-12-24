@@ -8,7 +8,6 @@ const source = path.join(root, "frontend-source");
 const dist = path.join(root, "dist");
 const updaterSource = path.join(root, "desktop", "desktop-updater.js");
 const orbitBridgeSource = path.join(root, "desktop", "orbit-bridge.js");
-const markEmbeddedSource = path.join(root, "desktop", "mark-embedded.js");
 
 try { await readdir(source); } catch {
   throw new Error("پوشه frontend-source پیدا نشد. مخزن رابط کاربری REPLIK را در این مسیر دریافت کنید.");
@@ -65,7 +64,6 @@ const launcher = [
 await writeFile(path.join(dist, "index.html"), launcher, "utf8");
 await writeFile(path.join(dist, "desktop-updater.js"), await readFile(updaterSource, "utf8"), "utf8");
 await writeFile(path.join(dist, "orbit-bridge.js"), await readFile(orbitBridgeSource, "utf8"), "utf8");
-await writeFile(path.join(dist, "mark-embedded.js"), await readFile(markEmbeddedSource, "utf8"), "utf8");
 await cp(path.join(root, "desktop", "orbit-audio-worklet.js"), path.join(dist, "orbit-audio-worklet.js"));
 await cp(path.join(root, "desktop", "orbit-overlay.html"), path.join(dist, "orbit-overlay.html"));
 
@@ -93,20 +91,17 @@ if (!windowsWorkspaceContent.includes('src="/js/config.js"')) {
 }
 windowsWorkspaceContent = injectDesktopScripts(windowsWorkspaceContent);
 
-const nativeMarkMountPoints = [
-  ["main stage", /class=["'][^"']*\bcenter-stage\b/],
-  ["main area", /id=["']mainArea["']/],
-  ["navigation list", /class=["'][^"']*\bnav-list\b/],
+const orbitMountPoints = [
   ["floating ORBIT HUD", /id=["']skydiveHud["']/],
   ["floating ORBIT button", /id=["']skydiveBtn["']/],
   ["floating ORBIT stop button", /id=["']skydiveStopBtn["']/],
 ];
-for (const [label, pattern] of nativeMarkMountPoints) {
+for (const [label, pattern] of orbitMountPoints) {
   if (!pattern.test(windowsWorkspaceContent)) {
-    throw new Error("The submitted desktop design is missing the MARK/ORBIT mount point: " + label);
+    throw new Error("The submitted desktop design is missing the ORBIT mount point: " + label);
   }
 }
-for (const requiredScript of ["/js/config.js", "/js/auth.js", "/orbit-bridge.js", "/desktop-updater.js", "/mark-embedded.js", "/desktop/workspace/replik_runtime.js"]) {
+for (const requiredScript of ["/js/config.js", "/js/auth.js", "/orbit-bridge.js", "/desktop-updater.js", "/desktop/workspace/replik_runtime.js"]) {
   if (!windowsWorkspaceContent.includes(requiredScript)) {
     throw new Error("The desktop workspace is missing required runtime integration: " + requiredScript);
   }
@@ -131,7 +126,7 @@ if (!desktopAuthPage.includes('id="replik-auth-codex-design"') ||
 if (!desktopAuthPage.includes('<a class="back-home-link" href="/ai/">')) {
   throw new Error("پیوند بازگشت از صفحه ورود باید به فضای گفت‌وگوی دسکتاپ برگردد.");
 }
-for (const requiredScript of ["/orbit-bridge.js", "/desktop-updater.js", "/mark-embedded.js"]) {
+for (const requiredScript of ["/orbit-bridge.js", "/desktop-updater.js"]) {
   if (!desktopAuthPage.includes(requiredScript)) {
     throw new Error("The desktop login page is missing runtime integration: " + requiredScript);
   }
