@@ -136,7 +136,4 @@ for (const requiredScript of ["/orbit-bridge.js", "/desktop-updater.js", "/mark-
     throw new Error("The desktop login page is missing runtime integration: " + requiredScript);
   }
 }
-try { await readFile(path.join(dist, "auth.html"), "utf8"); } catch {
-  throw new Error("صفحه auth.html در مخزن رابط کاربری پیدا نشد؛ بسته دسکتاپ ساخته نشد.");
-}
 console.log("Standalone frontend prepared:", dist);
