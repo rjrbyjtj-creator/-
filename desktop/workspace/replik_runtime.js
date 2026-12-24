@@ -688,6 +688,16 @@
         if (status) status.textContent = next === 'failed' && orbitLivePhaseDetail
           ? labels[next] + ': ' + orbitLivePhaseDetail
           : labels[next];
+        const panelState = {
+          idle: 'ready',
+          requesting_permissions: 'connecting',
+          connecting: 'connecting',
+          starting_media: 'loading',
+          ready: 'listening',
+          stopping: 'processing',
+          failed: 'error'
+        }[next] || 'ready';
+        window.REPLIK_ORBIT_LIVE_STATUS?.(labels[next], panelState);
         return true;
       }
 
@@ -1411,6 +1421,8 @@
       function stopOrbitWakeListening() {
         void stopOrbitLiveCall();
       }
+      window.REPLIK_ORBIT_LIVE_START = startOrbitWakeListening;
+      window.REPLIK_ORBIT_LIVE_STOP = stopOrbitLiveCall;
       const ORBIT_PERMISSION_PREFS_KEY = 'replik-orbit-permission-consents-v1';
       const ORBIT_PERMISSION_DEFINITIONS = [
         { key: 'microphone_control', title: 'میکروفون و گفتگوی زنده Gemini', detail: 'صدای تو به Gemini Live ارسال می‌شود تا مکالمه صوتی زنده برقرار شود.' },
