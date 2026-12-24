@@ -68,6 +68,45 @@
       const fileAttachInput = el('fileAttachInput');
       const sendIconWave = el('sendIconWave');
       const sendIconArrow = el('sendIconArrow');
+      const sendBtn = el('sendBtn');
+      // One primary composer control: microphone when empty, send when text exists.
+      if (sendBtn && sendIconWave && sendIconArrow) {
+        const composerActionStyles = document.createElement('style');
+        composerActionStyles.id = 'replik-composer-single-action';
+        composerActionStyles.textContent = `
+          #sendBtn{position:relative;isolation:isolate;overflow:hidden;transition:background .22s ease,border-color .22s ease,box-shadow .22s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+          #sendBtn svg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.72) rotate(-18deg);opacity:0;transition:opacity .2s ease,transform .28s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+          #sendBtn svg.is-current{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(0)}
+          #sendBtn.voice-active{background:rgba(239,68,68,.16);border-color:rgba(248,113,113,.55);box-shadow:0 0 0 4px rgba(239,68,68,.08),0 0 22px rgba(239,68,68,.16)}
+          #sendBtn.voice-active:after{content:"";position:absolute;inset:-3px;border:1px solid rgba(248,113,113,.55);border-radius:50%;animation:replikVoicePulse 1.8s ease-out infinite;pointer-events:none}
+          #sendBtn:active{transform:scale(.94)}
+          @keyframes replikVoicePulse{0%{transform:scale(.82);opacity:.7}100%{transform:scale(1.55);opacity:0}}
+          @media(prefers-reduced-motion:reduce){#sendBtn,#sendBtn svg{transition:none!important}#sendBtn.voice-active:after{animation:none!important}}
+        `;
+        if (!document.getElementById(composerActionStyles.id)) document.head.appendChild(composerActionStyles);
+        sendIconWave.innerHTML = '<path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4m-4 0h8"/>';
+        sendIconWave.setAttribute('viewBox','0 0 24 24');
+        sendIconWave.setAttribute('fill','none');
+        sendIconWave.setAttribute('stroke','currentColor');
+        sendIconWave.setAttribute('stroke-width','1.9');
+        sendIconWave.setAttribute('stroke-linecap','round');
+        sendIconWave.setAttribute('stroke-linejoin','round');
+        [sendIconWave,sendIconArrow].forEach(icon=>{icon.removeAttribute('hidden');icon.classList.add('composer-mode-icon');});
+        sendIconWave.classList.add('is-current');
+        el('micBtn')?.remove();
+      }
+      function syncComposerPrimaryAction() {
+        if (!sendBtn || !sendIconWave || !sendIconArrow) return;
+        sendIconWave.hidden = false;
+        sendIconArrow.hidden = false;
+        const hasText = Boolean(composerInput?.value.trim());
+        const voiceActive = Boolean(orbitLiveCallActive);
+        sendIconWave.classList.toggle('is-current', !hasText);
+        sendIconArrow.classList.toggle('is-current', hasText);
+        sendBtn.classList.toggle('voice-active', voiceActive);
+        sendBtn.setAttribute('aria-label', hasText ? 'Send message' : (voiceActive ? 'End voice call' : 'Start voice call'));
+        sendBtn.title = hasText ? 'Send message' : (voiceActive ? 'End Gemini Live call' : 'Start Gemini Live call');
+      }
       const settingsModal = el('settingsModal');
       const settingsBody = el('settingsBody');
       const settingsModalTitle = el('settingsModalTitle');
@@ -1107,8 +1146,9 @@
           } catch (_) {}
         }
         if (window.speechSynthesis) window.speechSynthesis.cancel();
-        el('micBtn')?.classList.remove('mic-listening');
-        if (el('micBtn')) el('micBtn').title = 'Gemini Live voice call';
+        sendBtn?.classList.remove('mic-listening','voice-active');
+        if (sendBtn) sendBtn.title = 'Start Gemini Live call';
+        syncComposerPrimaryAction();
         state.micListening = false;
         setOrbitLivePhase('idle');
         window.REPLIK_ORBIT_HUD?.('تماس زنده Gemini متوقف شد.');
@@ -1227,8 +1267,9 @@
         const voiceButton = document.getElementById('orbitVoiceWakeBtn');
         const voiceStatus = document.getElementById('orbitVoiceStatus');
         if (voiceButton) voiceButton.textContent = state.settings.language === 'Persian' ? 'در حال اتصال…' : 'Connecting…';
-        el('micBtn')?.classList.add('mic-listening');
-        if (el('micBtn')) el('micBtn').title = 'Gemini Live voice call · Connecting';
+        sendBtn?.classList.add('mic-listening','voice-active');
+        if (sendBtn) sendBtn.title = 'Gemini Live call · Connecting';
+        syncComposerPrimaryAction();
         if (voiceStatus) voiceStatus.textContent = state.settings.language === 'Persian' ? 'در حال اتصال به Gemini Live' : 'Connecting to Gemini Live';
         try {
           // Resume output directly from the user's click before network work starts.
@@ -1412,108 +1453,19 @@
         }
       }
 
+      // The old first-run permission modal was removed. Starting ORBIT
+      // no longer opens a second full-screen panel. Capabilities remain
+      // disabled until the user enables them individually in REPLIK Settings.
       function requestOrbitPermissionSelection() {
-        return new Promise(resolve => {
-          const previous = readOrbitPermissionPrefs();
-          const firstRun = !previous;
-          const backdrop = document.createElement('div');
-          backdrop.className = 'orbit-permission-backdrop';
-          backdrop.style.cssText = 'position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:18px;background:rgba(8,12,20,.62);backdrop-filter:blur(8px);';
-          const card = document.createElement('section');
-          card.setAttribute('role', 'dialog');
-          card.setAttribute('aria-modal', 'true');
-          card.setAttribute('aria-labelledby', 'orbitPermissionTitle');
-          card.dir = 'rtl';
-          card.style.cssText = 'width:min(540px,100%);max-height:min(88vh,760px);overflow:auto;border:1px solid var(--border-subtle,rgba(140,150,170,.24));border-radius:20px;padding:22px;background:var(--bg-surface,#fff);color:var(--text-primary,#20242c);box-shadow:0 24px 80px rgba(0,0,0,.3);font-family:inherit;';
-          const intro = firstRun
-            ? 'انتخاب کن ORBIT در این نشست به کدام قابلیت‌ها دسترسی داشته باشد. انتخاب‌ها روی همین دستگاه ذخیره می‌شوند؛ مجوزهای واقعی هر بار با شروع نشست دوباره فعال می‌شوند.'
-            : 'مجوزهای انتخاب‌شده قبلی روی این دستگاه ذخیره شده‌اند. می‌توانی آن‌ها را تغییر بدهی؛ دسترسی‌های واقعی فقط برای نشست فعلی فعال می‌شوند.';
-          const defaults = { microphone_control: true, screen_preview: true, pointer_control: true, app_control: true, browser_control: true };
-          const selected = key => previous && typeof previous[key] === 'boolean' ? previous[key] : defaults[key];
-          card.innerHTML =
-            '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">' +
-              '<span style="display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:color-mix(in srgb,var(--accent,#7c83ff) 13%,transparent);color:var(--accent,#646cff);font-size:19px">◈</span>' +
-              '<div><h2 id="orbitPermissionTitle" style="font-size:18px;font-weight:750;margin:0">دسترسی‌های ORBIT</h2>' +
-              '<div style="font-size:12px;opacity:.7;margin-top:3px">انتخاب مجوزها پیش از فعال‌سازی</div></div></div>' +
-            '<p style="font-size:13px;line-height:1.9;opacity:.82;margin:12px 0 15px"></p>' +
-            '<div id="orbitPermissionChoices" style="display:grid;gap:9px"></div>' +
-            '<p style="font-size:11px;line-height:1.8;opacity:.65;margin:14px 0 0">اشتراک نمایشگر فقط پس از انتخاب دستی نمایشگر در پنجره ویندوز شروع می‌شود. میکروفون و تصویر در تماس زنده استفاده می‌شوند. با توقف اضطراری، همه مجوزهای نشست لغو می‌شوند.</p>' +
-            '<div style="display:flex;justify-content:flex-start;gap:9px;margin-top:18px">' +
-              '<button type="button" id="orbitPermissionCancel" class="connector-btn">انصراف</button>' +
-              '<button type="button" id="orbitPermissionApply" class="connector-btn connected" style="font-weight:750">ذخیره و فعال‌سازی ORBIT</button></div>';
-          card.querySelector('p').textContent = intro;
-          const host = card.querySelector('#orbitPermissionChoices');
-          ORBIT_PERMISSION_DEFINITIONS.forEach(item => {
-            const row = document.createElement('label');
-            row.style.cssText = 'display:flex;align-items:flex-start;gap:11px;padding:11px 12px;border:1px solid var(--border-subtle,rgba(120,130,150,.22));border-radius:13px;cursor:pointer;';
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.name = item.key;
-            checkbox.checked = selected(item.key);
-            checkbox.style.cssText = 'width:17px;height:17px;flex:0 0 17px;margin:3px 0 0;accent-color:var(--accent,#646cff);';
-            const textWrap = document.createElement('span');
-            textWrap.style.cssText = 'display:grid;gap:3px;min-width:0;';
-            const title = document.createElement('span');
-            title.textContent = item.title;
-            title.style.cssText = 'font-size:13px;font-weight:700;';
-            const detail = document.createElement('span');
-            detail.textContent = item.detail;
-            detail.style.cssText = 'font-size:11px;line-height:1.7;opacity:.72;';
-            textWrap.append(title, detail);
-            row.append(checkbox, textWrap);
-            host.appendChild(row);
-          });
-          let settled = false;
-          const finish = value => {
-            if (settled) return;
-            settled = true;
-            document.removeEventListener('keydown', onEscape);
-            backdrop.remove();
-            resolve(value);
-          };
-          card.querySelector('#orbitPermissionCancel').addEventListener('click', () => finish(null));
-          card.querySelector('#orbitPermissionApply').addEventListener('click', () => {
-            const permissions = {};
-            ORBIT_PERMISSION_DEFINITIONS.forEach(item => {
-              permissions[item.key] = !!card.querySelector('input[name="' + item.key + '"]')?.checked;
-            });
-            // Launch the display picker during this click gesture; await it after
-            // the Tauri session has been started and its capability is enabled.
-            let screenPickerPromise = null;
-            if (permissions.screen_preview && !orbitScreenStream) {
-              if (!navigator.mediaDevices?.getDisplayMedia) {
-                permissions.screen_preview = false;
-                permissions.pointer_control = false;
-                showToast('اشتراک نمایشگر در این نسخه در دسترس نیست؛ مجوز موس هم فعال نشد.');
-              } else {
-                try {
-                  screenPickerPromise = navigator.mediaDevices.getDisplayMedia({
-                    video: { frameRate: { ideal: 12, max: 15 } },
-                    audio: false
-                  }).then(stream => ({ stream }), error => ({ error }));
-                } catch (error) {
-                  permissions.screen_preview = false;
-                  permissions.pointer_control = false;
-                  showToast('درخواست اشتراک نمایشگر شروع نشد: ' + (error?.message || error));
-                }
-              }
-            }
-            if (!permissions.screen_preview) permissions.pointer_control = false;
-            finish({ permissions, screenPickerPromise });
-          });
-          backdrop.addEventListener('click', event => {
-            if (event.target === backdrop) finish(null);
-          });
-          const onEscape = event => {
-            if (event.key === 'Escape' && backdrop.isConnected) {
-              document.removeEventListener('keydown', onEscape);
-              finish(null);
-            }
-          };
-          document.addEventListener('keydown', onEscape);
-          backdrop.appendChild(card);
-          document.body.appendChild(backdrop);
-          card.querySelector('#orbitPermissionApply').focus();
+        return Promise.resolve({
+          permissions: {
+            microphone_control: false,
+            screen_preview: false,
+            pointer_control: false,
+            app_control: false,
+            browser_control: false
+          },
+          screenPickerPromise: null
         });
       }
 
@@ -1985,10 +1937,9 @@
       composerInput.addEventListener('input', () => {
         composerInput.style.height = 'auto';
         composerInput.style.height = Math.min(composerInput.scrollHeight, 140) + 'px';
-        const hasText = composerInput.value.trim().length > 0;
-        sendIconWave.hidden = hasText;
-        sendIconArrow.hidden = !hasText;
+        syncComposerPrimaryAction();
       });
+      syncComposerPrimaryAction();
 
       const replikAvatarHtml = '<img src="./skydive-logo.png" alt="REPLIK" width="18" height="18" style="object-fit:contain;">';
 
@@ -2479,11 +2430,11 @@
         renderReplikMessage('user', prompt);
         composerInput.value = '';
         composerInput.style.height = 'auto';
+        syncComposerPrimaryAction();
         mainArea.classList.remove('is-empty-chat');
         emptyHero.hidden = true;
         chatThread.hidden = false;
-        sendIconWave.hidden = true;
-        sendIconArrow.hidden = false;
+        syncComposerPrimaryAction();
         const pending = document.createElement('div');
         pending.className = 'msg-assistant';
         pending.textContent = 'در حال دریافت پاسخ از REPLIK…';
@@ -2555,13 +2506,12 @@
         } finally {
           replikBusy = false;
           el('sendBtn').disabled = false;
-          sendIconWave.hidden = false;
-          sendIconArrow.hidden = true;
+          syncComposerPrimaryAction();
           composerInput.focus();
         }
       }
 
-      el('sendBtn').addEventListener('click', sendMessage);
+      el('sendBtn').addEventListener('click', handleComposerPrimaryAction);
       composerInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
@@ -2569,11 +2519,20 @@
         }
       });
 
-      // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // The composer microphone button starts the same Gemini Live call as ORBIT settings.
-      el('micBtn').addEventListener('click', async () => {
-        const button = el('micBtn');
+      // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // The same composer button sends text or starts/stops the authenticated Gemini Live call.
+      async function handleComposerPrimaryAction() {
+        if (composerInput.value.trim() || state.attachments.length) {
+          if (orbitLiveCallActive) {
+            showToast('ابتدا تماس صوتی را پایان بده.');
+            return;
+          }
+          await sendMessage();
+          syncComposerPrimaryAction();
+          return;
+        }
         if (orbitLiveCallActive) {
           await stopOrbitLiveCall();
+          syncComposerPrimaryAction();
           return;
         }
         if (replikBusy) {
@@ -2584,15 +2543,16 @@
           ? 'اجازه می‌دهی میکروفون برای تماس صوتی زنده Gemini فعال شود؟ صدایت مستقیماً به Gemini Live می‌رود و فقط در صورت روشن‌کردن اشتراک صفحه، تصویر نمایشگر هم ارسال می‌شود. هر زمان می‌توانی تماس را متوقف کنی.'
           : 'Allow microphone access for a Gemini Live call? Audio is streamed directly to Gemini Live. Your screen is only shared when you explicitly turn on screen sharing. You can stop the call at any time.';
         if (!window.confirm(consent)) return;
-        button.disabled = true;
+        sendBtn.disabled = true;
         try {
           await startOrbitWakeListening();
         } catch (error) {
           showToast('شروع تماس زنده Gemini ناموفق بود: ' + (error?.message || error));
         } finally {
-          button.disabled = false;
+          sendBtn.disabled = false;
+          syncComposerPrimaryAction();
         }
-      });
+      }
 
       // Search Command Palette (Chats, Files, Settings Tabs, Projects, Commands)
       let searchActiveIdx = 0;

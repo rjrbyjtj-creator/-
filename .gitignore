@@ -3,3 +3,8 @@ src-tauri/target/
 src-tauri/gen/
 .DS_Store
 Thumbs.db
+
+mark-package/
+dist/
+engine1-package/
+engine2-package/

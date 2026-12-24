@@ -19,7 +19,6 @@
     "allow-orbit-pointer-actions",
     "allow-orbit-app-control",
     "allow-orbit-browser-control",
-    "allow-engine1-controls",
-    "allow-engine2-controls"
+    "allow-mark-controls"
   ]
 }
