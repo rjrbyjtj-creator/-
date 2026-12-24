@@ -68,6 +68,43 @@
       const fileAttachInput = el('fileAttachInput');
       const sendIconWave = el('sendIconWave');
       const sendIconArrow = el('sendIconArrow');
+      const sendBtn = el('sendBtn');
+      // One primary composer control: microphone when empty, send when text exists.
+      if (sendBtn && sendIconWave && sendIconArrow) {
+        const composerActionStyles = document.createElement('style');
+        composerActionStyles.id = 'replik-composer-single-action';
+        composerActionStyles.textContent = `
+          #sendBtn{position:relative;isolation:isolate;overflow:hidden;transition:background .22s ease,border-color .22s ease,box-shadow .22s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+          #sendBtn svg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.72) rotate(-18deg);opacity:0;transition:opacity .2s ease,transform .28s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+          #sendBtn svg.is-current{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(0)}
+          #sendBtn.voice-active{background:rgba(239,68,68,.16);border-color:rgba(248,113,113,.55);box-shadow:0 0 0 4px rgba(239,68,68,.08),0 0 22px rgba(239,68,68,.16)}
+          #sendBtn.voice-active:after{content:"";position:absolute;inset:-3px;border:1px solid rgba(248,113,113,.55);border-radius:50%;animation:replikVoicePulse 1.8s ease-out infinite;pointer-events:none}
+          #sendBtn:active{transform:scale(.94)}
+          @keyframes replikVoicePulse{0%{transform:scale(.82);opacity:.7}100%{transform:scale(1.55);opacity:0}}
+          @media(prefers-reduced-motion:reduce){#sendBtn,#sendBtn svg{transition:none!important}#sendBtn.voice-active:after{animation:none!important}}
+        `;
+        if (!document.getElementById(composerActionStyles.id)) document.head.appendChild(composerActionStyles);
+        sendIconWave.innerHTML = '<path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4m-4 0h8"/>';
+        sendIconWave.setAttribute('viewBox','0 0 24 24');
+        sendIconWave.setAttribute('fill','none');
+        sendIconWave.setAttribute('stroke','currentColor');
+        sendIconWave.setAttribute('stroke-width','1.9');
+        sendIconWave.setAttribute('stroke-linecap','round');
+        sendIconWave.setAttribute('stroke-linejoin','round');
+        [sendIconWave,sendIconArrow].forEach(icon=>{icon.removeAttribute('hidden');icon.classList.add('composer-mode-icon');});
+        sendIconWave.classList.add('is-current');
+        el('micBtn')?.remove();
+      }
+      function syncComposerPrimaryAction() {
+        if (!sendBtn || !sendIconWave || !sendIconArrow) return;
+        const hasText = Boolean(composerInput?.value.trim());
+        const voiceActive = Boolean(orbitLiveCallActive);
+        sendIconWave.classList.toggle('is-current', !hasText);
+        sendIconArrow.classList.toggle('is-current', hasText);
+        sendBtn.classList.toggle('voice-active', voiceActive);
+        sendBtn.setAttribute('aria-label', hasText ? 'Send message' : (voiceActive ? 'End voice call' : 'Start voice call'));
+        sendBtn.title = hasText ? 'Send message' : (voiceActive ? 'End Gemini Live call' : 'Start Gemini Live call');
+      }
       const settingsModal = el('settingsModal');
       const settingsBody = el('settingsBody');
       const settingsModalTitle = el('settingsModalTitle');
@@ -1107,8 +1144,9 @@
           } catch (_) {}
         }
         if (window.speechSynthesis) window.speechSynthesis.cancel();
-        el('micBtn')?.classList.remove('mic-listening');
-        if (el('micBtn')) el('micBtn').title = 'Gemini Live voice call';
+        sendBtn?.classList.remove('mic-listening','voice-active');
+        if (sendBtn) sendBtn.title = 'Start Gemini Live call';
+        syncComposerPrimaryAction();
         state.micListening = false;
         setOrbitLivePhase('idle');
         window.REPLIK_ORBIT_HUD?.('تماس زنده Gemini متوقف شد.');
@@ -1227,8 +1265,9 @@
         const voiceButton = document.getElementById('orbitVoiceWakeBtn');
         const voiceStatus = document.getElementById('orbitVoiceStatus');
         if (voiceButton) voiceButton.textContent = state.settings.language === 'Persian' ? 'در حال اتصال…' : 'Connecting…';
-        el('micBtn')?.classList.add('mic-listening');
-        if (el('micBtn')) el('micBtn').title = 'Gemini Live voice call · Connecting';
+        sendBtn?.classList.add('mic-listening','voice-active');
+        if (sendBtn) sendBtn.title = 'Gemini Live call · Connecting';
+        syncComposerPrimaryAction();
         if (voiceStatus) voiceStatus.textContent = state.settings.language === 'Persian' ? 'در حال اتصال به Gemini Live' : 'Connecting to Gemini Live';
         try {
           // Resume output directly from the user's click before network work starts.
@@ -1985,10 +2024,9 @@
       composerInput.addEventListener('input', () => {
         composerInput.style.height = 'auto';
         composerInput.style.height = Math.min(composerInput.scrollHeight, 140) + 'px';
-        const hasText = composerInput.value.trim().length > 0;
-        sendIconWave.hidden = hasText;
-        sendIconArrow.hidden = !hasText;
+        syncComposerPrimaryAction();
       });
+      syncComposerPrimaryAction();
 
       const replikAvatarHtml = '<img src="./skydive-logo.png" alt="REPLIK" width="18" height="18" style="object-fit:contain;">';
 
@@ -2561,7 +2599,7 @@
         }
       }
 
-      el('sendBtn').addEventListener('click', sendMessage);
+      el('sendBtn').addEventListener('click', handleComposerPrimaryAction);
       composerInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
@@ -2569,11 +2607,20 @@
         }
       });
 
-      // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // The composer microphone button starts the same Gemini Live call as ORBIT settings.
-      el('micBtn').addEventListener('click', async () => {
-        const button = el('micBtn');
+      // Load real REPLIK conversation history after the authenticated desktop page is ready.\n      setTimeout(loadReplikHistory, 0);\n\n      // The same composer button sends text or starts/stops the authenticated Gemini Live call.
+      async function handleComposerPrimaryAction() {
+        if (composerInput.value.trim() || state.attachments.length) {
+          if (orbitLiveCallActive) {
+            showToast('ابتدا تماس صوتی را پایان بده.');
+            return;
+          }
+          await sendMessage();
+          syncComposerPrimaryAction();
+          return;
+        }
         if (orbitLiveCallActive) {
           await stopOrbitLiveCall();
+          syncComposerPrimaryAction();
           return;
         }
         if (replikBusy) {
@@ -2584,15 +2631,16 @@
           ? 'اجازه می‌دهی میکروفون برای تماس صوتی زنده Gemini فعال شود؟ صدایت مستقیماً به Gemini Live می‌رود و فقط در صورت روشن‌کردن اشتراک صفحه، تصویر نمایشگر هم ارسال می‌شود. هر زمان می‌توانی تماس را متوقف کنی.'
           : 'Allow microphone access for a Gemini Live call? Audio is streamed directly to Gemini Live. Your screen is only shared when you explicitly turn on screen sharing. You can stop the call at any time.';
         if (!window.confirm(consent)) return;
-        button.disabled = true;
+        sendBtn.disabled = true;
         try {
           await startOrbitWakeListening();
         } catch (error) {
           showToast('شروع تماس زنده Gemini ناموفق بود: ' + (error?.message || error));
         } finally {
-          button.disabled = false;
+          sendBtn.disabled = false;
+          syncComposerPrimaryAction();
         }
-      });
+      }
 
       // Search Command Palette (Chats, Files, Settings Tabs, Projects, Commands)
       let searchActiveIdx = 0;
