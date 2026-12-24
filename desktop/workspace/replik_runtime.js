@@ -1768,7 +1768,7 @@
             });
           });
         }
-        el('backToChatBtn').addEventListener('click', () => switchView('chat'));
+        el('backToChatBtn')?.addEventListener('click', () => switchView('chat'));
       }
 
       function switchView(nav) {
@@ -3007,6 +3007,7 @@
       };
 
       function renderSettingsBody() {
+        if (!settingsModal || !settingsBody || !settingsModalTitle) return;
         const tab = state.settingsTab;
         settingsModalTitle.textContent = tabTitles[tab];
         const s = state.settings;
@@ -3121,7 +3122,7 @@
               <div><div class="setting-label">Memory & History</div><div class="setting-desc">Remember project conventions across sessions</div></div>
               <button class="toggle-switch ${s.memoryEnabled ? 'on' : ''}" type="button" data-toggle="memoryEnabled"><span class="toggle-knob"></span></button>
             </div>`;
-          el('customInstInput').addEventListener('input', (e) => {
+          el('customInstInput')?.addEventListener('input', (e) => {
             s.customInstructions = e.target.value;
             savePrefs();
           });
@@ -3138,7 +3139,7 @@
               <div><div class="setting-label">Auto-clean completed worktrees</div><div class="setting-desc">Remove temporary Git worktrees after merging or closing</div></div>
               <button class="toggle-switch ${s.autoCleanWorktrees ? 'on' : ''}" type="button" data-toggle="autoCleanWorktrees"><span class="toggle-knob"></span></button>
             </div>`;
-          el('setupScriptInput').addEventListener('input', (e) => {
+          el('setupScriptInput')?.addEventListener('input', (e) => {
             s.setupScript = e.target.value;
             savePrefs();
           });
@@ -3720,6 +3721,7 @@
       }
 
       function openSettings() {
+        if (!settingsModal || !settingsBody || !settingsModalTitle) return;
         closeAllDropdowns();
         settingsModal.hidden = false;
         renderSettingsBody();
