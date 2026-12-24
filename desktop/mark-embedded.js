@@ -209,6 +209,18 @@
     }
   }
 
+  // The old REPLIK shortcut called toggleORBIT() directly and bypassed the
+  // button click handler. Route the same shortcut to the embedded MARK runtime.
+  document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey && event.code === "Space") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      activateMark();
+      showHud(true);
+      void startMark();
+    }
+  }, true);
+
   document.addEventListener("click", (event) => {
     const nav = event.target?.closest?.('[data-nav="mark"]');
     if (nav) {
