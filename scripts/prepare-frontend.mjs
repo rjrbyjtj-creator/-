@@ -121,12 +121,12 @@ const designParts = await Promise.all(
 );
 const submittedDesign = brotliDecompressSync(Buffer.concat(designParts)).toString("utf8");
 let windowsWorkspaceContent = submittedDesign;
-if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-composer-bidi-autogrow')) {
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, composerBehaviorStyles + "</head>");
+if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-composer-bidi-autogrow')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, composerBehaviorStyles + "</head>");
 }
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
-  /(<textarea\\b(?=[^>]*\\bid=["']composerInput["'])[^>]*)(>)/i,
-  (full, opening, close) => /\\bdir=/.test(opening) ? opening + close : opening + ' dir="auto"' + close
+  /(<textarea\b(?=[^>]*\bid=["']composerInput["'])[^>]*)(>)/i,
+  (full, opening, close) => /\bdir=/.test(opening) ? opening + close : opening + ' dir="auto"' + close
 );
 const composerInputHandler = `composerInput.addEventListener('input', () => {
         composerInput.style.height = 'auto';
