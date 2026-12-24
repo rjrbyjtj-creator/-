@@ -25,11 +25,11 @@ if ($parseErrors.Count -gt 0) {
 }
 
 $bootstrap = [System.IO.File]::ReadAllText($BootstrapPath)
-$host = [System.IO.File]::ReadAllText($HostPath)
+$hostText = [System.IO.File]::ReadAllText($HostPath)
 if ($bootstrap -notmatch 'mark_host\.py') { throw "MARK bootstrap does not launch the embedded host adapter." }
 if ($bootstrap -match 'EngineId|engine1|engine2') { throw "Legacy dual-engine controls remain in the MARK bootstrap." }
 if ($bootstrap -match 'Start-Process[^\r\n]*@\("main\.py"\)') { throw "MARK must launch through mark_host.py, not main.py directly." }
-if ($host -notmatch 'SetParent' -or $host -notmatch 'WS_CHILD' -or $host -notmatch 'MainWindow\.show') {
+if ($hostText -notmatch 'SetParent' -or $host -notmatch 'WS_CHILD' -or $host -notmatch 'MainWindow\.show') {
     throw "MARK native child-window embedding adapter is incomplete."
 }
 Write-Host "Single embedded MARK bootstrap smoke checks passed."
