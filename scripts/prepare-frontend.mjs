@@ -26,26 +26,6 @@ await cp(source, dist, {
   },
 });
 
-const buttonMotionStyles = `<style id="replik-button-motion">
-:where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button){
- transition:transform .18s cubic-bezier(.2,.75,.25,1),box-shadow .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,filter .18s ease;
- -webkit-tap-highlight-color:transparent;
-}
-:where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button):not(:disabled):not([aria-disabled="true"]){cursor:pointer}
-@media(hover:hover) and (pointer:fine){
- :where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button):not(:disabled):not([aria-disabled="true"]):hover{transform:translateY(-2px);filter:brightness(1.045);box-shadow:0 5px 16px rgba(0,0,0,.12)}
-}
-:where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button):not(:disabled):not([aria-disabled="true"]):active{transform:translateY(0) scale(.975);filter:brightness(.98);box-shadow:none;transition-duration:.08s}
-:where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button):focus-visible{outline:2px solid var(--accent-blue,#6b9cff);outline-offset:3px}
-:where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button):disabled,
-:where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button)[aria-disabled="true"]{cursor:not-allowed}
-@media(hover:none),(pointer:coarse){
- :where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button):active{transform:scale(.975)}
-}
-@media(prefers-reduced-motion:reduce){
- :where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button){transition:none!important;animation:none!important;transform:none!important}
-}
-</style>`;
 const textExtensions = new Set([".html", ".js", ".css", ".json", ".xml", ".txt", ".svg", ".webmanifest"]);
 async function rewriteDirectory(directory) {
   for (const item of await readdir(directory, { withFileTypes: true })) {
@@ -60,9 +40,6 @@ async function rewriteDirectory(directory) {
       content = content.replace(/const LOGIN_PAGE\s*=\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
     }
     if (item.name.endsWith(".html")) {
-      if (/<\/head>/i.test(content) && !content.includes('replik-button-motion')) {
-        content = content.replace(/<\/head>/i, buttonMotionStyles + "</head>");
-      }
       // Register the bridge before deferred application scripts.
       content = injectDesktopScripts(content);
     }

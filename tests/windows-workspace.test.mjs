@@ -13,7 +13,7 @@ test("Windows packaging loads the maintained design and live runtime without leg
   assert.ok(prepare.includes('replik_runtime.js'));
   assert.ok(prepare.includes("windowsWorkspaceContent = injectDesktopScripts(windowsWorkspaceContent);"));
   assert.ok(prepare.includes('writeFile(desktopChatPage, windowsWorkspaceContent, "utf8")'));
-  for (const obsolete of ["brotliDecompressSync", "replik-profile-menu-fix", "replik-settings-claude-layout", "replik-orbit-scrollbar-styles", "replik-model-dropdown-theme-fix", "replikChatRuntimePatch", "composerBehaviorStyles", "replik-composer-bidi-autogrow"]) {
+  for (const obsolete of ["brotliDecompressSync", "replik-profile-menu-fix", "replik-settings-claude-layout", "replik-orbit-scrollbar-styles", "replik-model-dropdown-theme-fix", "replikChatRuntimePatch", "composerBehaviorStyles", "replik-composer-bidi-autogrow", "buttonMotionStyles", "replik-button-motion"]) {
     assert.ok(!prepare.includes(obsolete), "legacy patch should be absent: " + obsolete);
   }
 });
