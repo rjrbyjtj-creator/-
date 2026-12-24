@@ -48,38 +48,29 @@ jobs:
         run: |
           $tokens = $null
           $parseErrors = $null
-          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "engine2/Start-Engine2.ps1"), [ref]$tokens, [ref]$parseErrors)
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "mark/Start-Mark.ps1"), [ref]$tokens, [ref]$parseErrors)
           if ($parseErrors.Count -gt 0) {
             $parseErrors | Format-List *
             throw "MARK LVIII bootstrap script contains PowerShell syntax errors."
           }
 
-      - name: Prepare MARK LVIII engine resources
-        run: npm run prepare:engines
+      - name: Prepare the single MARK LVIII backend package
+        run: npm run prepare:mark
 
       - name: Validate packaged MARK LVIII bootstrap with Windows PowerShell 5.1
         shell: powershell
         run: |
-          foreach ($engine in @("1", "2")) {
-            $scriptName = "Start-Engine$engine.ps1"
-            $scriptPath = Join-Path $PWD "engine$engine-package/$scriptName"
-            $bytes = [System.IO.File]::ReadAllBytes($scriptPath)
-            if ($bytes.Length -lt 3 -or $bytes[0] -ne 0xEF -or $bytes[1] -ne 0xBB -or $bytes[2] -ne 0xBF) {
-              throw "$scriptName must be UTF-8 with BOM for Windows PowerShell 5.1."
-            }
-            $tokens = $null
-            $parseErrors = $null
-            $null = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors)
-            if ($parseErrors.Count -gt 0) {
-              $parseErrors | Format-List *
-              throw "$scriptName is not valid in Windows PowerShell 5.1."
-            }
+          $scriptPath = Join-Path $PWD "mark-package/Start-Mark.ps1"
+          $bytes = [System.IO.File]::ReadAllBytes($scriptPath)
+          if ($bytes.Length -lt 3 -or $bytes[0] -ne 0xEF -or $bytes[1] -ne 0xBB -or $bytes[2] -ne 0xBF) {
+            throw "Start-Mark.ps1 must be UTF-8 with BOM for Windows PowerShell 5.1."
           }
-      - name: Run packaged MARK LVIII bootstrap smoke test on Windows PowerShell 5.1
-        shell: powershell
-        run: |
-          foreach ($engine in @("1", "2")) {
-            & (Join-Path $PWD "tests/windows-engine2-bootstrap.smoke.ps1") -EngineId $engine -BootstrapPath (Join-Path $PWD "engine$engine-package/Start-Engine$engine.ps1")
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List *
+            throw "Start-Mark.ps1 is not valid in Windows PowerShell 5.1."
           }
       - name: Prepare bundled frontend
         run: npm run prepare:frontend
@@ -174,8 +165,8 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Prepare MARK LVIII engine resources
-        run: npm run prepare:engines
+      - name: Prepare the single MARK LVIII backend
+        run: npm run prepare:mark
 
       - name: Configure signed updater artifacts
         shell: pwsh

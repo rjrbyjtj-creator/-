@@ -3,12 +3,12 @@ param(
     [Parameter(Mandatory = $true)][string]$SourceDir,
     [Parameter(Mandatory = $true)][string]$DataDir,
     [Parameter(Mandatory = $true)][string]$Revision,
-    [Parameter(Mandatory = $true)][ValidateSet("1", "2")][string]$EngineId
+    [Parameter(Mandatory = $true)][ValidateSet("MARK")][string]$EngineId
 )
 
 $ErrorActionPreference = "Stop"
 
-if ($EngineId -notin @("1", "2")) { throw "EngineId must be 1 or 2." }
+if ($EngineId -ne "MARK") { throw "EngineId must be MARK." }
 
 # Rust/Tauri may provide Windows paths with the extended-length \\?\ prefix.
 # Windows PowerShell 5.1's FileSystem provider can fail to resolve these paths
@@ -30,7 +30,7 @@ $SourceDir = ConvertTo-LegacyPowerShellPath -Path $SourceDir
 $DataDir = ConvertTo-LegacyPowerShellPath -Path $DataDir
 $TargetDir = Join-Path $DataDir "Mark-LVIII"
 $VenvDir = Join-Path $DataDir ".venv"
-$EnginePrefix = "engine$EngineId"
+$EnginePrefix = "mark"
 $StatusPath = Join-Path $DataDir "$EnginePrefix-status.json"
 $MarkerPath = Join-Path $DataDir "installed-revision.txt"
 $StdoutPath = Join-Path $DataDir "$EnginePrefix-mark-stdout.log"
@@ -243,7 +243,7 @@ try {
     Write-InstallLog "===== MARK LVIII bootstrap started; revision $Revision ====="
     Write-InstallLog "Source: $SourceDir"
     Write-InstallLog "Data: $DataDir"
-    Write-EngineStatus "preparing" "در حال آماده‌سازی فایل‌های مستقل MARK LVIII برای موتور $EngineId…"
+    Write-EngineStatus "preparing" "در حال آماده‌سازی فایل‌های مستقل MARK LVIII برای MARK LVIII…"
 
     if (-not (Test-Path -LiteralPath (Join-Path $SourceDir "main.py"))) {
         throw "سورس MARK LVIII در بسته نصب پیدا نشد."
@@ -261,9 +261,27 @@ try {
             Copy-Item -LiteralPath $_.FullName -Destination $TargetDir -Recurse -Force
         }
 
+    # Reuse the user's existing local MARK setup from either former duplicate
+    # engine directory. Keep the canonical Mark config untouched once migrated.
+    $targetConfig = Join-Path $TargetDir "config\api_keys.json"
+    if (-not (Test-Path -LiteralPath $targetConfig)) {
+        $legacyCandidates = @(
+            (Join-Path (Split-Path -Parent $DataDir) "engine1\Mark-LVIII\config\api_keys.json"),
+            (Join-Path (Split-Path -Parent $DataDir) "engine2\Mark-LVIII\config\api_keys.json")
+        )
+        foreach ($candidate in $legacyCandidates) {
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $targetConfig) | Out-Null
+                Copy-Item -LiteralPath $candidate -Destination $targetConfig
+                Write-InstallLog "Migrated existing local MARK configuration from the previous REPLIK installation."
+                break
+            }
+        }
+    }
+
     $pythonRuntime = Find-PythonRuntime
     if (-not $pythonRuntime) {
-        Write-EngineStatus "installing_python" "برای اجرای موتور $EngineId، Python 3.12 نصب می‌شود…"
+        Write-EngineStatus "installing_python" "برای اجرای MARK LVIII، Python 3.12 نصب می‌شود…"
         Write-InstallLog "A supported Python runtime was not found; trying winget."
         $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
         if (-not $winget) {
@@ -317,7 +335,7 @@ try {
 
     $VenvPython = Join-Path $VenvDir "Scripts\python.exe"
     if (-not (Test-Path -LiteralPath $VenvPython) -or -not (Test-PythonRuntime -Executable $VenvPython)) {
-        Write-EngineStatus "installing_dependencies" "در حال ساخت محیط مستقل Python برای موتور $EngineId…"
+        Write-EngineStatus "installing_dependencies" "در حال ساخت محیط مستقل Python برای MARK LVIII…"
         if (Test-Path -LiteralPath $VenvDir) {
             Remove-Item -LiteralPath $VenvDir -Recurse -Force
         }
@@ -327,7 +345,7 @@ try {
         $venvArguments += @("-m", "venv", $VenvDir)
         $null = Invoke-PythonCommand -Label "Create isolated Python environment" -Executable $pythonRuntime.Executable -Arguments $venvArguments
         if (-not (Test-Path -LiteralPath $VenvPython)) {
-            throw "ساخت محیط Python موتور $EngineId انجام نشد؛ فایل python.exe محیط مجازی پیدا نشد."
+            throw "ساخت محیط Python MARK LVIII انجام نشد؛ فایل python.exe محیط مجازی پیدا نشد."
         }
     }
 
@@ -336,7 +354,7 @@ try {
         $installedRevision = (Get-Content -LiteralPath $MarkerPath -Raw).Trim()
     }
     if ($installedRevision -ne $Revision) {
-        Write-EngineStatus "installing_dependencies" "در حال نصب وابستگی‌های مستقل MARK LVIII برای موتور $EngineId…"
+        Write-EngineStatus "installing_dependencies" "در حال نصب وابستگی‌های مستقل MARK LVIII برای MARK LVIII…"
 
         # Upgrading pip is helpful but must not block setup when package-index
         # access is temporarily unavailable; the bundled pip can still install
@@ -427,6 +445,6 @@ catch {
     if ($details -and $message -notlike "*$details*") {
         $message = "$message | گزارش نصب: $details"
     }
-    try { Write-EngineStatus "failed" "راه‌اندازی موتور $EngineId ناموفق بود: $message" } catch {}
+    try { Write-EngineStatus "failed" "راه‌اندازی MARK LVIII ناموفق بود: $message" } catch {}
     exit 1
 }

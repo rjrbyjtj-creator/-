@@ -1542,21 +1542,22 @@
 
       async function toggleORBIT(force) {
         const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
+        const api = window.REPLIK_ORBIT;
+        if (!api) {
+          showToast('پل native دسکتاپ بارگذاری نشده است.');
+          return;
+        }
+
         if (!shouldEnable) {
+          if (window.__REPLIK_MARK_STATUS_TIMER__) {
+            clearInterval(window.__REPLIK_MARK_STATUS_TIMER__);
+            window.__REPLIK_MARK_STATUS_TIMER__ = null;
+          }
           try {
-            await stopOrbitLiveCall();
-            if (orbitVoiceRecorder && orbitVoiceRecorder.state !== 'inactive') {
-              orbitVoiceDiscard = true;
-              try { orbitVoiceRecorder.stop(); } catch (_) {}
-            } else {
-              if (orbitVoiceStream) orbitVoiceStream.getTracks().forEach(track => { try { track.stop(); } catch (_) {} });
-              orbitVoiceStream = null;
-              orbitVoiceRecorder = null;
-              orbitVoiceChunks = [];
-            }
-            stopOrbitScreenPreview();
-            if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
-          } catch (error) { showToast('توقف ORBIT ناموفق بود: ' + (error.message || error)); }
+            await api.markStop();
+          } catch (error) {
+            showToast('توقف MARK ناموفق بود: ' + (error?.message || error));
+          }
           state.skydiveActive = false;
           skydiveHud.hidden = true;
           skydiveBtn.classList.remove('active');
@@ -1565,114 +1566,60 @@
           return;
         }
 
-        if (state.skydiveActive || orbitLiveCallActive) return;
-        const selection = await requestOrbitPermissionSelection();
-        if (!selection) return;
-        const permissions = selection.permissions;
-        const api = window.REPLIK_ORBIT;
-        if (!api) {
-          showToast('پل native دسکتاپ بارگذاری نشده است.');
-          if (selection.screenPickerPromise) selection.screenPickerPromise.then(result => result?.stream?.getTracks().forEach(track => track.stop())).catch(() => {});
-          return;
-        }
-
+        if (state.skydiveActive) return;
         skydiveHud.hidden = false;
         if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
-        el('skydiveStatusText').textContent = 'در حال دریافت مجوزها…';
+        el('skydiveStatusText').textContent = 'در حال راه‌اندازی MARK LVIII…';
         try {
-          let status = await api.getStatus();
-          if (!status.session_active) status = await api.startSession();
-          if (!status.session_active) throw new Error('نشست native ORBIT فعال نشد.');
-
-          // Save choices, not active OS grants: permissions are re-applied only
-          // after the user presses ORBIT and confirms this dialog.
-          await applyOrbitPermission(api, 'app_control', permissions.app_control);
-          await applyOrbitPermission(api, 'browser_control', permissions.browser_control);
-          await applyOrbitPermission(api, 'microphone_control', permissions.microphone_control);
-
-          let screenReady = !!orbitScreenStream;
-          if (permissions.screen_preview && selection.screenPickerPromise) {
-            try {
-              const pickerResult = await selection.screenPickerPromise;
-              if (pickerResult?.error) throw pickerResult.error;
-              const stream = pickerResult?.stream;
-              if (!stream || !stream.getVideoTracks().length) throw new Error('نمایشگری انتخاب نشد.');
-              await api.setPermission('screen_preview', true);
-              await attachOrbitScreenStream(stream);
-              screenReady = true;
-            } catch (error) {
-              permissions.screen_preview = false;
-              permissions.pointer_control = false;
-              await applyOrbitPermission(api, 'screen_preview', false);
-              showToast(error?.name === 'NotAllowedError' ? 'اشتراک نمایشگر لغو شد؛ بقیه قابلیت‌های انتخاب‌شده فعال می‌مانند.' : ('اشتراک نمایشگر فعال نشد: ' + (error?.message || error)));
-              screenReady = false;
-            }
-          } else if (!permissions.screen_preview) {
-            await stopOrbitScreenPreview();
-            await applyOrbitPermission(api, 'screen_preview', false);
-            screenReady = false;
-          }
-
-          const fullMonitorReady = screenReady && orbitScreenCaptureSurface === 'monitor';
-          let pointerEnabled = permissions.pointer_control && fullMonitorReady;
-          if (pointerEnabled) {
-            // Enable briefly so the native read-only bounds query can verify that
-            // relative pointer mapping is unambiguous on this one-monitor capture.
-            await applyOrbitPermission(api, 'pointer_control', true);
-            try {
-              const bounds = await api.getScreenBounds();
-              const video = el('orbitScreenPreviewVideo');
-              const aspectMatches = !!video?.videoWidth && !!video?.videoHeight &&
-                Math.abs((bounds.width / bounds.height) - (video.videoWidth / video.videoHeight)) <= 0.02;
-              pointerEnabled = bounds.monitor_count === 1 && aspectMatches;
-            } catch (error) {
-              pointerEnabled = false;
-              console.warn('ORBIT pointer bounds validation failed:', error);
-            }
-          }
-          await applyOrbitPermission(api, 'pointer_control', pointerEnabled);
-          if (permissions.pointer_control && !pointerEnabled) {
-            permissions.pointer_control = false;
-            showToast(fullMonitorReady
-              ? 'کنترل موس در این نسخه فقط با یک نمایشگر و نسبت تصویر منطبق فعال می‌شود.'
-              : 'برای کنترل موس باید گزینه Entire screen / نمایشگر کامل را انتخاب کنی؛ انتخاب پنجره یا تب فقط برای دیدن صفحه در Gemini Live است.');
-          }
-
-          if (!permissions.microphone_control) {
-            await stopOrbitLiveCall();
-          } else {
-            try {
-              await startOrbitWakeListening();
-            } catch (error) {
-              permissions.microphone_control = false;
-              await applyOrbitPermission(api, 'microphone_control', false);
-              showToast('تماس زنده Gemini شروع نشد: ' + (error?.message || error));
-            }
-          }
-
-          saveOrbitPermissionPrefs(permissions);
-          status = await api.getStatus();
+          const status = await api.markStart();
+          if (status.state === 'failed') throw new Error(status.message || 'راه‌اندازی MARK ناموفق بود.');
           state.skydiveActive = true;
           skydiveBtn.classList.add('active');
-          mainArea.classList.toggle('skydive-watching', Boolean(state.settings.skydiveVision && screenReady));
-          const granted = [];
-          if (status.microphone_control && orbitLiveCallActive) granted.push('میکروفون و Gemini Live');
-          if (status.screen_preview && screenReady) granted.push('نمایشگر');
-          if (status.pointer_control) granted.push('موس');
-          if (status.app_control) granted.push('برنامه‌ها');
-          if (status.browser_control) granted.push('Chrome');
-          el('skydiveStatusText').textContent = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
-          window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ مجوزهای انتخاب‌شده آماده‌اند.' : 'نشست ORBIT فعال شد؛ مجوزها خاموش هستند.');
-          showToast(granted.length ? 'ORBIT فعال شد و انتخاب‌ها ذخیره شدند.' : 'نشست ORBIT فعال شد؛ انتخاب مجوزها ذخیره شد.');
+          mainArea.classList.toggle('skydive-watching', Boolean(state.settings.skydiveVision));
+          el('skydiveStatusText').textContent = status.state === 'running' ? 'MARK LVIII · فعال' : 'MARK LVIII · در حال آماده‌سازی';
+          startMarkStatusTimer();
+          window.REPLIK_ORBIT_HUD?.('backend اصلی MARK LVIII راه‌اندازی شد.');
         } catch (error) {
-          try { await stopOrbitLiveCall(); stopOrbitScreenPreview(); await api.stopAll(); } catch (_) {}
           state.skydiveActive = false;
           skydiveBtn.classList.remove('active');
           mainArea.classList.remove('skydive-watching');
           skydiveHud.hidden = true;
           el('skydiveStatusText').textContent = 'Offline';
-          showToast('فعال‌سازی ORBIT ناموفق بود: ' + (error?.message || error));
+          showToast('فعال‌سازی MARK ناموفق بود: ' + (error?.message || error));
         }
+      }
+
+      function clearMarkStatusTimer() {
+        if (window.__REPLIK_MARK_STATUS_TIMER__) {
+          clearInterval(window.__REPLIK_MARK_STATUS_TIMER__);
+          window.__REPLIK_MARK_STATUS_TIMER__ = null;
+        }
+      }
+
+      function startMarkStatusTimer() {
+        clearMarkStatusTimer();
+        window.__REPLIK_MARK_STATUS_TIMER__ = setInterval(async () => {
+          if (!state.skydiveActive) return;
+          try {
+            const status = await window.REPLIK_ORBIT.markStatus();
+            if (status.state === 'running') {
+              el('skydiveStatusText').textContent = 'MARK LVIII · فعال';
+            } else if (['starting', 'preparing', 'installing_python', 'installing_dependencies'].includes(status.state)) {
+              el('skydiveStatusText').textContent = 'MARK LVIII · در حال آماده‌سازی';
+            } else if (status.state === 'failed') {
+              el('skydiveStatusText').textContent = 'MARK LVIII · خطا';
+              showToast(status.message || 'راه‌اندازی MARK ناموفق بود.');
+              clearMarkStatusTimer();
+            } else if (status.state === 'stopped' || status.state === 'not_installed') {
+              state.skydiveActive = false;
+              skydiveHud.hidden = true;
+              skydiveBtn.classList.remove('active');
+              mainArea.classList.remove('skydive-watching');
+              skydivePointer.hidden = true;
+              clearMarkStatusTimer();
+            }
+          } catch (_) {}
+        }, 1800);
       }
 
       skydiveBtn.addEventListener('click', () => { void toggleORBIT(); });
