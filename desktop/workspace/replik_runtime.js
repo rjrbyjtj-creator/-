@@ -1056,6 +1056,7 @@
           const data = await response.json().catch(() => ({}));
           if (!response.ok || !data.success) throw new Error(data.message || 'ذخیره مکالمه صوتی انجام نشد.');
           replikConversationId = data.conversationId || replikConversationId;
+          if (replikConversationId) persistLastConversation(replikConversationId);
         } catch (error) {
           console.warn('ORBIT Gemini Live turn save failed:', error);
           showToast(error.message || 'ذخیره مکالمه زنده ناموفق بود.');
@@ -1784,6 +1785,7 @@
           const nav = btn.getAttribute('data-nav');
           if (nav === 'chat' && state.activeNav === 'chat' && state.messages.length > 0) {
             replikConversationId = null;
+            persistLastConversation(null);
             state.messages = [];
             chatThread.innerHTML = '';
             closeArtifactPanel();
@@ -1993,6 +1995,20 @@
       }
 
       let replikConversationId = null;
+      const REPLIK_LAST_CONVERSATION_KEY = 'replik-desktop-last-conversation-v1';
+      const REPLIK_NEW_CHAT_SENTINEL = '__new__';
+      let historyRestoreAttempted = false;
+      function persistLastConversation(id) {
+        try {
+          localStorage.setItem(REPLIK_LAST_CONVERSATION_KEY, id ? String(id) : REPLIK_NEW_CHAT_SENTINEL);
+        } catch (error) {
+          console.warn('REPLIK could not persist the active conversation ID:', error);
+        }
+      }
+      function readLastConversation() {
+        try { return localStorage.getItem(REPLIK_LAST_CONVERSATION_KEY); }
+        catch (_) { return null; }
+      }
       let replikBusy = false;
       let orbitBrowserContext = "";
       const replikApi = () => {
@@ -2048,19 +2064,36 @@
           const response = await fetch(base + '/ai/conversations', { headers: Auth.headers(), cache: 'no-store' });
           const data = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(data.message || 'بارگذاری تاریخچه گفتگوها ناموفق بود.');
-          renderReplikRecents(data.conversations || []);
+          const conversations = data.conversations || [];
+          renderReplikRecents(conversations);
+
+          // Restore the last opened thread after authentication. A deliberate
+          // "New chat" choice is persisted as a sentinel so it stays empty.
+          if (!historyRestoreAttempted) {
+            historyRestoreAttempted = true;
+            const savedId = readLastConversation();
+            if (savedId !== REPLIK_NEW_CHAT_SENTINEL) {
+              let restored = savedId ? await loadReplikConversation(savedId, { silent: true }) : false;
+              if (!restored && conversations.length) {
+                const latestId = conversations[0]._id;
+                if (latestId) restored = await loadReplikConversation(latestId, { silent: true });
+              }
+              if (!restored && !savedId && !conversations.length) persistLastConversation(null);
+            }
+          }
         } catch (error) {
           if (error.message !== 'ورود به حساب لازم است.') showToast(error.message || 'تاریخچه گفتگوها دریافت نشد.');
         }
       }
-      async function loadReplikConversation(id) {
-        if (replikBusy) return;
+      async function loadReplikConversation(id, options = {}) {
+        if (replikBusy) return false;
         try {
           const base = replikApi();
           const response = await fetch(base + '/ai/conversations/' + encodeURIComponent(id), { headers: Auth.headers(), cache: 'no-store' });
           const data = await response.json().catch(() => ({}));
           if (!response.ok || !data.conversation) throw new Error(data.message || 'بازکردن گفتگو ناموفق بود.');
           replikConversationId = id;
+          persistLastConversation(id);
           state.messages = [];
           chatThread.replaceChildren();
           (data.conversation.messages || []).forEach(message => {
@@ -2072,8 +2105,12 @@
           emptyHero.hidden = true;
           chatThread.hidden = false;
           switchView('chat');
-          showToast('گفتگو بارگذاری شد.');
-        } catch (error) { showToast(error.message || 'بارگذاری گفتگو انجام نشد.'); }
+          if (!options.silent) showToast('گفتگو بارگذاری شد.');
+          return true;
+        } catch (error) {
+          if (!options.silent) showToast(error.message || 'بارگذاری گفتگو انجام نشد.');
+          return false;
+        }
       }
       // Screen sharing stays local until a chat message is sent. Only one still frame is uploaded per message.
       let orbitScreenStream = null;
@@ -2493,6 +2530,7 @@
           if (!response.ok && response.status !== 202) throw new Error(data.message || 'ارسال پیام به REPLIK ناموفق بود.');
           if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('پاسخ معتبری از سرور دریافت نشد.');
           replikConversationId = data.conversationId || replikConversationId;
+          if (replikConversationId) persistLastConversation(replikConversationId);
           state.messages.push({ role: 'assistant', text: data.reply });
           pending.remove();
           renderReplikMessage('assistant', data.reply);
@@ -2571,6 +2609,7 @@
 
       function startNewChat() {
         replikConversationId = null;
+        persistLastConversation(null);
         orbitBrowserContext = "";
         state.messages = [];
         chatThread.innerHTML = '';
