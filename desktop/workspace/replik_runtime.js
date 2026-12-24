@@ -1412,108 +1412,19 @@
         }
       }
 
+      // The old first-run permission modal was removed. Starting ORBIT
+      // no longer opens a second full-screen panel. Capabilities remain
+      // disabled until the user enables them individually in REPLIK Settings.
       function requestOrbitPermissionSelection() {
-        return new Promise(resolve => {
-          const previous = readOrbitPermissionPrefs();
-          const firstRun = !previous;
-          const backdrop = document.createElement('div');
-          backdrop.className = 'orbit-permission-backdrop';
-          backdrop.style.cssText = 'position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:18px;background:rgba(8,12,20,.62);backdrop-filter:blur(8px);';
-          const card = document.createElement('section');
-          card.setAttribute('role', 'dialog');
-          card.setAttribute('aria-modal', 'true');
-          card.setAttribute('aria-labelledby', 'orbitPermissionTitle');
-          card.dir = 'rtl';
-          card.style.cssText = 'width:min(540px,100%);max-height:min(88vh,760px);overflow:auto;border:1px solid var(--border-subtle,rgba(140,150,170,.24));border-radius:20px;padding:22px;background:var(--bg-surface,#fff);color:var(--text-primary,#20242c);box-shadow:0 24px 80px rgba(0,0,0,.3);font-family:inherit;';
-          const intro = firstRun
-            ? 'انتخاب کن ORBIT در این نشست به کدام قابلیت‌ها دسترسی داشته باشد. انتخاب‌ها روی همین دستگاه ذخیره می‌شوند؛ مجوزهای واقعی هر بار با شروع نشست دوباره فعال می‌شوند.'
-            : 'مجوزهای انتخاب‌شده قبلی روی این دستگاه ذخیره شده‌اند. می‌توانی آن‌ها را تغییر بدهی؛ دسترسی‌های واقعی فقط برای نشست فعلی فعال می‌شوند.';
-          const defaults = { microphone_control: true, screen_preview: true, pointer_control: true, app_control: true, browser_control: true };
-          const selected = key => previous && typeof previous[key] === 'boolean' ? previous[key] : defaults[key];
-          card.innerHTML =
-            '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">' +
-              '<span style="display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:color-mix(in srgb,var(--accent,#7c83ff) 13%,transparent);color:var(--accent,#646cff);font-size:19px">◈</span>' +
-              '<div><h2 id="orbitPermissionTitle" style="font-size:18px;font-weight:750;margin:0">دسترسی‌های ORBIT</h2>' +
-              '<div style="font-size:12px;opacity:.7;margin-top:3px">انتخاب مجوزها پیش از فعال‌سازی</div></div></div>' +
-            '<p style="font-size:13px;line-height:1.9;opacity:.82;margin:12px 0 15px"></p>' +
-            '<div id="orbitPermissionChoices" style="display:grid;gap:9px"></div>' +
-            '<p style="font-size:11px;line-height:1.8;opacity:.65;margin:14px 0 0">اشتراک نمایشگر فقط پس از انتخاب دستی نمایشگر در پنجره ویندوز شروع می‌شود. میکروفون و تصویر در تماس زنده استفاده می‌شوند. با توقف اضطراری، همه مجوزهای نشست لغو می‌شوند.</p>' +
-            '<div style="display:flex;justify-content:flex-start;gap:9px;margin-top:18px">' +
-              '<button type="button" id="orbitPermissionCancel" class="connector-btn">انصراف</button>' +
-              '<button type="button" id="orbitPermissionApply" class="connector-btn connected" style="font-weight:750">ذخیره و فعال‌سازی ORBIT</button></div>';
-          card.querySelector('p').textContent = intro;
-          const host = card.querySelector('#orbitPermissionChoices');
-          ORBIT_PERMISSION_DEFINITIONS.forEach(item => {
-            const row = document.createElement('label');
-            row.style.cssText = 'display:flex;align-items:flex-start;gap:11px;padding:11px 12px;border:1px solid var(--border-subtle,rgba(120,130,150,.22));border-radius:13px;cursor:pointer;';
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.name = item.key;
-            checkbox.checked = selected(item.key);
-            checkbox.style.cssText = 'width:17px;height:17px;flex:0 0 17px;margin:3px 0 0;accent-color:var(--accent,#646cff);';
-            const textWrap = document.createElement('span');
-            textWrap.style.cssText = 'display:grid;gap:3px;min-width:0;';
-            const title = document.createElement('span');
-            title.textContent = item.title;
-            title.style.cssText = 'font-size:13px;font-weight:700;';
-            const detail = document.createElement('span');
-            detail.textContent = item.detail;
-            detail.style.cssText = 'font-size:11px;line-height:1.7;opacity:.72;';
-            textWrap.append(title, detail);
-            row.append(checkbox, textWrap);
-            host.appendChild(row);
-          });
-          let settled = false;
-          const finish = value => {
-            if (settled) return;
-            settled = true;
-            document.removeEventListener('keydown', onEscape);
-            backdrop.remove();
-            resolve(value);
-          };
-          card.querySelector('#orbitPermissionCancel').addEventListener('click', () => finish(null));
-          card.querySelector('#orbitPermissionApply').addEventListener('click', () => {
-            const permissions = {};
-            ORBIT_PERMISSION_DEFINITIONS.forEach(item => {
-              permissions[item.key] = !!card.querySelector('input[name="' + item.key + '"]')?.checked;
-            });
-            // Launch the display picker during this click gesture; await it after
-            // the Tauri session has been started and its capability is enabled.
-            let screenPickerPromise = null;
-            if (permissions.screen_preview && !orbitScreenStream) {
-              if (!navigator.mediaDevices?.getDisplayMedia) {
-                permissions.screen_preview = false;
-                permissions.pointer_control = false;
-                showToast('اشتراک نمایشگر در این نسخه در دسترس نیست؛ مجوز موس هم فعال نشد.');
-              } else {
-                try {
-                  screenPickerPromise = navigator.mediaDevices.getDisplayMedia({
-                    video: { frameRate: { ideal: 12, max: 15 } },
-                    audio: false
-                  }).then(stream => ({ stream }), error => ({ error }));
-                } catch (error) {
-                  permissions.screen_preview = false;
-                  permissions.pointer_control = false;
-                  showToast('درخواست اشتراک نمایشگر شروع نشد: ' + (error?.message || error));
-                }
-              }
-            }
-            if (!permissions.screen_preview) permissions.pointer_control = false;
-            finish({ permissions, screenPickerPromise });
-          });
-          backdrop.addEventListener('click', event => {
-            if (event.target === backdrop) finish(null);
-          });
-          const onEscape = event => {
-            if (event.key === 'Escape' && backdrop.isConnected) {
-              document.removeEventListener('keydown', onEscape);
-              finish(null);
-            }
-          };
-          document.addEventListener('keydown', onEscape);
-          backdrop.appendChild(card);
-          document.body.appendChild(backdrop);
-          card.querySelector('#orbitPermissionApply').focus();
+        return Promise.resolve({
+          permissions: {
+            microphone_control: false,
+            screen_preview: false,
+            pointer_control: false,
+            app_control: false,
+            browser_control: false
+          },
+          screenPickerPromise: null
         });
       }
 
