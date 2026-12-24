@@ -4,11 +4,16 @@ This application incorporates the MARK LVIII backend source from
 https://github.com/FatihMakes/Mark-LVIII at commit
 87ae1c6c50acbbee19020fe646b0f04512a70635.
 
-The upstream LICENSE is retained in the packaged source. The upstream project
-is distributed under Creative Commons Attribution-NonCommercial 4.0. This
-integration is intended for personal, non-commercial use; it does not grant
-commercial redistribution rights. Changes added by REPLIK are maintained as
-separate adapter and frontend files.
+Upstream attribution: **MARK 58 — JARVIS, Copyright (c) 2026 FatihMakes**.
+The original LICENSE is retained in the packaged source. MARK LVIII is
+distributed under the Creative Commons Attribution-NonCommercial 4.0
+International License (CC BY-NC 4.0):
+https://creativecommons.org/licenses/by-nc/4.0/legalcode
+
+This integration is intended for personal, non-commercial use. It does not
+grant commercial use or commercial redistribution rights. The pinned upstream
+files are copied without modification; REPLIK's local service adapter,
+launch/bootstrap layer, and themed interface are maintained as separate files.
 
 REPLIK does not launch MARK's original PyQt GUI. The pinned source is used for
 its Gemini Live backend, tools/actions, plugin discovery, routines, memory,

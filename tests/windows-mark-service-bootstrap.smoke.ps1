@@ -34,6 +34,9 @@ if ($bootstrapText -notmatch 'api_keys\.json' -or $bootstrapText -notmatch 'long
 if ($bootstrapText -notmatch '\(3,11\).*\(3,12\)' -or $bootstrapText -notmatch '"install","chromium"') {
     throw "The bootstrap uses an unsupported Python range or omits the Chromium browser runtime."
 }
+if ($bootstrapText -notmatch '\$venvRecreated' -or $bootstrapText -notmatch '\$installedRevision -ne \$Revision -or \$venvRecreated') {
+    throw "A recreated Python environment must reinstall the MARK runtime dependencies."
+}
 if ($bootstrapText -match 'Start-Process[^\r\n]*main\.py') {
     throw "The bootstrap must not launch the original standalone MARK GUI."
 }

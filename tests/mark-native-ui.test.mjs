@@ -146,5 +146,8 @@ test("MARK native media controls and capability permissions remain connected to 
   assert.match(rust, /copy_missing_tree\(&old, target\)/);
   assert.match(bootstrap, /\(3,11\) <= sys\.version_info\[:2\] <= \(3,12\)/);
   assert.match(bootstrap, /"install","chromium"/);
+  assert.match(bootstrap, /\$venvRecreated = \$true/);
+  assert.match(bootstrap, /\$installedRevision -ne \$Revision -or \$venvRecreated/);
+  assert.match(ui, /markAudioMeter/);
   assert.doesNotMatch(bootstrap, /Python313|firefox/);
 });

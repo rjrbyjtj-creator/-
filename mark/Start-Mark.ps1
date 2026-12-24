@@ -150,31 +150,36 @@ try {
     $env:PYTHONUNBUFFERED = "1"
 
     $VenvPython = Join-Path $VenvDir "Scripts/python.exe"
+    $venvRecreated = $false
     if (-not (Test-Path -LiteralPath $VenvPython) -or -not (Test-Python $VenvPython)) {
         if (Test-Path -LiteralPath $VenvDir) { Remove-Item -LiteralPath $VenvDir -Recurse -Force }
         $args = @()
         if ($python.Prefix) { $args += $python.Prefix }
         $args += @("-m","venv",$VenvDir)
         Invoke-Native "Create isolated Python environment" $python.Executable $args
+        $venvRecreated = $true
     }
     if (-not (Test-Path -LiteralPath $VenvPython)) { throw "Virtual environment Python executable was not created." }
 
     $installedRevision = ""
     if (Test-Path -LiteralPath $RevisionPath) { $installedRevision = (Get-Content -LiteralPath $RevisionPath -Raw).Trim() }
-    if ($installedRevision -ne $Revision) {
+    if ($installedRevision -ne $Revision -or $venvRecreated) {
         $requirements = Join-Path $TargetDir "requirements-replik.txt"
         if (-not (Test-Path -LiteralPath $requirements)) { throw "REPLIK runtime requirements file is missing." }
         Invoke-Native "Install MARK backend dependencies" $VenvPython @("-m","pip","install","-r",$requirements,"--disable-pip-version-check","--retries","5","--timeout","45")
         # Browser downloads are optional. Browser controls remain visible as
         # permission-gated capabilities and report a clear error until installed.
-        try {
-            Invoke-Native "Install Playwright Chromium" $VenvPython @("-m","playwright","install","chromium")
-        } catch {
-            Log "OPTIONAL: Playwright browsers could not be downloaded; browser automation will report unavailable until installed. $($_.Exception.Message)"
-        }
         Set-Content -LiteralPath $RevisionPath -Value $Revision -Encoding ASCII
     } else {
         Log "Dependencies already installed for pinned revision; skipping pip."
+    }
+
+    # Verify the browser runtime even when an older engine directory supplied
+    # an existing Python environment with the same source revision.
+    try {
+        Invoke-Native "Ensure Playwright Chromium runtime" $VenvPython @("-m","playwright","install","chromium")
+    } catch {
+        Log "OPTIONAL: Playwright Chromium could not be downloaded; browser automation will report unavailable until installed. $($_.Exception.Message)"
     }
 
     $env:REPLIK_MARK_PORT = [string]$Port

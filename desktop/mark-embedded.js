@@ -65,6 +65,8 @@
     .mark-state-dot{width:7px;height:7px;border-radius:50%;background:var(--text-muted)}
     .mark-state[data-state="running"] .mark-state-dot{background:var(--accent-green);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent-green) 12%,transparent)}
     .mark-state[data-state="starting"] .mark-state-dot{background:var(--accent-blue)}
+    .mark-audio-meter{--level:0;width:64px;height:5px;border-radius:999px;background:var(--bg-shell);border:1px solid var(--border-subtle);overflow:hidden}
+    .mark-audio-meter::after{content:"";display:block;width:calc(var(--level)*100%);height:100%;border-radius:inherit;background:var(--accent-green);transition:width .08s linear}
     .mark-tabs{display:flex;gap:7px;flex-wrap:wrap;padding:5px;border:1px solid var(--border-subtle);border-radius:13px;background:var(--bg-surface)}
     .mark-tab{border:0;border-radius:9px;padding:9px 13px;background:transparent;color:var(--text-secondary);font:600 12px var(--font-sans,Tahoma,sans-serif);cursor:pointer}
     .mark-tab:hover{background:var(--bg-surface-hover);color:var(--text-primary)}
@@ -190,6 +192,7 @@
           </div>
           <div class="mark-head-right">
             <span class="mark-state" id="markState" data-state="not_installed"><i class="mark-state-dot"></i><span id="markStateText">آماده راه‌اندازی</span></span>
+            <span class="mark-audio-meter" id="markAudioMeter" role="meter" aria-label="سطح ورودی صدا"></span>
             <button class="mark-btn" id="markMuteButton" type="button" data-action="mute-toggle" disabled>میکروفون روشن</button>
             <button class="mark-btn primary" id="markVoiceButton" type="button">شروع دستیار صوتی</button>
           </div>
@@ -442,6 +445,12 @@
         break;
       case "audio_level":
         $("markAudioMeter")?.style.setProperty("--level", String(Math.max(0,Math.min(1,Number(event.level)||0))));
+        break;
+      case "phone":
+        pushActivity(event.connected ? "دستگاه راه دور متصل شد." : "اتصال دستگاه راه دور قطع شد.");
+        break;
+      case "quiz_hide":
+        $("markOutputPanel")?.remove();
         break;
       default:
         break;
