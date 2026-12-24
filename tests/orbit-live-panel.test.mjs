@@ -21,7 +21,7 @@ test("ORBIT connection and processing states show an animated loader", async () 
   assert.match(panel, /class="ol-loader" id="orbitLiveLoader"/);
   assert.match(panel, /@keyframes orbitLiveSpin/);
   assert.match(panel, /animation:orbitLiveSpin/);
-  assert.match(panel, /\["connecting","loading","processing"\]\.includes\(current\)/);
+  assert.match(panel, /\["connecting",\s*"loading",\s*"processing"\]\.includes\(current\)/);
   assert.match(panel, /message\("در حال اتصال به موتور دسکتاپ ORBIT…", "connecting"\)/);
   assert.match(panel, /message\("در حال تبدیل گفتار به متن…", "processing"\)/);
 });
