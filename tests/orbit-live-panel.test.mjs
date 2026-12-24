@@ -23,7 +23,7 @@ test("ORBIT connection and processing states show an animated loader", async () 
   assert.match(panel, /animation:orbitLiveSpin/);
   assert.match(panel, /\["connecting",\s*"loading",\s*"processing"\]\.includes\(current\)/);
   assert.match(panel, /message\("در حال اتصال به موتور دسکتاپ ORBIT…", "connecting"\)/);
-  assert.match(panel, /message\("در حال تبدیل گفتار به متن…", "processing"\)/);
+  assert.match(panel, /message\("در حال اتصال به Gemini Live…", "connecting"\)/);
 });
 
 test("floating ORBIT panel starts and stops the real Gemini Live duplex call", async () => {
@@ -39,14 +39,9 @@ test("floating ORBIT panel starts and stops the real Gemini Live duplex call", a
   assert.doesNotMatch(listen, /SpeechRecognition|MediaRecorder|transcribeRecording|submitTranscript/);
 });
 
-test("compact ORBIT panel routes fallback speech recognition to the silent voice command path", async () => {
+test("floating ORBIT panel has no legacy speech-to-text or transcript-to-composer path", async () => {
   const panel = await read("desktop/orbit-live.js");
-  const runtime = await read("desktop/workspace/replik_runtime.js");
-  assert.match(runtime, /window\.REPLIK_ORBIT_VOICE_COMMAND = submitOrbitVoiceCommand/);
-  const submit = panel.slice(panel.indexOf("async function submitTranscript("), panel.indexOf("async function transcribeRecording("));
-  assert.match(submit, /window\.REPLIK_ORBIT_VOICE_COMMAND/);
-  assert.match(submit, /await dispatch\(command\)/);
-  assert.doesNotMatch(submit, /composerInput|sendBtn|\.click\(\)|textContent\s*=.*transcript/);
+  assert.doesNotMatch(panel, /submitTranscript|transcribeRecording|SpeechRecognition|MediaRecorder|\/ai\/transcribe|composerInput|sendBtn/);
   assert.match(panel, /با ORBIT صحبت کن؛ پاسخ را صوتی می‌شنوی/);
   assert.doesNotMatch(panel, /فرمان صوتی برای تحلیل به چت فرستاده می‌شود/);
 });
