@@ -142,6 +142,8 @@ test("MARK native media controls and capability permissions remain connected to 
   assert.match(service, /"background_tasks": "desktop_control"/);
   assert.match(service, /"camera" in lowered/);
   assert.match(service, /"screenshot", "capture", "vision"/);
+  assert.match(service, /live\.ui\.run_tool = guarded_plugin_tool/);
+  assert.match(service, /permission_required.*plugins/);
   assert.match(rust, /for old_name in \["engine2", "engine1", "engine3"\]/);
   assert.match(rust, /copy_missing_tree\(&old, target\)/);
   assert.match(bootstrap, /\(3,11\) <= sys\.version_info\[:2\] <= \(3,12\)/);

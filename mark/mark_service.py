@@ -1094,12 +1094,18 @@ def _install_permission_guards(live):
         capability = _permission_for_tool(str(name), parameters if isinstance(parameters, dict) else {})
         permissions = _current_permissions()
         if capability and not permissions.get(capability, False):
+            EVENTS.publish({"type": "permission_required", "permission": capability, "tool": str(name)})
             raise PermissionError(f"مجوز «{_CAPABILITY_INFO[capability][0]}» فعال نشده است.")
         if live._plugin_registry.has(name) and not permissions.get("plugins", False):
+            EVENTS.publish({"type": "permission_required", "permission": "plugins", "tool": str(name)})
             raise PermissionError("مجوز افزونه‌ها فعال نشده است.")
         return original_plugin_tool(name, parameters)
 
     live._run_tool_for_plugin = guarded_plugin_tool
+    # JarvisLive assigned the original bound method to HeadlessUI during
+    # construction. Replace that reference as well so nested plugin plans cannot
+    # bypass the same capability checks used by direct model tool calls.
+    live.ui.run_tool = guarded_plugin_tool
 
 
 
