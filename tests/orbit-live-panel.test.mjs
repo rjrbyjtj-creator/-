@@ -26,6 +26,21 @@ test("ORBIT connection and processing states show an animated loader", async () 
   assert.match(panel, /message\("در حال تبدیل گفتار به متن…", "processing"\)/);
 });
 
+test("ORBIT live voice stays audio-first and does not type or render speech transcripts in chat", async () => {
+  const runtime = await read("desktop/workspace/replik_runtime.js");
+  assert.match(runtime, /async function sendMessage\(options = \{\}\)/);
+  assert.match(runtime, /const silentVoice = options\.silentVoice === true/);
+  assert.match(runtime, /await sendMessage\(\{ silentVoice: true, prompt: command \}\)/);
+  const finish = runtime.slice(runtime.indexOf("async function finishOrbitLiveTurn()"), runtime.indexOf("async function stopOrbitLiveCall()"));
+  assert.doesNotMatch(finish, /saveOrbitLiveTurn\(|renderReplikMessage\(|state\.messages\.push/);
+  const voiceSend = runtime.slice(runtime.indexOf("async function submitOrbitVoiceCommand("), runtime.indexOf("async function finishOrbitLiveTurn()"));
+  assert.doesNotMatch(voiceSend, /composerInput\.value\s*=|dispatchEvent\(/);
+  const sender = runtime.slice(runtime.indexOf("async function sendMessage(options = {})"), runtime.indexOf("el('sendBtn').addEventListener"));
+  assert.match(sender, /if \(!silentVoice\) \{/);
+  assert.match(sender, /if \(data\.orbitActionProposal\) renderOrbitActionProposal/);
+  assert.match(sender, /speakOrbitReply\(data\.reply\)/);
+});
+
 test("ORBIT status updates no longer generate repeated bottom-corner toast popups", async () => {
   const runtime = await read("desktop/workspace/replik_runtime.js");
   assert.match(runtime, /function setOrbitInlineStatus\(/);
