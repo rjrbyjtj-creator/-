@@ -9,12 +9,12 @@ const preparePath = new URL("../scripts/prepare-frontend.mjs", import.meta.url);
 test("Windows packaging applies the profile menu fix to the compressed production design", async () => {
   const prepare = await readFile(preparePath, "utf8");
   assert.match(prepare, /replik-profile-menu-fix/);
-  assert.match(prepare, /replik-orbit-settings-styles/);
+  assert.doesNotMatch(prepare, /replik-orbit-settings-styles/);
   assert.match(prepare, /replik-model-dropdown-theme-fix/);
   assert.match(prepare, /html\.light #modelDropdown/);
   assert.match(prepare, /html\.dark #modelDropdown/);
-  assert.match(prepare, /\.orbit-settings-card\{/);
-  assert.match(prepare, /\.orbit-settings-actions\{/);
+  assert.doesNotMatch(prepare, /\.orbit-settings-card\{/);
+  assert.doesNotMatch(prepare, /\.orbit-settings-actions\{/);
   assert.match(prepare, /\.profile-popover\.open\{max-height:min\(520px,calc\(100vh - 120px\)\)/);
   assert.match(prepare, /aria-controls="profileDropdown"/);
   assert.match(prepare, /const submittedDesign = brotliDecompressSync/);
@@ -133,33 +133,21 @@ test("ORBIT activation presents capability consent, persists selections, and gat
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
-test("ORBIT activation enables selected grants only after the user confirms its permission dialog", async () => {
+test("ORBIT activation starts the single MARK backend without the legacy permission wizard", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
-  const toggle = runtime.slice(runtime.indexOf("async function toggleORBIT(force)"), runtime.indexOf("skydiveBtn.addEventListener('click'"));
-  assert.ok(toggle.includes("requestOrbitPermissionSelection()"));
-  assert.ok(toggle.includes("api.startSession()"));
-  for (const capability of ["app_control", "browser_control", "microphone_control", "screen_preview", "pointer_control"]) {
-    assert.ok(toggle.includes("applyOrbitPermission(api, '" + capability + "'"), "missing apply for " + capability);
-  }
-  assert.ok(toggle.includes("saveOrbitPermissionPrefs(permissions)"));
-  assert.ok(toggle.includes("bounds.monitor_count === 1"));
-  assert.ok(toggle.includes("aspectMatches"));
-  assert.ok(toggle.includes("startOrbitWakeListening()"));
-  assert.ok(toggle.includes("stopOrbitLiveCall()"));
-  assert.ok(toggle.includes("api.stopAll()"));
+  const toggle = runtime.slice(runtime.indexOf("async function toggleORBIT(force)"), runtime.indexOf("function clearMarkStatusTimer()"));
+  assert.match(toggle, /api\.markStart\(\)/);
+  assert.match(toggle, /api\.markStop\(\)/);
+  assert.doesNotMatch(toggle, /requestOrbitPermissionSelection|applyOrbitPermission|setPermission\(|getDisplayMedia/);
 });
-
-test("Windows workspace exposes explicit ORBIT session, mouse permission, and emergency stop controls", async () => {
+test("the preserved floating ORBIT HUD is the only remaining ORBIT launch/stop surface", async () => {
   const html = await readFile(workspacePath, "utf8");
-  assert.match(html, /id="orbitStartBtn"/);
-  assert.match(html, /id="orbitPointerBtn"/);
-  assert.match(html, /id="orbitStopBtn"/);
-  assert.match(html, /startSession\(\)/);
-  assert.match(html, /setPermission\('pointer_control'/);
-  assert.match(html, /stopAll\(\)/);
-  assert.match(html, /All permissions start disabled/);
+  assert.match(html, /id="skydiveHud"/);
+  assert.match(html, /id="skydiveStopBtn"/);
+  assert.match(html, /id="skydiveBtn"/);
+  assert.doesNotMatch(html, /id="orbitStartBtn"|id="orbitPointerBtn"|id="orbitStopBtn"|ORBIT Desktop Control/);
+  assert.doesNotMatch(html, /All permissions start disabled/);
 });
-
 test("Windows chat exposes explicit local ORBIT status, permission, and stop commands", async () => {
   const html = await readFile(workspacePath, "utf8");
   assert.match(html, /async function runOrbitChatCommand/);
@@ -173,18 +161,13 @@ test("Windows chat exposes explicit local ORBIT status, permission, and stop com
   assert.match(html, /فرمان‌های ORBIT/);
 });
 
-test("ORBIT screen preview requires an explicit picker and sends only a still frame with chat", async () => {
-  const html = await readFile(workspacePath, "utf8");
-  assert.match(html, /getDisplayMedia\(\{ video: \{ frameRate: 15 \}, audio: false \}\)/);
-  assert.match(html, /setPermission\('screen_preview', true\)/);
-  assert.match(html, /setPermission\('screen_preview', false\)/);
-  assert.match(html, /captureOrbitScreenFrame/);
-  assert.match(html, /canvas\.toDataURL\('image\/jpeg', 0\.65\)/);
-  assert.match(html, /\.\.\.\(screenFrame \? \{ screenFrame \} : \{\}\)/);
-  assert.match(html, /stopOrbitScreenPreview\(\); await orbitApi\.stopAll\(\)/);
-  assert.match(html, /track\.stop\(\)/);
+test("the Mark launch path does not request a screen-picker or the retired permission flow", async () => {
+  const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
+  const toggle = runtime.slice(runtime.indexOf("async function toggleORBIT(force)"), runtime.indexOf("function clearMarkStatusTimer()"));
+  assert.doesNotMatch(toggle, /getDisplayMedia|requestOrbitPermissionSelection|screen_preview|pointer_control|microphone_control/);
+  assert.match(toggle, /api\.markStart\(\)/);
+  assert.match(toggle, /api\.markStop\(\)/);
 });
-
 test("Windows workspace sends text to the authenticated REPLIK chat API", async () => {
   const html = await readFile(workspacePath, "utf8");
   const start = html.indexOf("async function sendMessage()");
@@ -216,18 +199,10 @@ test("Windows chat exposes approval-gated pointer proposals with display and own
   assert.match(renderer, /window\.confirm/);
 });
 
-test("Windows workspace exposes explicit app-control permission and allowlisted launch commands", async () => {
+test("the old app-control permission card is absent from the REPLIK workspace", async () => {
   const html = await readFile(workspacePath, "utf8");
-  assert.match(html, /id="orbitAppControlBtn"/);
-  assert.match(html, /setPermission\('app_control'/);
-  assert.match(html, /command === 'apps on'/);
-  assert.match(html, /command === 'apps off'/);
-  assert.match(html, /command\.startsWith\('open '/);
-  assert.match(html, /command\.startsWith\('search '/);
-  assert.match(html, /command\.startsWith\('url '/);
-  assert.match(html, /api\.googleSearch\(query\)/);
+  assert.doesNotMatch(html, /orbitAppControlBtn|setPermission\('app_control'|ORBIT Desktop Control/);
 });
-
 test("Windows workspace exposes bounded Chrome tab inspection and textbox filling", async () => {
   const html = await readFile(workspacePath, "utf8");
   assert.match(html, /command === 'browser start'/);
@@ -262,22 +237,10 @@ test("native relative pointer execution requires a single monitor and an explici
   assert.match(pointer, /relative_coordinate\(y, top, height\)/);
 });
 
-test("ORBIT browser automation has independent consent and guarded Chrome controls", async () => {
+test("the old browser-control permission card is absent from the REPLIK workspace", async () => {
   const html = await readFile(workspacePath, "utf8");
-  assert.match(html, /id="orbitBrowserControlBtn"/);
-  assert.match(html, /setPermission\('browser_control'/);
-  assert.match(html, /command === 'browser start'/);
-  assert.match(html, /command === 'browser tabs'/);
-  assert.match(html, /command.startsWith\('browser inspect '/);
-  assert.match(html, /command.startsWith\('browser go '/);
-  assert.match(html, /command.startsWith\('browser fill '/);
-  assert.match(html, /api.browserTabs\(\)/);
-  assert.match(html, /api.browserInspect\(tabId\)/);
-  assert.match(html, /api.browserNavigate\(/);
-  assert.match(html, /api.browserFillTextbox\(/);
-  assert.match(html, /هیچ دکمه‌ای فشرده و هیچ پیامی ارسال نشد/);
+  assert.doesNotMatch(html, /orbitBrowserControlBtn|setPermission\('browser_control'|ORBIT Desktop Control/);
 });
-
 test("Windows chat sends browser mode only when the separate browser permission is active", async () => {
   const html = await readFile(workspacePath, "utf8");
   assert.match(html, /orbitBrowserMode = Boolean\(orbitStatus\.session_active && orbitStatus\.browser_control\)/);
