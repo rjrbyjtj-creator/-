@@ -90,8 +90,8 @@ test("REPLIK keeps the floating ORBIT HUD and routes its button and Ctrl+Space t
   assert.match(bridge, /markStop/);
   assert.match(inject, /mark-embedded\.js/);
   assert.doesNotMatch(bridge, /engine1|engine2|orbit-engine2/);
-  assert.match(inject, /orbit-engine2\\.js/); // legacy tag is stripped during packaging
-  assert.match(inject, /mark-embedded\\.js/);
+  assert.ok(inject.includes("orbit-engine2")); // legacy tag is stripped during packaging
+  assert.ok(inject.includes("mark-embedded.js"));
 });
 
 test("one pinned upstream source is staged and its original license is retained", async () => {
@@ -121,6 +121,6 @@ test("packaging and the native Tauri bridge expose one MARK service only", async
   assert.match(main, /mod mark;/);
   assert.match(main, /mark::mark_start/);
   assert.doesNotMatch(main + bridge, /engine1|engine2|orbit-engine2/);
-  assert.match(injector, /orbit-engine2\\.js/); // legacy page markup is sanitized during packaging
-  assert.match(injector, /mark-embedded\\.js/);
+  assert.ok(injector.includes("orbit-engine2")); // legacy page markup is sanitized during packaging
+  assert.ok(injector.includes("mark-embedded.js"));
 });
