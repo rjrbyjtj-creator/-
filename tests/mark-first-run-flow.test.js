@@ -40,6 +40,22 @@ test("runtime dependencies are prepared only by the explicit setup action", () =
   assert.match(clickHandler, /await ensureService\(\)/);
 });
 
+test("MARK dependency installation uses one concise floating progress panel", async () => {
+  assert.match(ui, /function showInstallProgress\(\)/);
+  assert.match(ui, /position:fixed;top:18px;right:18px/);
+  assert.match(ui, /در حال نصب وابستگی‌ها/);
+  assert.match(ui, /لطفاً شکیبا باشید/);
+  assert.match(ui, /function hideInstallProgress\(\)/);
+  const bootstrap = section(ui, "async function ensureService()", "async function api(path, options = {})");
+  assert.doesNotMatch(bootstrap, /setupStatus\.textContent=status\?\.message/);
+  assert.match(bootstrap, /در حال نصب وابستگی‌های MARK/);
+  const clickHandler = section(ui, "async function handleRootClick", "function handleRootInput");
+  const install = section(clickHandler, 'case "start-service":', 'case "goto-settings":');
+  assert.match(install, /showInstallProgress\(\)/);
+  assert.match(install, /hideInstallProgress\(\)/);
+  assert.match(install, /status\.hidden=true/);
+});
+
 test("permission switches are drafts until the user confirms them", () => {
   const renderer = section(ui, "async function renderPermissions()", "async function renderMemory()");
   assert.match(renderer, /data-permission-toggle/);
