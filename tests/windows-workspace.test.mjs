@@ -418,6 +418,13 @@ test("desktop packaging includes the supplied new login design and returns to th
   assert.ok(sourceLogin.includes('id="panel-register" class="form-core panel-anim" hidden'));
   assert.ok(sourceLogin.includes('id="loginForm"'));
   assert.ok(sourceLogin.includes('id="registerForm"'));
+  assert.ok(sourceLogin.includes('id="codexThemeBtn"'));
+  assert.ok(sourceLogin.includes('id="blueprintSvg"'));
+  assert.ok(sourceLogin.includes('id="remember-me"'));
+  assert.ok(sourceLogin.includes('class="brand-word">CODEX</span>'));
+  assert.ok(!sourceLogin.includes("workspaceNavLink.click()"));
+  assert.ok(sourceLogin.includes("loginForm.addEventListener('submit'"));
+  assert.ok(sourceLogin.includes("registerForm.addEventListener('submit'"));
   assert.ok(sourceLogin.includes("const API = 'https://madar-jmy5.onrender.com/api'"));
   assert.ok(sourceLogin.includes("const RAILWAY = 'https://madar-railway-production-04ec2fc5.up.railway.app/api'"));
   assert.ok(sourceLogin.includes("location.href = '/Madar-F/ai/'"));
