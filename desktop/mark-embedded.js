@@ -137,6 +137,35 @@
     #replikMarkWorkspace .mark-table th,#replikMarkWorkspace .mark-table td{text-align:start;padding:9px 7px;border-bottom:1px solid var(--border-subtle);vertical-align:top}
     #replikMarkWorkspace .mark-table th{color:var(--text-muted);font-weight:650}
     @media(max-width:760px){#replikMarkWorkspace{padding:10px}.mark-grid,.mark-plugin-grid,.mark-provider-fields{grid-template-columns:1fr}.mark-head{align-items:flex-start;flex-direction:column}.mark-head-right{justify-content:flex-start}.mark-tab{padding:8px 10px}}
+    /* Explicitly scoped reinforcement: keep MARK components styled inside the desktop workspace. */
+    #replikMarkWorkspace{width:100%!important;min-height:100%!important;direction:rtl!important;text-align:right!important;background:var(--bg-main,#0f1013)!important;color:var(--text-primary,#f4f4f5)!important;padding:clamp(14px,2vw,26px)!important;overflow-x:hidden!important}
+    #replikMarkWorkspace .mark-shell{width:min(1160px,100%)!important;min-height:100%!important;margin-inline:auto!important;direction:rtl!important;align-items:stretch!important}
+    #replikMarkWorkspace .mark-head,#replikMarkWorkspace .mark-tabs,#replikMarkWorkspace .mark-card{background:var(--bg-surface,#191a1f)!important;border:1px solid var(--border-subtle,rgba(255,255,255,.09))!important;border-radius:16px!important;box-shadow:0 10px 28px rgba(0,0,0,.14)!important}
+    #replikMarkWorkspace .mark-head{padding:16px 18px!important;min-height:76px!important}
+    #replikMarkWorkspace .mark-tabs{padding:6px!important;gap:6px!important}
+    #replikMarkWorkspace .mark-tab{padding:9px 14px!important;border-radius:10px!important;color:var(--text-secondary,#a4a6b3)!important}
+    #replikMarkWorkspace .mark-tab.active{background:rgba(59,130,246,.14)!important;color:#7fb0ff!important}
+    #replikMarkWorkspace .mark-page{display:grid!important;width:100%!important;min-width:0!important;gap:14px!important}
+    #replikMarkWorkspace .mark-grid{display:grid!important;width:100%!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
+    #replikMarkWorkspace .mark-card{display:block!important;min-width:0!important;padding:18px!important;text-align:right!important;color:var(--text-primary,#f4f4f5)!important}
+    #replikMarkWorkspace .mark-card p,#replikMarkWorkspace .mark-permission-desc{line-height:1.9!important}
+    #replikMarkWorkspace .mark-card-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}
+    #replikMarkWorkspace .mark-btn{min-height:38px!important;padding:9px 14px!important;border-radius:10px!important;font-size:12px!important;white-space:normal!important}
+    #replikMarkWorkspace .mark-btn.primary{background:var(--accent-blue,#3b82f6)!important;border-color:var(--accent-blue,#3b82f6)!important;color:#fff!important}
+    #replikMarkWorkspace .mark-btn:disabled{opacity:.45!important;cursor:not-allowed!important}
+    #replikMarkWorkspace .mark-input,#replikMarkWorkspace .mark-select,#replikMarkWorkspace .mark-textarea{min-height:39px!important;background:var(--bg-shell,#09090b)!important;color:var(--text-primary,#f4f4f5)!important}
+    #replikMarkWorkspace .mark-permission{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:18px!important}
+    #replikMarkWorkspace .mark-permission>div{flex:1!important;min-width:0!important}
+    #replikMarkWorkspace .mark-setup{width:min(760px,100%)!important;max-width:760px!important;margin:clamp(12px,4vh,42px) auto!important}
+    #replikMarkWorkspace .mark-setup .mark-card{padding:clamp(18px,3vw,28px)!important}
+    #replikMarkWorkspace .mark-setup h2{font-size:clamp(20px,2.2vw,26px)!important;line-height:1.5!important}
+    #replikMarkWorkspace .mark-setup .mark-setup-steps{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important;margin:18px 0!important}
+    #replikMarkWorkspace .mark-setup-step{padding:12px!important;border:1px solid var(--border-subtle)!important;border-radius:12px!important;background:var(--bg-shell)!important}
+    #replikMarkWorkspace .mark-setup-step strong{display:block!important;margin-bottom:5px!important;font-size:12px!important}
+    #replikMarkWorkspace .mark-setup-step span{display:block!important;color:var(--text-muted)!important;font-size:10px!important;line-height:1.7!important}
+    #replikMarkWorkspace .mark-notice{line-height:1.9!important}
+    #replikMarkWorkspace .mark-status-line{display:block!important;margin-top:8px!important}
+    @media(max-width:760px){#replikMarkWorkspace .mark-grid{grid-template-columns:1fr!important}#replikMarkWorkspace .mark-setup .mark-setup-steps{grid-template-columns:1fr!important}#replikMarkWorkspace .mark-head{align-items:stretch!important}#replikMarkWorkspace .mark-head-right{justify-content:flex-start!important}}
   `;
   document.head.appendChild(style);
 
@@ -661,7 +690,7 @@
     markNav?.classList.toggle("active", next !== "permissions");
     accessNav?.classList.toggle("active", next === "permissions");
     root.querySelectorAll("[data-mark-page]").forEach(btn => btn.classList.toggle("active", btn.dataset.markPage === next));
-    void renderPage();
+    return renderPage();
   }
 
   function hidePage() {
@@ -938,7 +967,7 @@
     busy=true;
     try {
       if(!serviceReady) {
-        openPage("settings");
+        await openPage("settings");
         showNotice("برای روشن‌کردن MARK، ابتدا در تنظیمات وابستگی‌ها را نصب و مجوزهای لازم را تأیید کنید.");
         return;
       }
@@ -946,12 +975,12 @@
       configured=Boolean(health.configured);
       permissions=health.permissions||permissions;
       if(!configured) {
-        openPage("overview");
+        await openPage("overview");
         showNotice("ابتدا کلید Gemini را در راه‌اندازی MARK ثبت کنید.");
         return;
       }
       if(!permissions.microphone) {
-        openPage("permissions");
+        await openPage("permissions");
         showNotice("برای شروع دستیار صوتی، مجوز میکروفون را فعال و تأیید کنید.");
         return;
       }
