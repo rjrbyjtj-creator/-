@@ -100,15 +100,17 @@ test("ORBIT voice uses the authenticated Gemini Live websocket instead of chunke
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
 
-test("Gemini Live voice commands are sent through the normal authenticated ORBIT-aware chat flow", async () => {
+test("Gemini Live voice commands use the authenticated ORBIT-aware flow without rendering transcripts in chat", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
   const start = runtime.indexOf("async function submitOrbitVoiceCommand(rawCommand)");
   const end = runtime.indexOf("async function finishOrbitLiveTurn()", start);
   assert.ok(start >= 0 && end > start, "voice command dispatcher should exist");
   const dispatcher = runtime.slice(start, end);
-  assert.ok(dispatcher.includes("composerInput.value = command"));
-  assert.ok(dispatcher.includes("composerInput.dispatchEvent(new Event('input'"));
-  assert.ok(dispatcher.includes("await sendMessage()"));
+  assert.ok(dispatcher.includes("await sendMessage({ silentVoice: true, prompt: command })"));
+  assert.ok(!dispatcher.includes("composerInput.value = command"));
+  assert.ok(!dispatcher.includes("composerInput.dispatchEvent(new Event('input'"));
+  assert.ok(runtime.includes("async function sendMessage(options = {})"));
+  assert.ok(runtime.includes("const silentVoice = options.silentVoice === true"));
   assert.ok(runtime.includes("await submitOrbitVoiceCommand(command)"));
   new vm.Script(runtime, { filename: "replik_runtime.js" });
 });
