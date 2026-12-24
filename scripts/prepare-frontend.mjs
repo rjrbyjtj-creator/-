@@ -47,6 +47,19 @@ const buttonMotionStyles = `<style id="replik-button-motion">
  :where(button,input[type="button"],input[type="submit"],input[type="reset"],[role="button"],.btn,.button,a.button){transition:none!important;animation:none!important;transform:none!important}
 }
 </style>`;
+const composerBehaviorStyles = `<style id="replik-composer-bidi-autogrow">
+/* Keep mixed Persian/English typing in natural bidirectional order. */
+#composerInput.composer-input{
+  direction:auto;
+  unicode-bidi:plaintext;
+  text-align:start;
+  overflow-wrap:anywhere;
+  max-height:min(240px,32vh);
+  overflow-y:auto;
+  scrollbar-width:thin;
+}
+#composerInput.composer-input:focus{unicode-bidi:plaintext}
+</style>`;
 const textExtensions = new Set([".html", ".js", ".css", ".json", ".xml", ".txt", ".svg", ".webmanifest"]);
 async function rewriteDirectory(directory) {
   for (const item of await readdir(directory, { withFileTypes: true })) {
@@ -108,6 +121,35 @@ const designParts = await Promise.all(
 );
 const submittedDesign = brotliDecompressSync(Buffer.concat(designParts)).toString("utf8");
 let windowsWorkspaceContent = submittedDesign;
+if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-composer-bidi-autogrow')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, composerBehaviorStyles + "</head>");
+}
+windowsWorkspaceContent = windowsWorkspaceContent.replace(
+  /(<textarea\\b(?=[^>]*\\bid=["']composerInput["'])[^>]*)(>)/i,
+  (full, opening, close) => /\\bdir=/.test(opening) ? opening + close : opening + ' dir="auto"' + close
+);
+const composerInputHandler = `composerInput.addEventListener('input', () => {
+        composerInput.style.height = 'auto';
+        composerInput.style.height = Math.min(composerInput.scrollHeight, 140) + 'px';
+        const hasText = composerInput.value.trim().length > 0;
+        sendIconWave.hidden = hasText;
+        sendIconArrow.hidden = !hasText;
+      });`;
+const expandedComposerInputHandler = `composerInput.addEventListener('input', () => {
+        const maxHeight = Math.min(240, Math.max(120, Math.round(window.innerHeight * 0.32)));
+        composerInput.style.height = 'auto';
+        const contentHeight = composerInput.scrollHeight;
+        composerInput.style.height = Math.min(contentHeight, maxHeight) + 'px';
+        composerInput.style.overflowY = contentHeight > maxHeight ? 'auto' : 'hidden';
+        const hasText = composerInput.value.trim().length > 0;
+        sendIconWave.hidden = hasText;
+        sendIconArrow.hidden = !hasText;
+      });`;
+if (!windowsWorkspaceContent.includes(composerInputHandler)) {
+  throw new Error("Could not find the existing composer input handler; refusing to apply a partial chat-box fix.");
+}
+windowsWorkspaceContent = windowsWorkspaceContent.replace(composerInputHandler, expandedComposerInputHandler);
+
 // Keep the packaged desktop HTML in sync with the maintained workspace source.
 // The Windows build starts from the compressed submitted design, not the checked-in
 // replik_workspace.html, so apply the profile-menu visibility/accessibility fix here too.
