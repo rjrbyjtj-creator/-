@@ -12,11 +12,14 @@ const cargo = read("../src-tauri/Cargo.toml");
 const packageJson = JSON.parse(read("../package.json"));
 const workflow = read("../.github/workflows/build-windows.yml");
 
-test("settings contains a dedicated version and updates section", () => {
-  assert.match(workspace, /data-stab="updates"/);
-  assert.match(runtime, /updates:\s*'Version & Updates'/);
-  assert.match(runtime, /tab === 'updates'/);
-  assert.match(generator, /data-stab="updates"/);
+test("settings exposes its dynamic version and updates section", () => {
+  assert.ok(workspace.includes('id="settingsModal"'));
+  assert.ok(workspace.includes('id="settingsBody"'));
+  assert.ok(runtime.includes("updates: 'Version & Updates'"));
+  assert.ok(runtime.includes("tab === 'updates'"));
+  assert.ok(runtime.includes('id="replikCurrentVersion"'));
+  assert.ok(runtime.includes('id="replikCheckUpdatesBtn"'));
+  assert.ok(generator.includes("replik_runtime.js"));
 });
 
 test("version center uses native signed updater commands", () => {

@@ -28,10 +28,11 @@ test("AI activity indicator follows real request and background-job progress", a
 
 test("chat polish respects reduced-motion preferences and responsive layouts", async () => {
   const html = await read("desktop/workspace/replik_workspace.html");
-  assert.match(html, /REPLIK live activity \+ refined interaction layer/);
-  assert.match(html, /@media\(prefers-reduced-motion:reduce\)/);
-  assert.match(html, /@media\(max-width:640px\)/);
-  assert.match(html, /ai-activity-step/);
+  const runtime = await read("desktop/workspace/replik_runtime.js");
+  assert.ok(html.includes("@media (max-width: 720px)"));
+  assert.ok(runtime.includes("@media(prefers-reduced-motion:reduce)"));
+  assert.ok(runtime.includes("className = 'ai-activity-step'"));
+  assert.ok(runtime.includes("function createAIActivity(prompt)"));
 });
 
 test("composer retains one animated voice-or-send control", async () => {
