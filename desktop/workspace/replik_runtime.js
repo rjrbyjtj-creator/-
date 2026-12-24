@@ -2561,6 +2561,7 @@
             composerInput.focus();
           } else {
             pending?.remove();
+            if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
             window.REPLIK_ORBIT_HUD?.('پاسخ آماده است.');
           }
           speakOrbitReply(data.reply);
