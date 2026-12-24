@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-mark-controls"
+description = "Allows controlling the one local MARK backend service inside the REPLIK window."
+commands.allow = ["mark_start", "mark_status", "mark_stop"]
