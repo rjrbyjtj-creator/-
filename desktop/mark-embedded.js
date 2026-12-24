@@ -175,6 +175,24 @@
     $("skydiveHud")?.removeAttribute("hidden");
     $("skydiveBtn")?.classList.toggle("active", !!active);
   }
+  function showInstallProgress() {
+    if (document.getElementById("markInstallProgress")) return;
+    if (!document.getElementById("markInstallProgressStyle")) {
+      const style = document.createElement("style");
+      style.id = "markInstallProgressStyle";
+      style.textContent = "@keyframes markInstallSpin{to{transform:rotate(360deg)}}#markInstallProgress{position:fixed;top:18px;right:18px;z-index:2147483000;width:min(360px,calc(100vw - 36px));box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid rgba(120,165,225,.28);border-radius:16px;background:rgba(19,22,29,.97);color:#f4f6fb;box-shadow:0 18px 55px rgba(0,0,0,.42);direction:rtl;text-align:right;font:13px/1.8 Tahoma,sans-serif;backdrop-filter:blur(16px)}#markInstallProgress .mark-install-spinner{width:22px;height:22px;flex:0 0 22px;border:3px solid rgba(255,255,255,.18);border-top-color:#78aef8;border-radius:50%;animation:markInstallSpin .8s linear infinite}#markInstallProgress strong{display:block;font-size:13px;font-weight:700}#markInstallProgress p{margin:3px 0 0;color:#aeb8c8;font-size:11px}";
+      document.head.appendChild(style);
+    }
+    const overlay = document.createElement("div");
+    overlay.id = "markInstallProgress";
+    overlay.setAttribute("role","status");
+    overlay.setAttribute("aria-live","polite");
+    overlay.innerHTML = '<span class="mark-install-spinner" aria-hidden="true"></span><div><strong>در حال نصب وابستگی‌ها</strong><p>لطفاً شکیبا باشید. این فرایند ممکن است چند دقیقه طول بکشد.</p></div>';
+    document.body.appendChild(overlay);
+  }
+  function hideInstallProgress() {
+    document.getElementById("markInstallProgress")?.remove();
+  }
   function hideHud() {
     $("skydiveHud")?.setAttribute("hidden", "");
     $("skydiveBtn")?.classList.remove("active");
@@ -255,8 +273,7 @@
     }
     const api = window.REPLIK_ORBIT;
     if (!api?.markStart) throw new Error("نسخه دسکتاپ REPLIK پل بومی MARK را بارگذاری نکرده است.");
-    statusHud("در حال راه‌اندازی MARK…", true);
-    setState("starting", "در حال آماده‌سازی backend داخلی MARK…");
+    setState("starting", "در حال نصب وابستگی‌های MARK…");
     const status = await api.markStart();
     nativeStatus = status;
     apiUrl = status?.api_url || apiUrl;
@@ -277,9 +294,7 @@
         try {
           const status = await window.REPLIK_ORBIT.markStatus();
           nativeStatus = status;
-          const setupStatus=$("markSetupStatus");
-          if(setupStatus)setupStatus.textContent=status?.message || "در حال آماده‌سازی محیط اجرایی MARK…";
-          setState(status?.state || "starting", status?.message || "در حال آماده‌سازی MARK…");
+          setState(status?.state || "starting", "در حال نصب وابستگی‌های MARK…");
           if (status?.state === "failed" || status?.state === "stopped") {
             throw new Error(status.message || "فرایند backend مارک متوقف شد.");
           }
@@ -1211,15 +1226,18 @@
         const button=action;
         const status=$("markSetupStatus")||$("markNotice");
         if(button)button.disabled=true;
-        if(status)status.textContent="در حال بررسی محیط ویندوز و نصب وابستگی‌های MARK…";
+        if(status){status.textContent="";status.hidden=true;status.classList.remove("error");}
+        showInstallProgress();
         try {
           await ensureService();
           await refreshHealth();
           await renderPage();
         } catch(error) {
-          if(status){status.textContent=error.message;status.classList.add("error");}
-          else showNotice(error.message,true);
+          if(status){status.hidden=false;status.textContent="نصب وابستگی‌های MARK کامل نشد. لطفاً دوباره تلاش کنید.";status.title=error?.message || String(error);status.classList.add("error");}
+          else showNotice("نصب وابستگی‌های MARK کامل نشد. لطفاً دوباره تلاش کنید.",true);
         } finally {
+          hideInstallProgress();
+          if(status?.isConnected)status.hidden=false;
           if(button?.isConnected)button.disabled=false;
         }
         break;
