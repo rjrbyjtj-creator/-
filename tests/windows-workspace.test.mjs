@@ -407,3 +407,30 @@ test("the default dark theme matches the uploaded workspace palette", async () =
   assert.ok(runtime.includes("accent: '#d97757'"));
   assert.ok(runtime.includes("name === 'Midnight' ? '#262624'"));
 });
+
+
+test("desktop packaging includes the supplied new login design and returns to the chat workspace", async () => {
+  const prepare = await readFile(preparePath, "utf8");
+  const sourceLogin = await readFile(new URL("../frontend-source/auth.html", import.meta.url), "utf8");
+  assert.ok(sourceLogin.includes('id="replik-auth-codex-design"'));
+  assert.ok(sourceLogin.includes('id="panel-login"'));
+  assert.ok(sourceLogin.includes('id="panel-register" class="form-core panel-anim" hidden'));
+  assert.ok(sourceLogin.includes('id="loginForm"'));
+  assert.ok(sourceLogin.includes('id="registerForm"'));
+  assert.ok(sourceLogin.includes("const API = 'https://madar-jmy5.onrender.com/api'"));
+  assert.ok(sourceLogin.includes("const RAILWAY = 'https://madar-railway-production-04ec2fc5.up.railway.app/api'"));
+  assert.ok(sourceLogin.includes("location.href = '/Madar-F/ai/'"));
+  assert.ok(prepare.includes('if (item.name === "auth.html")'));
+  assert.ok(prepare.includes('"$1/ai/$2"'));
+  assert.ok(prepare.includes('const desktopAuthPage = await readFile'));
+  assert.ok(prepare.includes('writeFile(path.join(dist, "index.html"), launcher, "utf8")'));
+  assert.ok(prepare.includes('path.join(dist, "ai", "index.html")'));
+});
+
+test("pull request validation never builds preview installers", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/build-windows.yml", import.meta.url), "utf8");
+  assert.ok(!workflow.includes("build-preview:"));
+  assert.ok(!workflow.includes("Build unsigned Windows preview installers"));
+  assert.ok(!workflow.includes("replik-desktop-windows-preview"));
+  assert.match(workflow, /build:\\n    if: github\\.ref == 'refs\\/heads\\/main' \\|\\| startsWith\\(github\\.ref, 'refs\\/tags\\/v'\\)/);
+});
