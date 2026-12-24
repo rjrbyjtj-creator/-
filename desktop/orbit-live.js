@@ -190,10 +190,8 @@ async function listen() {
     $("orbitLiveListen").textContent = "پایان گفتگو";
     message("در حال اتصال به Gemini Live…", "connecting");
     await startLive();
-    if (listening) {
-      $("orbitLiveListen").textContent = "پایان گفتگو";
-      message("در حال گوش دادن", "listening");
-    }
+    // Connection and listening labels are driven only by the Gemini Live phase callbacks.
+    // Do not announce "listening" until the websocket and microphone are actually ready.
   } catch (error) {
     listening = false;
     $("orbitLiveListen").textContent = "شروع شنیدن";
