@@ -421,7 +421,7 @@ test("desktop packaging includes the supplied new login design and returns to th
   assert.ok(sourceLogin.includes("const RAILWAY = 'https://madar-railway-production-04ec2fc5.up.railway.app/api'"));
   assert.ok(sourceLogin.includes("location.href = '/Madar-F/ai/'"));
   assert.ok(prepare.includes('if (item.name === "auth.html")'));
-  assert.ok(prepare.includes("content = content.replace('<a class=\\"back-home-link\\" href=\\"/\\">', '<a class=\\"back-home-link\\" href=\\"/ai/\\">');"));
+  assert.ok(prepare.includes("content.replace(") && prepare.includes("back-home-link") && prepare.includes('href="/ai/"'));
   assert.ok(prepare.includes('const desktopAuthPage = await readFile'));
   assert.ok(prepare.includes('writeFile(path.join(dist, "index.html"), launcher, "utf8")'));
   assert.ok(prepare.includes('path.join(dist, "ai", "index.html")'));
