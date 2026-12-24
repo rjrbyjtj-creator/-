@@ -301,12 +301,12 @@ windowsWorkspaceContent = windowsWorkspaceContent.replace(
   "if (!jobResponse.ok) throw new Error(job.message || 'وضعیت پاسخ دریافت نشد.');\n              const reportedStage = mapReplikJobStage(job);\n              if (reportedStage) pendingStatus.setStage(reportedStage);"
 );
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
-  "pending.remove();\\n          renderReplikMessage('assistant', data.reply, prompt);\\n          pendingStatus.setStage('done');\\n          await new Promise(resolve => setTimeout(resolve, 650));",
-  "renderReplikMessage('assistant', data.reply, prompt);\\n          pendingStatus.setStage('done');\\n          await new Promise(resolve => setTimeout(resolve, 650));\\n          pending.remove();"
-);
-windowsWorkspaceContent = windowsWorkspaceContent.replace(
   "renderReplikMessage('assistant', data.reply);",
   "renderReplikMessage('assistant', data.reply, prompt);\n          pendingStatus.setStage('done');\n          await new Promise(resolve => setTimeout(resolve, 650));"
+);
+windowsWorkspaceContent = windowsWorkspaceContent.replace(
+  "pending.remove();\\n          renderReplikMessage('assistant', data.reply, prompt);\\n          pendingStatus.setStage('done');\\n          await new Promise(resolve => setTimeout(resolve, 650));",
+  "renderReplikMessage('assistant', data.reply, prompt);\\n          pendingStatus.setStage('done');\\n          await new Promise(resolve => setTimeout(resolve, 650));\\n          pending.remove();"
 );
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
   "renderReplikMessage('user', text);",
