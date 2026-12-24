@@ -97,6 +97,8 @@
       }
       function syncComposerPrimaryAction() {
         if (!sendBtn || !sendIconWave || !sendIconArrow) return;
+        sendIconWave.hidden = false;
+        sendIconArrow.hidden = false;
         const hasText = Boolean(composerInput?.value.trim());
         const voiceActive = Boolean(orbitLiveCallActive);
         sendIconWave.classList.toggle('is-current', !hasText);
