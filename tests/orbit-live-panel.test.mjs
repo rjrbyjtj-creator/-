@@ -26,6 +26,18 @@ test("ORBIT connection and processing states show an animated loader", async () 
   assert.match(panel, /message\("در حال تبدیل گفتار به متن…", "processing"\)/);
 });
 
+test("compact ORBIT panel routes fallback speech recognition to the silent voice command path", async () => {
+  const panel = await read("desktop/orbit-live.js");
+  const runtime = await read("desktop/workspace/replik_runtime.js");
+  assert.match(runtime, /window\.REPLIK_ORBIT_VOICE_COMMAND = submitOrbitVoiceCommand/);
+  const submit = panel.slice(panel.indexOf("async function submitTranscript("), panel.indexOf("async function transcribeRecording("));
+  assert.match(submit, /window\.REPLIK_ORBIT_VOICE_COMMAND/);
+  assert.match(submit, /await dispatch\(command\)/);
+  assert.doesNotMatch(submit, /composerInput|sendBtn|\.click\(\)|textContent\s*=.*transcript/);
+  assert.match(panel, /با ORBIT صحبت کن؛ پاسخ را صوتی می‌شنوی/);
+  assert.doesNotMatch(panel, /فرمان صوتی برای تحلیل به چت فرستاده می‌شود/);
+});
+
 test("ORBIT live voice stays audio-first and does not type or render speech transcripts in chat", async () => {
   const runtime = await read("desktop/workspace/replik_runtime.js");
   assert.match(runtime, /async function sendMessage\(options = \{\}\)/);
