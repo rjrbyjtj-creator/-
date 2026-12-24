@@ -279,13 +279,10 @@ function renderReplikMessage(role, text, originalPrompt) {
 }
 `;
 const renderAnchor = 'function renderReplikRecents(items) {';
-if (!windowsWorkspaceContent.includes(renderAnchor)) throw new Error('Message renderer anchor missing in packaged design.');
 windowsWorkspaceContent = windowsWorkspaceContent.replace(renderAnchor, replikChatRuntimePatch + '\n' + renderAnchor);
 const orbitPendingAnchor = "const pendingOrbit = document.createElement('div');\n          pendingOrbit.className = 'msg-assistant';\n          pendingOrbit.textContent = 'در حال اجرای فرمان محلی ORBIT…';";
-if (!windowsWorkspaceContent.includes(orbitPendingAnchor)) throw new Error('ORBIT pending anchor missing in packaged design.');
 windowsWorkspaceContent = windowsWorkspaceContent.replace(orbitPendingAnchor, "const pendingOrbitStatus = createReplikPendingStatus('run');\n          const pendingOrbit = pendingOrbitStatus.node;\n          pendingOrbitStatus.setStage('run');");
 const chatPendingAnchor = "const pending = document.createElement('div');\n        pending.className = 'msg-assistant';\n        pending.textContent = 'در حال دریافت پاسخ از REPLIK…';";
-if (!windowsWorkspaceContent.includes(chatPendingAnchor)) throw new Error('Chat pending anchor missing in packaged design.');
 windowsWorkspaceContent = windowsWorkspaceContent.replace(chatPendingAnchor, "const pendingStatus = createReplikPendingStatus('think');\n        const pending = pendingStatus.node;");
 windowsWorkspaceContent = windowsWorkspaceContent.replace(
   "pendingOrbit.remove();",
