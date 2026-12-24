@@ -24,6 +24,7 @@
   let page = "overview";
   let savedWorkspaceState = null;
   let permissions = {};
+  let permissionDraft = {};
   let settings = {};
   let providers = [];
   let plugins = [];
@@ -136,6 +137,35 @@
     #replikMarkWorkspace .mark-table th,#replikMarkWorkspace .mark-table td{text-align:start;padding:9px 7px;border-bottom:1px solid var(--border-subtle);vertical-align:top}
     #replikMarkWorkspace .mark-table th{color:var(--text-muted);font-weight:650}
     @media(max-width:760px){#replikMarkWorkspace{padding:10px}.mark-grid,.mark-plugin-grid,.mark-provider-fields{grid-template-columns:1fr}.mark-head{align-items:flex-start;flex-direction:column}.mark-head-right{justify-content:flex-start}.mark-tab{padding:8px 10px}}
+    /* Explicitly scoped reinforcement: keep MARK components styled inside the desktop workspace. */
+    #replikMarkWorkspace{width:100%!important;min-height:100%!important;direction:rtl!important;text-align:right!important;background:var(--bg-main,#0f1013)!important;color:var(--text-primary,#f4f4f5)!important;padding:clamp(14px,2vw,26px)!important;overflow-x:hidden!important}
+    #replikMarkWorkspace .mark-shell{width:min(1160px,100%)!important;min-height:100%!important;margin-inline:auto!important;direction:rtl!important;align-items:stretch!important}
+    #replikMarkWorkspace .mark-head,#replikMarkWorkspace .mark-tabs,#replikMarkWorkspace .mark-card{background:var(--bg-surface,#191a1f)!important;border:1px solid var(--border-subtle,rgba(255,255,255,.09))!important;border-radius:16px!important;box-shadow:0 10px 28px rgba(0,0,0,.14)!important}
+    #replikMarkWorkspace .mark-head{padding:16px 18px!important;min-height:76px!important}
+    #replikMarkWorkspace .mark-tabs{padding:6px!important;gap:6px!important}
+    #replikMarkWorkspace .mark-tab{padding:9px 14px!important;border-radius:10px!important;color:var(--text-secondary,#a4a6b3)!important}
+    #replikMarkWorkspace .mark-tab.active{background:rgba(59,130,246,.14)!important;color:#7fb0ff!important}
+    #replikMarkWorkspace .mark-page{display:grid!important;width:100%!important;min-width:0!important;gap:14px!important}
+    #replikMarkWorkspace .mark-grid{display:grid!important;width:100%!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
+    #replikMarkWorkspace .mark-card{display:block!important;min-width:0!important;padding:18px!important;text-align:right!important;color:var(--text-primary,#f4f4f5)!important}
+    #replikMarkWorkspace .mark-card p,#replikMarkWorkspace .mark-permission-desc{line-height:1.9!important}
+    #replikMarkWorkspace .mark-card-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}
+    #replikMarkWorkspace .mark-btn{min-height:38px!important;padding:9px 14px!important;border-radius:10px!important;font-size:12px!important;white-space:normal!important}
+    #replikMarkWorkspace .mark-btn.primary{background:var(--accent-blue,#3b82f6)!important;border-color:var(--accent-blue,#3b82f6)!important;color:#fff!important}
+    #replikMarkWorkspace .mark-btn:disabled{opacity:.45!important;cursor:not-allowed!important}
+    #replikMarkWorkspace .mark-input,#replikMarkWorkspace .mark-select,#replikMarkWorkspace .mark-textarea{min-height:39px!important;background:var(--bg-shell,#09090b)!important;color:var(--text-primary,#f4f4f5)!important}
+    #replikMarkWorkspace .mark-permission{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:18px!important}
+    #replikMarkWorkspace .mark-permission>div{flex:1!important;min-width:0!important}
+    #replikMarkWorkspace .mark-setup{width:min(760px,100%)!important;max-width:760px!important;margin:clamp(12px,4vh,42px) auto!important}
+    #replikMarkWorkspace .mark-setup .mark-card{padding:clamp(18px,3vw,28px)!important}
+    #replikMarkWorkspace .mark-setup h2{font-size:clamp(20px,2.2vw,26px)!important;line-height:1.5!important}
+    #replikMarkWorkspace .mark-setup .mark-setup-steps{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important;margin:18px 0!important}
+    #replikMarkWorkspace .mark-setup-step{padding:12px!important;border:1px solid var(--border-subtle)!important;border-radius:12px!important;background:var(--bg-shell)!important}
+    #replikMarkWorkspace .mark-setup-step strong{display:block!important;margin-bottom:5px!important;font-size:12px!important}
+    #replikMarkWorkspace .mark-setup-step span{display:block!important;color:var(--text-muted)!important;font-size:10px!important;line-height:1.7!important}
+    #replikMarkWorkspace .mark-notice{line-height:1.9!important}
+    #replikMarkWorkspace .mark-status-line{display:block!important;margin-top:8px!important}
+    @media(max-width:760px){#replikMarkWorkspace .mark-grid{grid-template-columns:1fr!important}#replikMarkWorkspace .mark-setup .mark-setup-steps{grid-template-columns:1fr!important}#replikMarkWorkspace .mark-head{align-items:stretch!important}#replikMarkWorkspace .mark-head-right{justify-content:flex-start!important}}
   `;
   document.head.appendChild(style);
 
@@ -144,6 +174,24 @@
     if (status) status.textContent = text || "MARK";
     $("skydiveHud")?.removeAttribute("hidden");
     $("skydiveBtn")?.classList.toggle("active", !!active);
+  }
+  function showInstallProgress() {
+    if (document.getElementById("markInstallProgress")) return;
+    if (!document.getElementById("markInstallProgressStyle")) {
+      const style = document.createElement("style");
+      style.id = "markInstallProgressStyle";
+      style.textContent = "@keyframes markInstallSpin{to{transform:rotate(360deg)}}#markInstallProgress{position:fixed;top:18px;right:18px;z-index:2147483000;width:min(360px,calc(100vw - 36px));box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid rgba(120,165,225,.28);border-radius:16px;background:rgba(19,22,29,.97);color:#f4f6fb;box-shadow:0 18px 55px rgba(0,0,0,.42);direction:rtl;text-align:right;font:13px/1.8 Tahoma,sans-serif;backdrop-filter:blur(16px)}#markInstallProgress .mark-install-spinner{width:22px;height:22px;flex:0 0 22px;border:3px solid rgba(255,255,255,.18);border-top-color:#78aef8;border-radius:50%;animation:markInstallSpin .8s linear infinite}#markInstallProgress strong{display:block;font-size:13px;font-weight:700}#markInstallProgress p{margin:3px 0 0;color:#aeb8c8;font-size:11px}";
+      document.head.appendChild(style);
+    }
+    const overlay = document.createElement("div");
+    overlay.id = "markInstallProgress";
+    overlay.setAttribute("role","status");
+    overlay.setAttribute("aria-live","polite");
+    overlay.innerHTML = '<span class="mark-install-spinner" aria-hidden="true"></span><div><strong>در حال نصب وابستگی‌ها</strong><p>لطفاً شکیبا باشید. این فرایند ممکن است چند دقیقه طول بکشد.</p></div>';
+    document.body.appendChild(overlay);
+  }
+  function hideInstallProgress() {
+    document.getElementById("markInstallProgress")?.remove();
   }
   function hideHud() {
     $("skydiveHud")?.setAttribute("hidden", "");
@@ -225,8 +273,7 @@
     }
     const api = window.REPLIK_ORBIT;
     if (!api?.markStart) throw new Error("نسخه دسکتاپ REPLIK پل بومی MARK را بارگذاری نکرده است.");
-    statusHud("در حال راه‌اندازی MARK…", true);
-    setState("starting", "در حال آماده‌سازی backend داخلی MARK…");
+    setState("starting", "در حال نصب وابستگی‌های MARK…");
     const status = await api.markStart();
     nativeStatus = status;
     apiUrl = status?.api_url || apiUrl;
@@ -247,7 +294,7 @@
         try {
           const status = await window.REPLIK_ORBIT.markStatus();
           nativeStatus = status;
-          setState(status?.state || "starting", status?.message || "در حال آماده‌سازی MARK…");
+          setState(status?.state || "starting", "در حال نصب وابستگی‌های MARK…");
           if (status?.state === "failed" || status?.state === "stopped") {
             throw new Error(status.message || "فرایند backend مارک متوقف شد.");
           }
@@ -658,7 +705,7 @@
     markNav?.classList.toggle("active", next !== "permissions");
     accessNav?.classList.toggle("active", next === "permissions");
     root.querySelectorAll("[data-mark-page]").forEach(btn => btn.classList.toggle("active", btn.dataset.markPage === next));
-    void renderPage();
+    return renderPage();
   }
 
   function hidePage() {
@@ -678,12 +725,35 @@
     closeEvents();
   }
 
+  function setupRequiredView() {
+    const accessOnly=page==="permissions";
+    return `
+      <section class="mark-setup">
+        <div class="mark-card">
+          <div class="mark-eyebrow">MARK LVIII · FIRST-RUN SETUP</div>
+          <h2>${accessOnly?"ابتدا پیش‌نیازهای MARK را آماده کنید":"MARK هنوز برای فعال‌سازی آماده نیست"}</h2>
+          <p>پیش از روشن‌کردن دستیار، محیط اجرایی را نصب و بررسی کنید. این مرحله فقط سرویس محلی را برای تنظیمات آماده می‌کند؛ مکالمه صوتی و کنترل دسکتاپ روشن نخواهند شد.</p>
+          <div class="mark-setup-steps">
+            <div class="mark-setup-step"><strong>۱. نصب وابستگی‌ها</strong><span>بررسی Python سازگار، ساخت محیط مجازی و نصب بسته‌های موردنیاز MARK.</span></div>
+            <div class="mark-setup-step"><strong>۲. تأیید مجوزها</strong><span>انتخاب دسترسی‌های موردنیاز در مرکز مجوزها و تأیید آن‌ها.</span></div>
+            <div class="mark-setup-step"><strong>۳. فعال‌سازی</strong><span>ثبت اتصال Gemini و سپس شروع دستیار صوتی.</span></div>
+          </div>
+          <div class="mark-actions">
+            <button class="mark-btn primary" type="button" data-action="start-service">بررسی و نصب وابستگی‌ها</button>
+            ${accessOnly?'<button class="mark-btn" type="button" data-action="goto-settings">رفتن به تنظیمات</button>':""}
+          </div>
+          <div class="mark-notice" id="markNotice" aria-live="polite">برای ادامه، نصب وابستگی‌ها را از همین صفحه شروع کنید. هیچ مجوزی بدون انتخاب و تأیید شما فعال نمی‌شود.</div>
+          <div class="mark-status-line" id="markSetupStatus" aria-live="polite"></div>
+        </div>
+      </section>`;
+  }
+
   async function renderPage() {
     if (!ensureDom()) return;
     const host = $("markPage");
     if (!host) return;
     if (!serviceReady) {
-      host.innerHTML = '<div class="mark-card"><div class="mark-row"><strong>سرویس MARK آماده نیست</strong><button class="mark-btn primary" data-action="start-service">راه‌اندازی MARK</button></div><p class="mark-status-line" id="markNotice">برای نمایش تنظیمات، backend داخلی را راه‌اندازی کن.</p></div>';
+      host.innerHTML = setupRequiredView();
       return;
     }
     if (page === "overview") return renderOverview();
@@ -713,6 +783,7 @@
             </div>
             <div class="mark-actions"><button class="mark-btn primary" type="submit">بررسی و ذخیره کلید</button><span class="mark-status-line" id="markKeyStatus"></span></div>
           </form>
+          <div class="mark-status-line" id="markNotice" aria-live="polite"></div>
           <div class="mark-divider"></div>
           <div class="mark-notice">پس از تأیید کلید، تنظیمات، حافظه و افزونه‌ها از همین محیط REPLIK قابل مدیریت می‌شوند. پنجره مستقل MARK اجرا نمی‌شود.</div>
         </div>
@@ -777,15 +848,24 @@
   async function renderPermissions() {
     const host=$("markPage");
     const data=await api("/permissions");
-    permissions=Object.fromEntries((data.permissions||[]).map(p=>[p.id,p.enabled]));
+    permissions=Object.fromEntries((data.permissions||[]).map(p=>[p.id,Boolean(p.enabled)]));
+    permissionDraft={...permissions};
     host.innerHTML=`
-      <section class="mark-card"><div class="mark-card-head"><h3>دسترسی‌های MARK</h3><span class="mark-chip">Local permission center</span></div><p>تمام مجوزها در شروع خاموش‌اند. فقط قابلیت‌هایی را روشن کن که لازم داری. فعال‌سازی این گزینه‌ها به‌معنای تأیید انجام هر عملیات حساس نیست؛ عملیات غیرقابل‌بازگشت همچنان از پنجره تأیید REPLIK استفاده می‌کنند.</p>
-      <div style="margin-top:12px">${data.permissions.map(p=>`<div class="mark-permission"><div><div class="mark-permission-title">${esc(p.title)}</div><div class="mark-permission-desc">${esc(p.description)}</div></div><button class="mark-toggle" type="button" role="switch" aria-checked="${p.enabled?"true":"false"}" data-permission-toggle="${p.id}"><span></span></button></div>`).join("")}</div>
-      <div class="mark-divider"></div><div class="mark-notice">مجوز میکروفون برای شروع مکالمه صوتی لازم است. دسترسی صفحه، دوربین، کنترل دسکتاپ، مرورگر، فایل‌ها، وب، افزونه‌ها و داشبورد مستقل هستند.</div>
-      <div class="mark-divider"></div>
-      <div class="mark-row"><div><div class="mark-permission-title">داشبورد اتصال از دستگاه دیگر</div><div class="mark-permission-desc">فقط پس از فعال‌کردن مجوز «داشبورد شبکه» و شروع دستیار صوتی می‌توانی کلید جفت‌سازی بسازی.</div></div><button class="mark-btn primary" type="button" data-action="start-dashboard" ${permissions.remote_dashboard?"":"disabled"}>ساخت اتصال امن</button></div>
-      <div id="markDashboardResult"></div>
-      <div class="mark-status-line" id="markPermissionsStatus" style="margin-top:10px"></div></section>`;
+      <section class="mark-card">
+        <div class="mark-card-head"><h3>مرکز مجوزهای MARK</h3><span class="mark-chip">Local permission center</span></div>
+        <p>هر دسترسی مستقل و در حالت پیش‌فرض خاموش است. فقط مواردی را فعال کن که واقعاً لازم داری. تغییرها تا زمان فشردن دکمه تأیید ذخیره نمی‌شوند.</p>
+        <div style="margin-top:12px">${(data.permissions||[]).map(p=>`<div class="mark-permission"><div><div class="mark-permission-title">${esc(p.title)}</div><div class="mark-permission-desc">${esc(p.description)}</div></div><button class="mark-toggle" type="button" role="switch" aria-label="${esc("مجوز "+p.title)}" aria-checked="${p.enabled?"true":"false"}" data-permission-toggle="${esc(p.id)}"><span></span></button></div>`).join("")}</div>
+        <div class="mark-divider"></div>
+        <div class="mark-notice">فعال‌کردن مجوز به‌معنای تأیید خودکار عملیات حساس نیست. ارسال پیام، کلیک‌های مهم و عملیات غیرقابل‌بازگشت همچنان تأیید جداگانه می‌خواهند. مجوز دوربین در این نسخه مسدود است.</div>
+        <div class="mark-row" style="margin-top:16px">
+          <span class="mark-status-line" id="markPermissionsStatus" aria-live="polite">تغییرات را بررسی و سپس تأیید کن.</span>
+          <div class="mark-actions"><button class="mark-btn" type="button" data-action="discard-permissions">بازگردانی</button><button class="mark-btn primary" type="button" data-action="save-permissions">ذخیره و تأیید مجوزها</button></div>
+        </div>
+        <div class="mark-divider"></div>
+        <div class="mark-row"><div><div class="mark-permission-title">داشبورد اتصال از دستگاه دیگر</div><div class="mark-permission-desc">پس از تأیید مجوز «داشبورد شبکه» می‌توانی کلید جفت‌سازی بسازی.</div></div><button class="mark-btn primary" type="button" data-action="start-dashboard" ${permissionDraft.remote_dashboard?"":"disabled"}>ساخت اتصال امن</button></div>
+        <div id="markDashboardResult"></div>
+        <div class="mark-status-line" id="markNotice" aria-live="polite"></div>
+      </section>`;
   }
 
   async function renderMemory() {
@@ -901,18 +981,22 @@
     if(busy)return;
     busy=true;
     try {
-      if(!serviceReady)await ensureService();
+      if(!serviceReady) {
+        await openPage("settings");
+        showNotice("برای روشن‌کردن MARK، ابتدا در تنظیمات وابستگی‌ها را نصب و مجوزهای لازم را تأیید کنید.");
+        return;
+      }
       const health=await api("/health");
       configured=Boolean(health.configured);
       permissions=health.permissions||permissions;
       if(!configured) {
-        openPage("overview");
-        showNotice("ابتدا کلید Gemini را در فرم راه‌اندازی ثبت کن.");
+        await openPage("overview");
+        showNotice("ابتدا کلید Gemini را در راه‌اندازی MARK ثبت کنید.");
         return;
       }
       if(!permissions.microphone) {
-        openPage("permissions");
-        showNotice("برای شروع مکالمه صوتی، مجوز میکروفون را فعال کن.");
+        await openPage("permissions");
+        showNotice("برای شروع دستیار صوتی، مجوز میکروفون را فعال و تأیید کنید.");
         return;
       }
       await api("/voice/start",{method:"POST",body:"{}"});
@@ -1009,12 +1093,23 @@
     const values={};
     root.querySelectorAll("[data-permission-toggle]").forEach(button=>values[button.dataset.permissionToggle]=button.getAttribute("aria-checked")==="true");
     const status=$("markPermissionsStatus");
+    const saveButton=root.querySelector('[data-action="save-permissions"]');
+    if(saveButton)saveButton.disabled=true;
     try {
       const data=await api("/permissions",{method:"PATCH",body:JSON.stringify({permissions:values})});
-      permissions=data.permissions||values;
-      status.textContent="مجوزها ذخیره شدند.";
-      pushActivity("مجوزهای MARK به‌روزرسانی شدند.");
-    } catch(error) { status.textContent=error.message;status.classList.add("error"); }
+      permissions=Object.fromEntries(Object.entries(data.permissions||values).map(([key,value])=>[key,Boolean(typeof value==="object"?value.enabled:value)]));
+      permissionDraft={...permissions};
+      if(status)status.textContent="مجوزها ذخیره و تأیید شدند.";
+      const dashboardButton=root.querySelector('[data-action="start-dashboard"]');
+      if(dashboardButton)dashboardButton.disabled=!permissions.remote_dashboard;
+      pushActivity("مجوزهای MARK پس از تأیید کاربر ذخیره شدند.");
+      return true;
+    } catch(error) {
+      if(status){status.textContent=error.message;status.classList.add("error");}
+      return false;
+    } finally {
+      if(saveButton?.isConnected)saveButton.disabled=false;
+    }
   }
 
   async function saveMemory(form) {
@@ -1096,7 +1191,9 @@
     if(permissionToggle){
       const enabled = permissionToggle.getAttribute("aria-checked") !== "true";
       permissionToggle.setAttribute("aria-checked", enabled ? "true" : "false");
-      await savePermissions();
+      permissionDraft[permissionToggle.dataset.permissionToggle]=enabled;
+      const status=$("markPermissionsStatus");
+      if(status){status.textContent="تغییرات ذخیره‌نشده است؛ برای اعمال، «ذخیره و تأیید مجوزها» را بزن.";status.classList.remove("error");}
       return;
     }
     const settingToggle = event.target.closest("[data-setting-toggle]");
@@ -1125,8 +1222,30 @@
     const action=event.target.closest("[data-action]");
     if(!action)return;
     switch(action.dataset.action){
-      case "start-service":
-        try{await ensureService();await refreshHealth();await renderPage();}catch(error){showNotice(error.message,true);}break;
+      case "start-service": {
+        const button=action;
+        const status=$("markSetupStatus")||$("markNotice");
+        if(button)button.disabled=true;
+        if(status){status.textContent="";status.hidden=true;status.classList.remove("error");}
+        showInstallProgress();
+        try {
+          await ensureService();
+          await refreshHealth();
+          await renderPage();
+        } catch(error) {
+          if(status){status.hidden=false;status.textContent="نصب وابستگی‌های MARK کامل نشد. لطفاً دوباره تلاش کنید.";status.title=error?.message || String(error);status.classList.add("error");}
+          else showNotice("نصب وابستگی‌های MARK کامل نشد. لطفاً دوباره تلاش کنید.",true);
+        } finally {
+          hideInstallProgress();
+          if(status?.isConnected)status.hidden=false;
+          if(button?.isConnected)button.disabled=false;
+        }
+        break;
+      }
+      case "goto-settings":openPage("settings");break;
+      case "goto-permissions":openPage("permissions");break;
+      case "save-permissions":await savePermissions();break;
+      case "discard-permissions":await renderPermissions();break;
       case "permissions":openPage("permissions");break;
       case "settings":openPage("settings");break;
       case "memory":openPage("memory");break;
@@ -1222,13 +1341,8 @@
   async function activateMark(next="overview", startVoiceNow=false) {
     if(!ensureDom())return;
     openPage(next);
-    if(!serviceReady){
-      try{
-        await ensureService();
-        await refreshHealth();
-        await renderPage();
-      }catch(error){const host=$("markPage");if(host)host.innerHTML=`<div class="mark-card"><h3>راه‌اندازی MARK ناموفق بود</h3><p class="mark-status-line">${esc(error.message)}</p><button class="mark-btn primary" data-action="start-service">تلاش دوباره</button></div>`;}
-    }
+    // Opening MARK or its access center must never silently install packages
+    // or start the local engine. Runtime preparation is an explicit settings action.
     if(startVoiceNow)await startVoice();
   }
 

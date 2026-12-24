@@ -505,7 +505,7 @@
           state.model = provider;
           state.modelId = provider === 'custom' ? state.customModelId : (btn.getAttribute('data-model-id') || modelCatalog[provider].id);
           state.modelLabel = btn.getAttribute('data-model-label') || modelCatalog[provider].label;
-          state.effort = btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
+          state.effort = btn.getAttribute('data-effort') || btn.getAttribute('data-provider-label') || modelCatalog[provider].provider;
           el('modelName').textContent = state.modelLabel;
           el('modelEffort').textContent = state.effort;
           savePrefs();
@@ -515,7 +515,7 @@
 
       // Theme switcher (Dark/Light color mode + 4 accent palettes)
       const themes = {
-        Midnight: { main: '#0f1013', sidebar: '#151518', surface: '#191a1f', composer: '#18191e', accent: '#3b82f6', glow: 'rgba(59, 130, 246, 0.08)', lightGlow: 'rgba(59, 130, 246, 0.06)' },
+        Midnight: { main: '#262624', sidebar: '#1f1f1d', surface: '#2c2c2a', composer: '#30302e', accent: '#d97757', glow: 'rgba(217, 119, 87, 0.09)', lightGlow: 'rgba(217, 119, 87, 0.06)' },
         Nordic:   { main: '#0e141b', sidebar: '#121a24', surface: '#17212d', composer: '#161f2b', accent: '#38bdf8', glow: 'rgba(56, 189, 248, 0.09)', lightGlow: 'rgba(14, 165, 233, 0.07)' },
         Emerald:  { main: '#0c1311', sidebar: '#111a17', surface: '#16221e', composer: '#15201c', accent: '#10b981', glow: 'rgba(16, 185, 129, 0.08)', lightGlow: 'rgba(16, 185, 129, 0.06)' },
         Amethyst: { main: '#110f17', sidebar: '#171420', surface: '#1d1928', composer: '#1b1825', accent: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.09)', lightGlow: 'rgba(139, 92, 246, 0.07)' }
@@ -526,7 +526,7 @@
         state.settings.theme = name;
         const isLight = state.settings.colorMode === 'Light';
         const root = document.documentElement.style;
-        root.setProperty('--bg-shell', isLight ? '#e3e7ee' : '#09090b');
+        root.setProperty('--bg-shell', isLight ? '#e3e7ee' : (name === 'Midnight' ? '#262624' : '#09090b'));
         root.setProperty('--bg-main', isLight ? '#f4f6f9' : t.main);
         root.setProperty('--bg-sidebar', isLight ? '#ebeff5' : t.sidebar);
         root.setProperty('--bg-surface', isLight ? '#fafbfd' : t.surface);
@@ -688,6 +688,16 @@
         if (status) status.textContent = next === 'failed' && orbitLivePhaseDetail
           ? labels[next] + ': ' + orbitLivePhaseDetail
           : labels[next];
+        const panelState = {
+          idle: 'ready',
+          requesting_permissions: 'connecting',
+          connecting: 'connecting',
+          starting_media: 'loading',
+          ready: 'listening',
+          stopping: 'processing',
+          failed: 'error'
+        }[next] || 'ready';
+        if (typeof window !== 'undefined') window.REPLIK_ORBIT_LIVE_STATUS?.(labels[next], panelState);
         return true;
       }
 
@@ -1056,9 +1066,10 @@
           const data = await response.json().catch(() => ({}));
           if (!response.ok || !data.success) throw new Error(data.message || 'ذخیره مکالمه صوتی انجام نشد.');
           replikConversationId = data.conversationId || replikConversationId;
+          if (replikConversationId) persistLastConversation(replikConversationId);
         } catch (error) {
           console.warn('ORBIT Gemini Live turn save failed:', error);
-          showToast(error.message || 'ذخیره مکالمه زنده ناموفق بود.');
+          setOrbitInlineStatus('ذخیره مکالمه صوتی انجام نشد', 'error');
         } finally {
           orbitLiveSaving = false;
         }
@@ -1077,11 +1088,8 @@
           window.REPLIK_ORBIT_HUD?.('یک پاسخ قبلی هنوز در حال تکمیل است؛ فرمان صوتی ارسال نشد. دوباره پس از پایان پاسخ بگو.');
           throw new Error('پاسخ قبلی هنوز کامل نشده است؛ فرمان صوتی را دوباره تکرار کن.');
         }
-        composerInput.value = command;
-        composerInput.dispatchEvent(new Event('input', { bubbles: true }));
-        await sendMessage();
+        await sendMessage({ silentVoice: true, prompt: command });
       }
-
       async function finishOrbitLiveTurn() {
         const userText = orbitLiveUserTranscript.trim();
         const modelText = orbitLiveModelTranscript.trim();
@@ -1096,16 +1104,9 @@
           return;
         }
         orbitLiveSuppressOutput = false;
-        if (modelText) {
-          await saveOrbitLiveTurn(userText, modelText, orbitLiveSessionId);
-        } else {
-          state.messages.push({ role: 'user', text: userText });
-          mainArea.classList.remove('is-empty-chat');
-          emptyHero.hidden = true;
-          chatThread.hidden = false;
-          renderReplikMessage('user', userText);
-        }
-        window.REPLIK_ORBIT_HUD?.('گفتگوی زنده Gemini آماده است؛ می‌توانی ادامه بدهی.');
+        // Keep the live voice exchange audio-first: never mirror speech transcripts
+        // into the visible chat thread. Gemini audio is already played live.
+        window.REPLIK_ORBIT_HUD?.('گفتگوی صوتی آماده است؛ ادامه بده.');
       }
       async function stopOrbitLiveCall() {
         const sessionId = orbitLiveSessionId;
@@ -1418,6 +1419,8 @@
       function stopOrbitWakeListening() {
         void stopOrbitLiveCall();
       }
+      window.REPLIK_ORBIT_LIVE_START = startOrbitWakeListening;
+      window.REPLIK_ORBIT_LIVE_STOP = stopOrbitLiveCall;
       const ORBIT_PERMISSION_PREFS_KEY = 'replik-orbit-permission-consents-v1';
       const ORBIT_PERMISSION_DEFINITIONS = [
         { key: 'microphone_control', title: 'میکروفون و گفتگوی زنده Gemini', detail: 'صدای تو به Gemini Live ارسال می‌شود تا مکالمه صوتی زنده برقرار شود.' },
@@ -1492,6 +1495,14 @@
         if (orbitLiveCallActive && orbitLiveSetupReady) startOrbitLiveScreenFrames();
       }
 
+      function setOrbitInlineStatus(message, state = 'error') {
+        const status = el('skydiveStatusText');
+        const hud = el('skydiveHud');
+        if (status) { status.textContent = message; status.title = message; }
+        if (hud) hud.hidden = false;
+        window.REPLIK_ORBIT_LIVE_STATUS?.(message, state);
+      }
+
       async function toggleORBIT(force) {
         const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
         if (!shouldEnable) {
@@ -1508,7 +1519,7 @@
             }
             stopOrbitScreenPreview();
             if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
-          } catch (error) { showToast('توقف ORBIT ناموفق بود: ' + (error.message || error)); }
+          } catch (error) { setOrbitInlineStatus('توقف ORBIT ناموفق بود', 'error'); console.warn('ORBIT stop failed:', error); }
           state.skydiveActive = false;
           skydiveHud.hidden = true;
           skydiveBtn.classList.remove('active');
@@ -1521,9 +1532,10 @@
         const selection = await requestOrbitPermissionSelection();
         if (!selection) return;
         const permissions = selection.permissions;
+        const orbitWarnings = [];
         const api = window.REPLIK_ORBIT;
         if (!api) {
-          showToast('پل native دسکتاپ بارگذاری نشده است.');
+          setOrbitInlineStatus('پل دسکتاپ ORBIT در دسترس نیست', 'error');
           if (selection.screenPickerPromise) selection.screenPickerPromise.then(result => result?.stream?.getTracks().forEach(track => track.stop())).catch(() => {});
           return;
         }
@@ -1556,7 +1568,8 @@
               permissions.screen_preview = false;
               permissions.pointer_control = false;
               await applyOrbitPermission(api, 'screen_preview', false);
-              showToast(error?.name === 'NotAllowedError' ? 'اشتراک نمایشگر لغو شد؛ بقیه قابلیت‌های انتخاب‌شده فعال می‌مانند.' : ('اشتراک نمایشگر فعال نشد: ' + (error?.message || error)));
+              orbitWarnings.push(error?.name === 'NotAllowedError' ? 'اشتراک نمایشگر لغو شد' : 'اشتراک نمایشگر فعال نشد');
+              console.warn('ORBIT screen sharing was not enabled:', error);
               screenReady = false;
             }
           } else if (!permissions.screen_preview) {
@@ -1585,9 +1598,9 @@
           await applyOrbitPermission(api, 'pointer_control', pointerEnabled);
           if (permissions.pointer_control && !pointerEnabled) {
             permissions.pointer_control = false;
-            showToast(fullMonitorReady
-              ? 'کنترل موس در این نسخه فقط با یک نمایشگر و نسبت تصویر منطبق فعال می‌شود.'
-              : 'برای کنترل موس باید گزینه Entire screen / نمایشگر کامل را انتخاب کنی؛ انتخاب پنجره یا تب فقط برای دیدن صفحه در Gemini Live است.');
+            orbitWarnings.push(fullMonitorReady
+              ? 'کنترل موس به یک نمایشگر با نسبت تصویر منطبق نیاز دارد'
+              : 'برای کنترل موس باید نمایشگر کامل انتخاب شود');
           }
 
           if (!permissions.microphone_control) {
@@ -1598,7 +1611,8 @@
             } catch (error) {
               permissions.microphone_control = false;
               await applyOrbitPermission(api, 'microphone_control', false);
-              showToast('تماس زنده Gemini شروع نشد: ' + (error?.message || error));
+              orbitWarnings.push('اتصال صوتی Gemini برقرار نشد');
+              console.warn('ORBIT Gemini Live did not start:', error);
             }
           }
 
@@ -1613,17 +1627,18 @@
           if (status.pointer_control) granted.push('موس');
           if (status.app_control) granted.push('برنامه‌ها');
           if (status.browser_control) granted.push('Chrome');
-          el('skydiveStatusText').textContent = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
-          window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ مجوزهای انتخاب‌شده آماده‌اند.' : 'نشست ORBIT فعال شد؛ مجوزها خاموش هستند.');
-          showToast(granted.length ? 'ORBIT فعال شد و انتخاب‌ها ذخیره شدند.' : 'نشست ORBIT فعال شد؛ انتخاب مجوزها ذخیره شد.');
+          const summary = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
+          el('skydiveStatusText').textContent = [summary, ...orbitWarnings].join(' · ');
+          window.REPLIK_ORBIT_HUD?.([summary, ...orbitWarnings].join(' · '));
         } catch (error) {
           try { await stopOrbitLiveCall(); stopOrbitScreenPreview(); await api.stopAll(); } catch (_) {}
           state.skydiveActive = false;
           skydiveBtn.classList.remove('active');
           mainArea.classList.remove('skydive-watching');
-          skydiveHud.hidden = true;
-          el('skydiveStatusText').textContent = 'Offline';
-          showToast('فعال‌سازی ORBIT ناموفق بود: ' + (error?.message || error));
+          skydiveHud.hidden = false;
+          setOrbitInlineStatus('فعال‌سازی ORBIT ناموفق بود', 'error');
+          el('skydiveStatusText').title = error?.message || String(error);
+          console.warn('ORBIT activation failed:', error);
         }
       }
 
@@ -1784,6 +1799,7 @@
           const nav = btn.getAttribute('data-nav');
           if (nav === 'chat' && state.activeNav === 'chat' && state.messages.length > 0) {
             replikConversationId = null;
+            persistLastConversation(null);
             state.messages = [];
             chatThread.innerHTML = '';
             closeArtifactPanel();
@@ -1964,6 +1980,13 @@
         const likeBtn = bodyEl.querySelector('[data-msg-act="like"]');
         const dislikeBtn = bodyEl.querySelector('[data-msg-act="dislike"]');
         const regenBtn = bodyEl.querySelector('[data-msg-act="regen"]');
+        const speakBtn = bodyEl.querySelector('[data-msg-act="speak"]');
+        if (speakBtn) speakBtn.addEventListener('click', () => {
+          const utterance = new SpeechSynthesisUtterance(replyText || bodyEl.querySelector('.msg-reply-text')?.textContent || '');
+          utterance.lang = /[\\u0600-\\u06FF]/.test(utterance.text) ? 'fa-IR' : 'en-US';
+          window.speechSynthesis?.cancel();
+          window.speechSynthesis?.speak(utterance);
+        });
         if (copyBtn) {
           copyBtn.addEventListener('click', () => {
             const plain = bodyEl.querySelector('.msg-reply-text')?.textContent || '';
@@ -1993,6 +2016,20 @@
       }
 
       let replikConversationId = null;
+      const REPLIK_LAST_CONVERSATION_KEY = 'replik-desktop-last-conversation-v1';
+      const REPLIK_NEW_CHAT_SENTINEL = '__new__';
+      let historyRestoreAttempted = false;
+      function persistLastConversation(id) {
+        try {
+          localStorage.setItem(REPLIK_LAST_CONVERSATION_KEY, id ? String(id) : REPLIK_NEW_CHAT_SENTINEL);
+        } catch (error) {
+          console.warn('REPLIK could not persist the active conversation ID:', error);
+        }
+      }
+      function readLastConversation() {
+        try { return localStorage.getItem(REPLIK_LAST_CONVERSATION_KEY); }
+        catch (_) { return null; }
+      }
       let replikBusy = false;
       let orbitBrowserContext = "";
       const replikApi = () => {
@@ -2003,26 +2040,33 @@
         }
         return API_BASE_URL;
       };
-      function renderReplikMessage(role, text) {
+      function renderReplikMessage(role, text, meta = {}) {
         const node = document.createElement('div');
-        if (role === 'user') {
-          node.className = 'msg-user';
-          node.dir = /[\\u0600-\\u06FF]/.test(text) ? 'rtl' : 'auto';
-          node.textContent = text;
+        const isUser = role === 'user';
+        node.className = isUser ? 'msg-user' : 'msg-assistant';
+        const content = document.createElement('div');
+        content.className = isUser ? 'msg-user-text' : 'msg-reply-text';
+        content.style.whiteSpace = 'pre-wrap';
+        content.textContent = text;
+        content.dir = /[\\u0600-\\u06FF]/.test(text) ? 'rtl' : 'auto';
+        if (isUser) {
+          node.appendChild(content);
+          const actions = document.createElement('div');
+          actions.className = 'msg-actions';
+          actions.dir = 'ltr';
+          actions.innerHTML = '<button class="msg-action-btn" type="button" data-msg-act="copy-user" title="Copy message" aria-label="Copy message"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>';
+          actions.querySelector('[data-msg-act="copy-user"]').addEventListener('click', () => navigator.clipboard?.writeText(text).then(() => showToast('Copied to clipboard')).catch(() => showToast('Clipboard unavailable')));
+          chatThread.append(node, actions);
         } else {
-          node.className = 'msg-assistant';
           const avatar = document.createElement('div');
           avatar.className = 'msg-avatar';
           avatar.innerHTML = replikAvatarHtml;
           const body = document.createElement('div');
           body.className = 'msg-body';
-          body.dir = /[\\u0600-\\u06FF]/.test(text) ? 'rtl' : 'auto';
-          const content = document.createElement('div');
-          content.className = 'msg-reply-text';
-          content.style.whiteSpace = 'pre-wrap';
-          content.textContent = text;
           body.appendChild(content);
+          body.insertAdjacentHTML('beforeend', msgActionsHtml.replace('</div>', '<button class="msg-action-btn" type="button" data-msg-act="speak" title="Read aloud" aria-label="Read response aloud"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>'));
           node.append(avatar, body);
+          bindMsgActions(body, text, meta.prompt || state.messages.filter(m => m.role === 'user').at(-1)?.text || '', meta.attachments || []);
         }
         chatThread.appendChild(node);
         chatThread.scrollTop = chatThread.scrollHeight;
@@ -2048,19 +2092,36 @@
           const response = await fetch(base + '/ai/conversations', { headers: Auth.headers(), cache: 'no-store' });
           const data = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(data.message || 'بارگذاری تاریخچه گفتگوها ناموفق بود.');
-          renderReplikRecents(data.conversations || []);
+          const conversations = data.conversations || [];
+          renderReplikRecents(conversations);
+
+          // Restore the last opened thread after authentication. A deliberate
+          // "New chat" choice is persisted as a sentinel so it stays empty.
+          if (!historyRestoreAttempted) {
+            historyRestoreAttempted = true;
+            const savedId = readLastConversation();
+            if (savedId !== REPLIK_NEW_CHAT_SENTINEL) {
+              let restored = savedId ? await loadReplikConversation(savedId, { silent: true }) : false;
+              if (!restored && conversations.length) {
+                const latestId = conversations[0]._id;
+                if (latestId) restored = await loadReplikConversation(latestId, { silent: true });
+              }
+              if (!restored && !savedId && !conversations.length) persistLastConversation(null);
+            }
+          }
         } catch (error) {
           if (error.message !== 'ورود به حساب لازم است.') showToast(error.message || 'تاریخچه گفتگوها دریافت نشد.');
         }
       }
-      async function loadReplikConversation(id) {
-        if (replikBusy) return;
+      async function loadReplikConversation(id, options = {}) {
+        if (replikBusy) return false;
         try {
           const base = replikApi();
           const response = await fetch(base + '/ai/conversations/' + encodeURIComponent(id), { headers: Auth.headers(), cache: 'no-store' });
           const data = await response.json().catch(() => ({}));
           if (!response.ok || !data.conversation) throw new Error(data.message || 'بازکردن گفتگو ناموفق بود.');
           replikConversationId = id;
+          persistLastConversation(id);
           state.messages = [];
           chatThread.replaceChildren();
           (data.conversation.messages || []).forEach(message => {
@@ -2072,8 +2133,12 @@
           emptyHero.hidden = true;
           chatThread.hidden = false;
           switchView('chat');
-          showToast('گفتگو بارگذاری شد.');
-        } catch (error) { showToast(error.message || 'بارگذاری گفتگو انجام نشد.'); }
+          if (!options.silent) showToast('گفتگو بارگذاری شد.');
+          return true;
+        } catch (error) {
+          if (!options.silent) showToast(error.message || 'بارگذاری گفتگو انجام نشد.');
+          return false;
+        }
       }
       // Screen sharing stays local until a chat message is sent. Only one still frame is uploaded per message.
       let orbitScreenStream = null;
@@ -2380,8 +2445,57 @@
         chatThread.scrollTop = chatThread.scrollHeight;
       }
 
-      async function sendMessage() {
-        const text = composerInput.value.trim();
+      function createAIActivity(prompt) {
+        const card = document.createElement('section');
+        card.className = 'ai-activity';
+        card.dataset.state = 'working';
+        card.setAttribute('aria-live', 'polite');
+        const steps = document.createElement('ol');
+        steps.className = 'ai-activity-steps';
+        const head = document.createElement('div');
+        head.className = 'ai-activity-head';
+        const icon = document.createElement('span');
+        icon.className = 'ai-activity-icon';
+        icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/><circle cx="12" cy="12" r="4"/></svg>';
+        const copy = document.createElement('div'); copy.className = 'ai-activity-copy';
+        const title = document.createElement('div'); title.className = 'ai-activity-title'; title.textContent = 'در حال تحلیل درخواست';
+        const subtitle = document.createElement('div'); subtitle.className = 'ai-activity-subtitle'; subtitle.textContent = prompt ? 'در حال آماده‌سازی پاسخ متناسب با درخواست شما' : 'در حال آماده‌سازی';
+        copy.append(title, subtitle);
+        const pulse = document.createElement('span'); pulse.className = 'ai-activity-pulse'; pulse.innerHTML = '<i></i><i></i><i></i>';
+        head.append(icon, copy, pulse); card.append(head, steps);
+        const history = [];
+        const addStep = (label, state = 'active') => {
+          const previous = history[history.length - 1];
+          if (previous && previous.dataset.state === 'active') previous.dataset.state = 'done';
+          const item = document.createElement('li'); item.className = 'ai-activity-step'; item.dataset.state = state; item.textContent = label;
+          steps.appendChild(item); history.push(item);
+        };
+        addStep('تحلیل پیام و آماده‌سازی درخواست');
+        return {
+          element: card,
+          update(label, detail) {
+            if (label) title.textContent = String(label).slice(0, 120);
+            if (detail) subtitle.textContent = String(detail).slice(0, 180);
+            if (label || detail) addStep(detail || label);
+          },
+          finish(label = 'پاسخ آماده شد') {
+            if (history.length) history[history.length - 1].dataset.state = 'done';
+            title.textContent = label; subtitle.textContent = 'پردازش این درخواست به پایان رسید';
+            card.dataset.state = 'done';
+            pulse.hidden = true;
+          },
+          fail(label = 'پردازش ناموفق بود') {
+            title.textContent = label; subtitle.textContent = 'برای جزئیات بیشتر پیام خطا را بررسی کنید';
+            card.dataset.state = 'error';
+            if (history.length) history[history.length - 1].dataset.state = 'active';
+            pulse.hidden = true;
+          }
+        };
+      }
+
+      async function sendMessage(options = {}) {
+        const silentVoice = options.silentVoice === true;
+        const text = silentVoice ? String(options.prompt || '').trim() : composerInput.value.trim();
         const attachments = state.attachments.slice();
         if (!text && !attachments.length) return;
         if (attachments.length) {
@@ -2391,34 +2505,47 @@
         if (replikBusy) return;
         if (/^\/orbit(?:\s|$)/i.test(text)) {
           replikBusy = true;
-          state.messages.push({ role: 'user', text });
-          renderReplikMessage('user', text);
-          composerInput.value = '';
-          composerInput.style.height = 'auto';
-          mainArea.classList.remove('is-empty-chat');
-          emptyHero.hidden = true;
-          chatThread.hidden = false;
-          const pendingOrbit = document.createElement('div');
-          pendingOrbit.className = 'msg-assistant';
-          pendingOrbit.textContent = 'در حال اجرای فرمان محلی ORBIT…';
-          chatThread.appendChild(pendingOrbit);
+          if (!silentVoice) {
+            state.messages.push({ role: 'user', text });
+            renderReplikMessage('user', text);
+            composerInput.value = '';
+            composerInput.style.height = 'auto';
+            mainArea.classList.remove('is-empty-chat');
+            emptyHero.hidden = true;
+            chatThread.hidden = false;
+          }
+          const pendingOrbit = silentVoice ? null : document.createElement('div');
+          if (pendingOrbit) {
+            pendingOrbit.className = 'msg-assistant';
+            pendingOrbit.textContent = 'در حال اجرای فرمان محلی ORBIT…';
+            chatThread.appendChild(pendingOrbit);
+          }
           el('sendBtn').disabled = true;
           try {
             const reply = await runOrbitChatCommand(text);
             if (reply === null) throw new Error('فرمان ORBIT شناسایی نشد.');
-            state.messages.push({ role: 'assistant', text: reply });
-            pendingOrbit.remove();
-            renderReplikMessage('assistant', reply);
+            if (!silentVoice) {
+              state.messages.push({ role: 'assistant', text: reply });
+              pendingOrbit?.remove();
+              renderReplikMessage('assistant', reply);
+            } else {
+              window.REPLIK_ORBIT_HUD?.('فرمان محلی انجام شد.');
+            }
             speakOrbitReply(reply);
           } catch (error) {
-            pendingOrbit.remove();
+            pendingOrbit?.remove();
             const reply = 'اجرای فرمان ORBIT ناموفق بود: ' + (error?.message || String(error));
-            state.messages.push({ role: 'assistant', text: reply });
-            renderReplikMessage('assistant', reply);
+            if (!silentVoice) {
+              state.messages.push({ role: 'assistant', text: reply });
+              renderReplikMessage('assistant', reply);
+            } else {
+              window.REPLIK_ORBIT_HUD?.('اجرای فرمان محلی ناموفق بود.');
+              console.warn('ORBIT local voice command failed:', error);
+            }
           } finally {
             replikBusy = false;
             el('sendBtn').disabled = false;
-            composerInput.focus();
+            if (!silentVoice) composerInput.focus();
           }
           return;
         }
@@ -2426,22 +2553,26 @@
         try { base = replikApi(); } catch (_) { return; }
         replikBusy = true;
         const prompt = text;
-        state.messages.push({ role: 'user', text: prompt });
-        renderReplikMessage('user', prompt);
-        composerInput.value = '';
-        composerInput.style.height = 'auto';
-        syncComposerPrimaryAction();
-        mainArea.classList.remove('is-empty-chat');
-        emptyHero.hidden = true;
-        chatThread.hidden = false;
-        syncComposerPrimaryAction();
-        const pending = document.createElement('div');
-        pending.className = 'msg-assistant';
-        pending.textContent = 'در حال دریافت پاسخ از REPLIK…';
-        chatThread.appendChild(pending);
-        chatThread.scrollTop = chatThread.scrollHeight;
+        if (!silentVoice) {
+          state.messages.push({ role: 'user', text: prompt });
+          renderReplikMessage('user', prompt);
+          composerInput.value = '';
+          composerInput.style.height = 'auto';
+          syncComposerPrimaryAction();
+          mainArea.classList.remove('is-empty-chat');
+          emptyHero.hidden = true;
+          chatThread.hidden = false;
+          syncComposerPrimaryAction();
+        }
+        const activity = silentVoice ? null : createAIActivity(prompt);
+        const pending = activity?.element || null;
+        if (pending) {
+          chatThread.appendChild(pending);
+          chatThread.scrollTop = chatThread.scrollHeight;
+        }
         el('sendBtn').disabled = true;
         try {
+          activity?.update('بررسی وضعیت محیط', 'بررسی دسترسی‌های فعال ORBIT و آماده‌سازی زمینه درخواست');
           let screenFrame = null;
           let orbitActionMode = false;
           let orbitAppMode = false;
@@ -2459,11 +2590,12 @@
               orbitActionMode = orbitAppMode || orbitBrowserMode || Boolean(screenFrame && orbitStatus.session_active && orbitStatus.pointer_control);
             } catch (_) { orbitActionMode = false; orbitAppMode = false; orbitBrowserMode = false; }
           }
+          activity?.update('ارسال درخواست به مدل', 'درخواست برای پردازش به سرویس هوش مصنوعی ارسال شد');
           const response = await fetch(base + '/ai/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...Auth.headers() },
             body: JSON.stringify({
-              ...(replikConversationId ? { conversationId: replikConversationId } : {}),
+              ...(!silentVoice && replikConversationId ? { conversationId: replikConversationId } : {}),
               message: prompt,
               ...(screenFrame ? { screenFrame } : {}),
               ...(orbitActionMode ? { orbitActionMode: true } : {}),
@@ -2480,34 +2612,51 @@
           });
           let data = await response.json().catch(() => ({}));
           if (response.status === 202 && data.jobId) {
+            activity?.update('در حال اجرای وظیفه', data.message || 'درخواست به‌صورت وظیفه پس‌زمینه در حال پردازش است');
             const deadline = Date.now() + 570000;
             while (Date.now() < deadline) {
               await new Promise(resolve => setTimeout(resolve, 3000));
               const jobResponse = await fetch(base + '/ai/jobs/' + encodeURIComponent(data.jobId), { headers: Auth.headers(), cache: 'no-store' });
               const job = await jobResponse.json().catch(() => ({}));
               if (!jobResponse.ok) throw new Error(job.message || 'وضعیت پاسخ دریافت نشد.');
+              if (job.message || job.progress?.message) activity?.update(job.title || 'در حال انجام وظیفه', job.message || job.progress.message);
               if (job.status === 'failed') throw new Error(job.error || 'پردازش درخواست ناموفق بود.');
-              if (job.status === 'completed' && job.result) { data = job.result; break; }
+              if (job.status === 'completed' && job.result) { activity?.finish('وظیفه تکمیل شد'); data = job.result; break; }
             }
           }
           if (!response.ok && response.status !== 202) throw new Error(data.message || 'ارسال پیام به REPLIK ناموفق بود.');
           if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('پاسخ معتبری از سرور دریافت نشد.');
-          replikConversationId = data.conversationId || replikConversationId;
-          state.messages.push({ role: 'assistant', text: data.reply });
-          pending.remove();
-          renderReplikMessage('assistant', data.reply);
+          if (!silentVoice) {
+            replikConversationId = data.conversationId || replikConversationId;
+            if (replikConversationId) persistLastConversation(replikConversationId);
+            state.messages.push({ role: 'assistant', text: data.reply });
+            activity?.finish('پاسخ آماده شد');
+            renderReplikMessage('assistant', data.reply, { prompt, attachments });
+            if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
+            await loadReplikHistory();
+            composerInput.focus();
+          } else {
+            activity?.finish('پاسخ آماده شد');
+            if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
+            window.REPLIK_ORBIT_HUD?.('پاسخ آماده است.');
+          }
           speakOrbitReply(data.reply);
-          if (data.orbitActionProposal) renderOrbitActionProposal(data.orbitActionProposal);
-          await loadReplikHistory();
         } catch (error) {
-          pending.remove();
-          showToast(error.message || 'ارتباط با سرویس چت برقرار نشد.');
-          state.messages.pop();
+          activity?.fail('پردازش ناموفق بود');
+          if (!silentVoice) {
+            showToast(error.message || 'ارتباط با سرویس چت برقرار نشد.');
+            state.messages.pop();
+          } else {
+            window.REPLIK_ORBIT_HUD?.('اجرای فرمان صوتی ناموفق بود.');
+            console.warn('ORBIT voice command failed:', error);
+          }
         } finally {
           replikBusy = false;
           el('sendBtn').disabled = false;
-          syncComposerPrimaryAction();
-          composerInput.focus();
+          if (!silentVoice) {
+            syncComposerPrimaryAction();
+            composerInput.focus();
+          }
         }
       }
 
@@ -2523,7 +2672,7 @@
       async function handleComposerPrimaryAction() {
         if (composerInput.value.trim() || state.attachments.length) {
           if (orbitLiveCallActive) {
-            showToast('ابتدا تماس صوتی را پایان بده.');
+            setOrbitInlineStatus('برای ارسال پیام، ابتدا تماس صوتی را پایان بده.', 'ready');
             return;
           }
           await sendMessage();
@@ -2536,7 +2685,7 @@
           return;
         }
         if (replikBusy) {
-          showToast('ابتدا صبر کن پاسخ فعلی کامل شود.');
+          setOrbitInlineStatus('ابتدا صبر کن پاسخ فعلی کامل شود.', 'ready');
           return;
         }
         const consent = state.settings.language === 'Persian'
@@ -2547,7 +2696,8 @@
         try {
           await startOrbitWakeListening();
         } catch (error) {
-          showToast('شروع تماس زنده Gemini ناموفق بود: ' + (error?.message || error));
+          setOrbitInlineStatus('شروع تماس صوتی Gemini ناموفق بود', 'error');
+          console.warn('ORBIT Gemini Live start failed:', error);
         } finally {
           sendBtn.disabled = false;
           syncComposerPrimaryAction();
@@ -2571,6 +2721,7 @@
 
       function startNewChat() {
         replikConversationId = null;
+        persistLastConversation(null);
         orbitBrowserContext = "";
         state.messages = [];
         chatThread.innerHTML = '';

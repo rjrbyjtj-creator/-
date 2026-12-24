@@ -38,11 +38,11 @@ test("prepends scripts when the input has no html or head element", () => {
   assert.ok(output.startsWith('<script src="/orbit-bridge.js"></script>'));
 });
 
-test("ORBIT voice controller falls back to authenticated audio transcription when Web Speech is unavailable", async () => {
+test("ORBIT floating panel uses Gemini Live and never transcribes speech into visible chat", async () => {
   const source = await readFile(new URL("../desktop/orbit-live.js", import.meta.url), "utf8");
-  assert.match(source, /window\.SpeechRecognition \|\| window\.webkitSpeechRecognition/);
-  assert.match(source, /window\.MediaRecorder/);
-  assert.match(source, /getUserMedia\(\{ audio:/);
-  assert.match(source, /\/ai\/transcribe/);
-  assert.match(source, /stopListening\(true\)/);
+  assert.match(source, /window\.REPLIK_ORBIT_LIVE_START/);
+  assert.match(source, /window\.REPLIK_ORBIT_LIVE_STOP/);
+  assert.doesNotMatch(source, /SpeechRecognition|MediaRecorder|getUserMedia|\/ai\/transcribe|submitTranscript|transcribeRecording/);
+  assert.doesNotMatch(source, /composerInput|sendBtn/);
+  assert.match(source, /با ORBIT صحبت کن؛ پاسخ را صوتی می‌شنوی/);
 });
