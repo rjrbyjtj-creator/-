@@ -210,8 +210,8 @@ html.light #settingsModal .setting-row{background:#fff}
   #settingsModal .color-mode-grid{grid-template-columns:1fr}
 }
 </style>`;
-if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-settings-claude-layout')) {
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, settingsLayoutStyles + "</head>");
+if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-settings-claude-layout')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, settingsLayoutStyles + "</head>");
 }
 const modelDropdownThemeStyles = `<style id="replik-model-dropdown-theme-fix">
 #modelDropdown[hidden]{display:none!important}
