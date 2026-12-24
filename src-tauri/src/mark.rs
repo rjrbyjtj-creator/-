@@ -269,7 +269,9 @@ pub fn mark_set_bounds(
             }
             let width = width.max(1);
             let height = height.max(1);
-            // HWND_TOP (null) places the child above WebView2, which otherwise\n            // can paint over this native Qt sibling window. Its rectangle is\n            // restricted to .center-stage, leaving the sidebar and HUD clear.\n            let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+            // HWND_TOP (null) places the embedded Qt child above WebView2.
+            // Its bounds stay inside .center-stage, below the existing HUD.
+            let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
             if SetWindowPos(search.hwnd, std::ptr::null_mut(), x, y, width, height, flags) == 0 {
                 return Err("تغییر اندازه پنجره تعبیه‌شده MARK ناموفق بود.".into());
             }
