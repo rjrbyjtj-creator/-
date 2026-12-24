@@ -39,6 +39,13 @@ async function rewriteDirectory(directory) {
     if (item.name === "auth.js" && fullPath.endsWith(path.join("js", "auth.js"))) {
       content = content.replace(/const LOGIN_PAGE\s*=\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
     }
+    if (item.name === "auth.html") {
+      // The desktop launcher opens auth.html; its "home" action must return to the chat workspace.
+      content = content.replace(
+        /(<a\\b(?=[^>]*\\bclass=["'][^"']*\\bback-home-link\\b[^"']*["'])[^>]*\\bhref=["'])\\/(["'])/i,
+        "$1/ai/$2",
+      );
+    }
     if (item.name.endsWith(".html")) {
       // Register the bridge before deferred application scripts.
       content = injectDesktopScripts(content);
@@ -117,6 +124,20 @@ const authHelper = path.join(dist, "js", "auth.js");
 const authHelperText = await readFile(authHelper, "utf8");
 if (!authHelperText.includes('const LOGIN_PAGE = "/auth.html";')) {
   throw new Error("مسیر ورود محلی در js/auth.js اصلاح نشده است.");
+}
+const desktopAuthPage = await readFile(path.join(dist, "auth.html"), "utf8");
+if (!desktopAuthPage.includes('id="replik-auth-codex-design"') ||
+    !desktopAuthPage.includes('id="panel-login"') ||
+    !desktopAuthPage.includes('id="panel-register" class="form-core panel-anim" hidden')) {
+  throw new Error("صفحه ورود با طراحی جدید REPLIK در بسته دسکتاپ کامل نیست.");
+}
+if (!/<a\\b(?=[^>]*\\bclass=["'][^"']*\\bback-home-link\\b)[^>]*\\bhref=["']\\/ai\\/["']/i.test(desktopAuthPage)) {
+  throw new Error("پیوند بازگشت از صفحه ورود باید به فضای گفت‌وگوی دسکتاپ برگردد.");
+}
+for (const requiredScript of ["/orbit-bridge.js", "/desktop-updater.js", "/mark-embedded.js"]) {
+  if (!desktopAuthPage.includes(requiredScript)) {
+    throw new Error("The desktop login page is missing runtime integration: " + requiredScript);
+  }
 }
 try { await readFile(path.join(dist, "auth.html"), "utf8"); } catch {
   throw new Error("صفحه auth.html در مخزن رابط کاربری پیدا نشد؛ بسته دسکتاپ ساخته نشد.");
