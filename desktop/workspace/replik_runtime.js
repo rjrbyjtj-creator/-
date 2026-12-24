@@ -1059,7 +1059,7 @@
           if (replikConversationId) persistLastConversation(replikConversationId);
         } catch (error) {
           console.warn('ORBIT Gemini Live turn save failed:', error);
-          showToast(error.message || 'ذخیره مکالمه زنده ناموفق بود.');
+          setOrbitInlineStatus('ذخیره مکالمه صوتی انجام نشد', 'error');
         } finally {
           orbitLiveSaving = false;
         }
@@ -1493,6 +1493,14 @@
         if (orbitLiveCallActive && orbitLiveSetupReady) startOrbitLiveScreenFrames();
       }
 
+      function setOrbitInlineStatus(message, state = 'error') {
+        const status = el('skydiveStatusText');
+        const hud = el('skydiveHud');
+        if (status) { status.textContent = message; status.title = message; }
+        if (hud) hud.hidden = false;
+        window.REPLIK_ORBIT_LIVE_STATUS?.(message, state);
+      }
+
       async function toggleORBIT(force) {
         const shouldEnable = typeof force === 'boolean' ? force : !state.skydiveActive;
         if (!shouldEnable) {
@@ -1509,7 +1517,7 @@
             }
             stopOrbitScreenPreview();
             if (window.REPLIK_ORBIT) await window.REPLIK_ORBIT.stopAll();
-          } catch (error) { showToast('توقف ORBIT ناموفق بود: ' + (error.message || error)); }
+          } catch (error) { setOrbitInlineStatus('توقف ORBIT ناموفق بود', 'error'); console.warn('ORBIT stop failed:', error); }
           state.skydiveActive = false;
           skydiveHud.hidden = true;
           skydiveBtn.classList.remove('active');
@@ -1522,9 +1530,10 @@
         const selection = await requestOrbitPermissionSelection();
         if (!selection) return;
         const permissions = selection.permissions;
+        const orbitWarnings = [];
         const api = window.REPLIK_ORBIT;
         if (!api) {
-          showToast('پل native دسکتاپ بارگذاری نشده است.');
+          setOrbitInlineStatus('پل دسکتاپ ORBIT در دسترس نیست', 'error');
           if (selection.screenPickerPromise) selection.screenPickerPromise.then(result => result?.stream?.getTracks().forEach(track => track.stop())).catch(() => {});
           return;
         }
@@ -1557,7 +1566,8 @@
               permissions.screen_preview = false;
               permissions.pointer_control = false;
               await applyOrbitPermission(api, 'screen_preview', false);
-              showToast(error?.name === 'NotAllowedError' ? 'اشتراک نمایشگر لغو شد؛ بقیه قابلیت‌های انتخاب‌شده فعال می‌مانند.' : ('اشتراک نمایشگر فعال نشد: ' + (error?.message || error)));
+              orbitWarnings.push(error?.name === 'NotAllowedError' ? 'اشتراک نمایشگر لغو شد' : 'اشتراک نمایشگر فعال نشد');
+              console.warn('ORBIT screen sharing was not enabled:', error);
               screenReady = false;
             }
           } else if (!permissions.screen_preview) {
@@ -1586,9 +1596,9 @@
           await applyOrbitPermission(api, 'pointer_control', pointerEnabled);
           if (permissions.pointer_control && !pointerEnabled) {
             permissions.pointer_control = false;
-            showToast(fullMonitorReady
-              ? 'کنترل موس در این نسخه فقط با یک نمایشگر و نسبت تصویر منطبق فعال می‌شود.'
-              : 'برای کنترل موس باید گزینه Entire screen / نمایشگر کامل را انتخاب کنی؛ انتخاب پنجره یا تب فقط برای دیدن صفحه در Gemini Live است.');
+            orbitWarnings.push(fullMonitorReady
+              ? 'کنترل موس به یک نمایشگر با نسبت تصویر منطبق نیاز دارد'
+              : 'برای کنترل موس باید نمایشگر کامل انتخاب شود');
           }
 
           if (!permissions.microphone_control) {
@@ -1599,7 +1609,8 @@
             } catch (error) {
               permissions.microphone_control = false;
               await applyOrbitPermission(api, 'microphone_control', false);
-              showToast('تماس زنده Gemini شروع نشد: ' + (error?.message || error));
+              orbitWarnings.push('اتصال صوتی Gemini برقرار نشد');
+              console.warn('ORBIT Gemini Live did not start:', error);
             }
           }
 
@@ -1614,17 +1625,18 @@
           if (status.pointer_control) granted.push('موس');
           if (status.app_control) granted.push('برنامه‌ها');
           if (status.browser_control) granted.push('Chrome');
-          el('skydiveStatusText').textContent = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
-          window.REPLIK_ORBIT_HUD?.(granted.length ? 'ORBIT فعال شد؛ مجوزهای انتخاب‌شده آماده‌اند.' : 'نشست ORBIT فعال شد؛ مجوزها خاموش هستند.');
-          showToast(granted.length ? 'ORBIT فعال شد و انتخاب‌ها ذخیره شدند.' : 'نشست ORBIT فعال شد؛ انتخاب مجوزها ذخیره شد.');
+          const summary = granted.length ? 'ORBIT فعال · ' + granted.join('، ') : 'ORBIT فعال است؛ هیچ مجوزی انتخاب نشد.';
+          el('skydiveStatusText').textContent = [summary, ...orbitWarnings].join(' · ');
+          window.REPLIK_ORBIT_HUD?.([summary, ...orbitWarnings].join(' · '));
         } catch (error) {
           try { await stopOrbitLiveCall(); stopOrbitScreenPreview(); await api.stopAll(); } catch (_) {}
           state.skydiveActive = false;
           skydiveBtn.classList.remove('active');
           mainArea.classList.remove('skydive-watching');
-          skydiveHud.hidden = true;
-          el('skydiveStatusText').textContent = 'Offline';
-          showToast('فعال‌سازی ORBIT ناموفق بود: ' + (error?.message || error));
+          skydiveHud.hidden = false;
+          setOrbitInlineStatus('فعال‌سازی ORBIT ناموفق بود', 'error');
+          el('skydiveStatusText').title = error?.message || String(error);
+          console.warn('ORBIT activation failed:', error);
         }
       }
 
@@ -2561,7 +2573,7 @@
       async function handleComposerPrimaryAction() {
         if (composerInput.value.trim() || state.attachments.length) {
           if (orbitLiveCallActive) {
-            showToast('ابتدا تماس صوتی را پایان بده.');
+            setOrbitInlineStatus('برای ارسال پیام، ابتدا تماس صوتی را پایان بده.', 'ready');
             return;
           }
           await sendMessage();
@@ -2574,7 +2586,7 @@
           return;
         }
         if (replikBusy) {
-          showToast('ابتدا صبر کن پاسخ فعلی کامل شود.');
+          setOrbitInlineStatus('ابتدا صبر کن پاسخ فعلی کامل شود.', 'ready');
           return;
         }
         const consent = state.settings.language === 'Persian'
@@ -2585,7 +2597,8 @@
         try {
           await startOrbitWakeListening();
         } catch (error) {
-          showToast('شروع تماس زنده Gemini ناموفق بود: ' + (error?.message || error));
+          setOrbitInlineStatus('شروع تماس صوتی Gemini ناموفق بود', 'error');
+          console.warn('ORBIT Gemini Live start failed:', error);
         } finally {
           sendBtn.disabled = false;
           syncComposerPrimaryAction();
