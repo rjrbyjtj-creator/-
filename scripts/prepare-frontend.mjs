@@ -61,8 +61,8 @@ async function rewriteDirectory(directory) {
       content = content.replace(/const LOGIN_PAGE\s*=\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
     }
     if (item.name.endsWith(".html")) {
-      if (/<\\/head>/i.test(content) && !content.includes('replik-button-motion')) {
-        content = content.replace(/<\\/head>/i, buttonMotionStyles + "</head>");
+      if (/<\/head>/i.test(content) && !content.includes('replik-button-motion')) {
+        content = content.replace(/<\/head>/i, buttonMotionStyles + "</head>");
       }
       // Register the bridge before deferred application scripts.
       content = injectDesktopScripts(content);
@@ -236,8 +236,8 @@ html.light #settingsModal .setting-row{background:#fff}
 if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-settings-claude-layout')) {
   windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, settingsLayoutStyles + "</head>");
 }
-if (/<\\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-button-motion')) {
-  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\\/head>/i, buttonMotionStyles + "</head>");
+if (/<\/head>/i.test(windowsWorkspaceContent) && !windowsWorkspaceContent.includes('replik-button-motion')) {
+  windowsWorkspaceContent = windowsWorkspaceContent.replace(/<\/head>/i, buttonMotionStyles + "</head>");
 }
 const modelDropdownThemeStyles = `<style id="replik-model-dropdown-theme-fix">
 #modelDropdown[hidden]{display:none!important}
