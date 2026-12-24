@@ -25,6 +25,12 @@ if ($bootstrapText -notmatch 'REPLIK_MARK_PORT' -or $bootstrapText -notmatch 'RE
 if ($bootstrapText -notmatch 'replik_mark_service\.py') {
     throw "The bootstrap does not launch the REPLIK-native MARK service."
 }
+if ($bootstrapText -notmatch 'Copy-Item[^\r\n]*-Force' -or $bootstrapText -notmatch 'isUserPlugin') {
+    throw "The bootstrap does not synchronize upstream code while preserving user-installed plugins."
+}
+if ($bootstrapText -notmatch 'api_keys\.json' -or $bootstrapText -notmatch 'long_term\.json') {
+    throw "The bootstrap does not protect the local API key and long-term memory."
+}
 if ($bootstrapText -match 'Start-Process[^\r\n]*main\.py') {
     throw "The bootstrap must not launch the original standalone MARK GUI."
 }

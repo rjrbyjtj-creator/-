@@ -26,6 +26,8 @@ test("MARK is integrated as a backend with a REPLIK-native interface, not the or
   assert.match(ui, /data-mark-page="plugins"/);
   assert.match(ui, /data-action="install-wake"/);
   assert.match(ui, /data-permission-toggle/);
+  assert.match(ui, /savedWorkspaceState/);
+  assert.match(ui, /composer\.hidden = savedWorkspaceState\.composerHidden/);
 });
 
 test("Gemini setup is validated locally and no credential is committed or emitted in API output", async () => {

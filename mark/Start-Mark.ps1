@@ -94,8 +94,9 @@ try {
         }
     }
 
-    # Seed or update only missing upstream files. Existing user settings,
-    # memories, installed plugins and local edits are never overwritten.
+    # Synchronize the pinned upstream source on upgrades while preserving
+    # writable user data and user-installed plugins. This also prevents an old
+    # extracted source snapshot from surviving a REPLIK update forever.
     Get-ChildItem -LiteralPath $SourceDir -File -Recurse -Force |
         Where-Object {
             $_.FullName -notmatch "[\\/](\.git|__pycache__)[\\/]" -and
@@ -105,10 +106,18 @@ try {
         ForEach-Object {
             $relative = $_.FullName.Substring($SourceDir.Length).TrimStart('\','/')
             $destination = Join-Path $TargetDir $relative
-            if (-not (Test-Path -LiteralPath $destination)) {
-                $parent = Split-Path -Parent $destination
-                New-Item -ItemType Directory -Force -Path $parent | Out-Null
-                Copy-Item -LiteralPath $_.FullName -Destination $destination
+            $parent = Split-Path -Parent $destination
+            New-Item -ItemType Directory -Force -Path $parent | Out-Null
+
+            $isUserData = ($relative -ieq "config/api_keys.json") -or
+                          ($relative -ieq "memory/long_term.json")
+            $isUserPlugin = $relative -match "^[\\/]?plugins[\\/]"
+            if ($isUserData -or $isUserPlugin) {
+                if (-not (Test-Path -LiteralPath $destination)) {
+                    Copy-Item -LiteralPath $_.FullName -Destination $destination
+                }
+            } else {
+                Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
             }
         }
 

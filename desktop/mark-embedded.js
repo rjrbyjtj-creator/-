@@ -22,6 +22,7 @@
   let voiceState = "stopped";
   let muted = false;
   let page = "overview";
+  let savedWorkspaceState = null;
   let permissions = {};
   let settings = {};
   let providers = [];
@@ -617,6 +618,15 @@
   function openPage(next) {
     page = next;
     if (!ensureDom()) return;
+    if (root.hidden && !savedWorkspaceState) {
+      const areas = Array.from(center.querySelectorAll("#emptyHero,#chatThread,#subviewPanel"));
+      const composer = $("composerDock");
+      savedWorkspaceState = {
+        areas: areas.map(element => ({ element, hidden: element.hidden })),
+        composerHidden: composer ? composer.hidden : null,
+        isEmptyChat: main.classList.contains("is-empty-chat")
+      };
+    }
     root.hidden = false;
     center.querySelectorAll("#emptyHero,#chatThread,#subviewPanel").forEach(el => { el.hidden = true; });
     $("composerDock") && ($("composerDock").hidden = true);
@@ -630,6 +640,17 @@
   function hidePage() {
     if (!root) return;
     root.hidden = true;
+    if (savedWorkspaceState) {
+      for (const saved of savedWorkspaceState.areas) {
+        if (saved.element?.isConnected) saved.element.hidden = saved.hidden;
+      }
+      const composer = $("composerDock");
+      if (composer && savedWorkspaceState.composerHidden !== null) {
+        composer.hidden = savedWorkspaceState.composerHidden;
+      }
+      main?.classList.toggle("is-empty-chat", savedWorkspaceState.isEmptyChat);
+      savedWorkspaceState = null;
+    }
     closeEvents();
   }
 
