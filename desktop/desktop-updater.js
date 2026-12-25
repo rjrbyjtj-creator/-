@@ -26,12 +26,13 @@
   }
 
   function autoCheckEnabled() {
-    try {
-      const prefs = JSON.parse(localStorage.getItem("replik_workspace_prefs_v2") || "{}");
-      return prefs?.settings?.autoUpdate !== false;
-    } catch {
-      return true;
+    for (const key of ["codex_workspace_prefs_v1", "replik_workspace_prefs_v2"]) {
+      try {
+        const prefs = JSON.parse(localStorage.getItem(key) || "{}");
+        if (prefs?.settings?.autoUpdate === false) return false;
+      } catch {}
     }
+    return true;
   }
 
   async function getVersion() {
