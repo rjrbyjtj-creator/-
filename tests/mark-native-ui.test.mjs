@@ -119,8 +119,11 @@ test("packaging and the native Tauri bridge expose one MARK service only", async
   const injector = await read("scripts/desktop-script-injection.mjs");
   const frontendPrep = await read("scripts/prepare-frontend.mjs");
   assert.match(frontendPrep, /nativeMarkMountPoints/);
+  assert.match(frontendPrep, /codex_workspace_settings \\(2\\)\\.html/);
+  assert.match(frontendPrep, /const MADAR_BACKEND/);
+  assert.doesNotMatch(frontendPrep, /runtimeScriptPath/);
   assert.match(frontendPrep, /floating ORBIT HUD/);
-  assert.equal(pkg.version, "0.4.9");
+  assert.equal(pkg.version, "0.5.0");
   assert.match(pkg.scripts.build, /prepare:mark/);
   assert.doesNotMatch(pkg.scripts.build, /prepare:engines/);
   assert.deepEqual(tauri.bundle.resources, { "../mark-package/": "mark/" });

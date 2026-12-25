@@ -2,6 +2,14 @@
 
 نسخه ویندوزی با Tauri 2 ساخته می‌شود. رابط کاربری از مخزن `rjrbyjtj-creator/Madar-F` در زمان ساخت دریافت و داخل برنامه بسته‌بندی می‌شود؛ بنابراین در زمان اجرا برای نمایش صفحات به GitHub Pages وابسته نیست.
 
+
+## Desktop 0.5.0 — new REPLIK workspace
+
+- The Windows application now packages the exact workspace page from `Madar-F/ai/codex_workspace_settings (2).html` as its main `/ai/index.html` entry point.
+- The old desktop-specific workspace renderer is no longer used by the build. The page's existing authenticated REPLIK backend integration handles sign-in, chat, conversations, and model catalog requests.
+- Native Tauri integration remains enabled through the ORBIT bridge, the MARK embedded workspace, and the signed desktop updater.
+- The login flow opens the packaged desktop workspace after successful authentication. The website's own route is not changed.
+
 ## ساخت محلی در ویندوز
 
 1. این مخزن را clone کنید.
