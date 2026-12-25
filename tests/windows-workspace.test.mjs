@@ -63,7 +63,7 @@ test("native MARK and ORBIT remain wired to the new page without the old workspa
   const injector = await readFile(injectorPath, "utf8");
   const prepare = await readFile(preparePath, "utf8");
   assert.match(mark, /querySelector\("\.center-stage"\)/);
-  assert.match(mark, /getElementById\("mainArea"\)/);
+  assert.match(mark, /main = \$\("mainArea"\)/);
   assert.match(mark, /querySelector\("\.nav-list"\)/);
   assert.match(bridge, /markStart/);
   assert.match(bridge, /markStatus/);
