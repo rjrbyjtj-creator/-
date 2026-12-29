@@ -1235,6 +1235,16 @@
         return showOrbitGeminiSetupDialog(true);
       }
 
+      function primeOrbitLiveAudioOutputFromGesture() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) throw new Error('خروجی صوتی در این محیط پشتیبانی نمی‌شود.');
+        if (!orbitLiveOutputContext || orbitLiveOutputContext.state === 'closed') {
+          orbitLiveOutputContext = new AudioContextClass({ sampleRate: 24000 });
+        }
+        // Call resume synchronously in the ORBIT button's click task, before network or dialog awaits.
+        return orbitLiveOutputContext.resume();
+      }
+
       async function startOrbitWakeListening() {
         if (orbitLiveCallActive) return;
         if (orbitLivePhase === 'stopping') {
@@ -1265,9 +1275,11 @@
         syncComposerPrimaryAction();
         if (voiceStatus) voiceStatus.textContent = state.settings.language === 'Persian' ? 'در حال اتصال به Gemini Live' : 'Connecting to Gemini Live';
         try {
-          // Resume output directly from the user's click before network work starts.
-          orbitLiveOutputContext = new AudioContextClass({ sampleRate: 24000 });
-          await orbitLiveOutputContext.resume();
+          // The context is primed in the initial ORBIT click before any setup awaits.
+          if (!orbitLiveOutputContext || orbitLiveOutputContext.state === 'closed') {
+            orbitLiveOutputContext = new AudioContextClass({ sampleRate: 24000 });
+          }
+          if (orbitLiveOutputContext.state !== 'running') await orbitLiveOutputContext.resume();
           if (orbitLiveOutputContext.state !== 'running') throw new Error('خروجی صوتی آماده نشد؛ یک‌بار دیگر تماس را شروع کن.');
           await enableOrbitMicrophonePermission();
           if (!orbitLiveCallActive || generation !== orbitLiveGeneration) return;
@@ -1422,7 +1434,7 @@
       function requestOrbitPermissionSelection() {
         const saved = readOrbitPermissionPrefs() || {};
         const hasLiveScreenGrant = Boolean(orbitScreenStream && orbitScreenStream.active);
-        return Promise.resolve({
+        return {
           permissions: {
             microphone_control: true,
             screen_preview: hasLiveScreenGrant && saved.screen_preview === true,
@@ -1431,7 +1443,7 @@
             browser_control: saved.browser_control === true
           },
           screenPickerPromise: null
-        });
+        };
       }
 
       async function applyOrbitPermission(api, capability, enabled) {
@@ -1491,7 +1503,17 @@
         }
 
         if (state.skydiveActive || orbitLiveCallActive) return;
-        const selection = await requestOrbitPermissionSelection();
+        // Create/resume audio output immediately in the click gesture; the key dialog
+        // and native setup below can take time and must not lose autoplay permission.
+        let audioPrimePromise;
+        try {
+          audioPrimePromise = primeOrbitLiveAudioOutputFromGesture();
+          void audioPrimePromise.catch(() => {});
+        } catch (error) {
+          setOrbitInlineStatus(error?.message || 'آماده‌سازی خروجی صدا ناموفق بود.', 'error');
+          return;
+        }
+        const selection = requestOrbitPermissionSelection();
         if (!selection) return;
         const permissions = selection.permissions;
         const orbitWarnings = [];
@@ -1503,9 +1525,15 @@
         }
 
         try {
-          if (!await ensureOrbitGeminiKey()) return;
+          if (!await ensureOrbitGeminiKey()) {
+            await stopOrbitLiveCall();
+            return;
+          }
+          await audioPrimePromise;
+          if (orbitLiveOutputContext?.state !== 'running') throw new Error('خروجی صوتی آماده نشد؛ دوباره ORBIT را روشن کن.');
         } catch (error) {
-          setOrbitInlineStatus(error?.message || 'کلید Gemini آماده نیست.', 'error');
+          await stopOrbitLiveCall();
+          setOrbitInlineStatus(error?.message || 'کلید Gemini یا خروجی صدا آماده نیست.', 'error');
           return;
         }
 
