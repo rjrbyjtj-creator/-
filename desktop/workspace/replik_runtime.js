@@ -1308,7 +1308,7 @@
                 model: 'models/' + tokenData.model,
                 generationConfig: {
                   responseModalities: ['AUDIO'],
-                  speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Fola' } } }
+                  speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Algieba' } } }
                 },
                 inputAudioTranscription: {},
                 outputAudioTranscription: {}
