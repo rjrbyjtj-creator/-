@@ -1247,10 +1247,14 @@
       window.addEventListener('pagehide', shutdownOrbitPageResources, { once: true });
 
 
-      function showOrbitGeminiSetupDialog(required = true) {
-        return new Promise((resolve) => {
-          const existing = document.getElementById('orbitGeminiSetupOverlay');
-          if (existing) { existing.querySelector('#orbitGeminiApiKeyInput')?.focus(); return; }
+      let orbitGeminiSetupPromise = null;
+      function showOrbitGeminiSetupDialog() {
+        if (orbitGeminiSetupPromise) {
+          document.getElementById('orbitGeminiApiKeyInput')?.focus();
+          return orbitGeminiSetupPromise;
+        }
+        orbitGeminiSetupPromise = new Promise((resolve) => {
+          document.getElementById('orbitGeminiSetupOverlay')?.remove();
           const isFa = state.settings.language === 'Persian';
           const overlay = document.createElement('div');
           overlay.id = 'orbitGeminiSetupOverlay';
@@ -1305,6 +1309,7 @@
             completed = true;
             input.value = '';
             overlay.remove();
+            orbitGeminiSetupPromise = null;
             resolve(value);
           };
           overlay.querySelector('#orbitGeminiSetupCancel').addEventListener('click', () => finish(false));
@@ -1337,6 +1342,7 @@
           overlay.addEventListener('click', (event) => { if (event.target === overlay) finish(false); });
           input.focus();
         });
+        return orbitGeminiSetupPromise;
       }
 
       async function ensureOrbitGeminiKey() {
@@ -1390,7 +1396,7 @@
           orbitLiveUsesLocalApiKey = true;
           if (!orbitLiveCallActive || generation !== orbitLiveGeneration) return;
           orbitLiveSessionId = null;
-          const socketUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(tokenData.token);
+          const socketUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(tokenData.token);
           const socket = new WebSocket(socketUrl);
           orbitLiveSocket = socket;
           const connectTimer = setTimeout(() => {
@@ -3749,7 +3755,7 @@
           }
         };
         if (orbitGeminiKeyButton) orbitGeminiKeyButton.addEventListener('click', async () => {
-          await showOrbitGeminiSetupDialog(false);
+          await showOrbitGeminiSetupDialog();
           void refreshOrbitGeminiKeyStatus();
         });
         if (orbitGeminiRemoveKeyButton) orbitGeminiRemoveKeyButton.addEventListener('click', async () => {
