@@ -78,15 +78,18 @@ test("Windows desktop build preserves the submitted visual source and packages i
   assert.ok(prepare.includes('path.join(dist, "ai", "index.html")'));
   assert.ok(prepare.includes('path.join(dist, "desktop", "workspace")'));
 });
-test("ORBIT voice uses the authenticated Gemini Live websocket instead of chunked transcription", async () => {
+test("ORBIT voice uses a locally stored Gemini key and a constrained Live websocket", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
   for (const marker of [
     "window.REPLIK_ORBIT", "await api.getStatus()", "await api.startSession()",
     "navigator.mediaDevices?.getUserMedia", "BidiGenerateContentConstrained",
     "inputAudioTranscription", "outputAudioTranscription", "audio/pcm;rate=16000",
-    "google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained",
-    "/ai/voice/token", "/ai/voice/turn", "Auth.headers()"
+    "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
+    "createGeminiLiveToken()", "ensureOrbitGeminiKey()", "Windows Credential Manager"
   ]) assert.ok(runtime.includes(marker), "runtime should include " + marker);
+  assert.ok(!runtime.includes("/ai/voice/token"));
+  assert.ok(!runtime.includes("/ai/voice/session/heartbeat"));
+  assert.ok(!runtime.includes("/ai/voice/session/close"));
   assert.ok(!runtime.includes("/ai/transcribe"));
   assert.ok(!runtime.includes("new MediaRecorder(orbitWakeStream"));
   new vm.Script(runtime, { filename: "replik_runtime.js" });
@@ -363,7 +366,7 @@ test("REPLIK desktop metadata and CI keeps pull-request installers disabled", as
   assert.ok(tauri.includes('"version": "0.4.9"'));
   assert.ok(!workflow.includes("build-preview:"));
   assert.ok(!workflow.includes("replik-desktop-windows-preview"));
-  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || startsWith(github.ref, 'refs/tags/v')"));
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || github.ref == 'refs/heads/feat/orbit-simple-first-run' || startsWith(github.ref, 'refs/tags/v')"));
 });
 
 test("custom model settings can run an authenticated backend connection check", async () => {
@@ -440,5 +443,5 @@ test("pull request validation never builds preview installers", async () => {
   assert.ok(!workflow.includes("build-preview:"));
   assert.ok(!workflow.includes("Build unsigned Windows preview installers"));
   assert.ok(!workflow.includes("replik-desktop-windows-preview"));
-  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || startsWith(github.ref, 'refs/tags/v')"));
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || github.ref == 'refs/heads/feat/orbit-simple-first-run' || startsWith(github.ref, 'refs/tags/v')"));
 });
