@@ -509,7 +509,6 @@ fn orbit_gemini_create_live_token() -> Result<OrbitGeminiLiveToken, String> {
                             "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": "Fola" } }
                         }
                     },
-                    "historyConfig": { "initialHistoryInClientContent": true },
                     "inputAudioTranscription": {},
                     "outputAudioTranscription": {}
                 }
