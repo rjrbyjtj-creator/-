@@ -497,9 +497,22 @@ fn orbit_gemini_create_live_token() -> Result<OrbitGeminiLiveToken, String> {
             .map_err(|_| "ابتدا کلید شخصی Gemini را در تنظیمات ORBIT ثبت کن.".to_string())?;
 
         // The permanent API key stays in native code; only a one-use token enters WebView.
-        let response = ureq::post("https://generativelanguage.googleapis.com/v1alpha/auth_tokens")
+        let response = ureq::post("https://generativelanguage.googleapis.com/v1beta/auth_tokens")
             .set("x-goog-api-key", &api_key)
-            .send_json(serde_json::json!({ "uses": 1 }))
+            .send_json(serde_json::json!({
+                "uses": 1,
+                "bidiGenerateContentSetup": {
+                    "model": "models/gemini-live-1",
+                    "generationConfig": {
+                        "responseModalities": ["AUDIO"],
+                        "speechConfig": {
+                            "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": "Fola" } }
+                        }
+                    },
+                    "inputAudioTranscription": {},
+                    "outputAudioTranscription": {}
+                }
+            }))
             .map_err(|error| match error {
                 ureq::Error::Status(401, _) => "کلید Gemini رد شد؛ آن را در تنظیمات بررسی و دوباره ذخیره کن.".to_string(),
                 ureq::Error::Status(403, _) => "این کلید اجازه استفاده از Gemini Live را ندارد.".to_string(),
@@ -513,7 +526,7 @@ fn orbit_gemini_create_live_token() -> Result<OrbitGeminiLiveToken, String> {
             .ok_or_else(|| "Google توکن موقت معتبر برنگرداند.".to_string())?
             .to_string();
 
-        return Ok(OrbitGeminiLiveToken { token, model: "gemini-3.8-live".to_string() });
+        return Ok(OrbitGeminiLiveToken { token, model: "gemini-live-1".to_string() });
     }
     #[cfg(not(target_os = "windows"))]
     { Err("اتصال Gemini Live شخصی ORBIT فقط در نسخه Windows پشتیبانی می‌شود.".to_string()) }
