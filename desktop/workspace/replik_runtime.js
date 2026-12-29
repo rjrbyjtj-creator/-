@@ -1120,18 +1120,6 @@
           try { window.speechSynthesis.cancel(); } catch (_) {}
         }
 
-        if (sessionId && typeof API_BASE_URL !== 'undefined' && typeof Auth !== 'undefined' && Auth.get()) {
-          try {
-            const closeHeaders = { 'Content-Type': 'application/json', ...Auth.headers() };
-            void fetch(API_BASE_URL + '/ai/voice/session/close', {
-              method: 'POST',
-              headers: closeHeaders,
-              body: JSON.stringify({ sessionId }),
-              keepalive: true
-            }).catch(() => {});
-          } catch (_) {}
-        }
-
         // Do not await this during pagehide. Rust owns the final guaranteed cleanup.
         try {
           const stopPromise = window.REPLIK_ORBIT?.stopAll();
@@ -1265,7 +1253,6 @@
         orbitLiveUserTranscript = '';
         orbitLiveModelTranscript = '';
         orbitLiveSuppressOutput = false;
-        orbitLiveHeartbeatFailures = 0;
         stopOrbitLiveAudioFlush();
         orbitLiveDroppedAudioFrames = 0;
         orbitLiveGeneration += 1;
