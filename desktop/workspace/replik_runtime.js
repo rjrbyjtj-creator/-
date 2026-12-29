@@ -611,6 +611,7 @@
       let orbitLiveCallActive = false;
       let orbitLiveSocket = null;
       let orbitLiveSessionId = null;
+      let orbitLiveUsesLocalApiKey = false;
       let orbitLiveSetupReady = false;
       let orbitLiveInputContext = null;
       let orbitLiveMicStream = null;
@@ -1016,6 +1017,7 @@
         orbitLiveScreenTimer = null;
       }
       async function orbitLiveHeartbeat() {
+        if (orbitLiveUsesLocalApiKey) return orbitLiveCallActive;
         const sessionId = orbitLiveSessionId;
         const generation = orbitLiveGeneration;
         if (!sessionId || !orbitLiveCallActive || orbitLiveHeartbeatInFlight) return false;
@@ -1110,6 +1112,7 @@
       }
       async function stopOrbitLiveCall() {
         const sessionId = orbitLiveSessionId;
+        const usedLocalApiKey = orbitLiveUsesLocalApiKey;
         const socket = orbitLiveSocket;
         const wasActive = orbitLiveCallActive || orbitLivePhase !== 'idle';
         orbitLiveCallActive = false;
@@ -1138,7 +1141,7 @@
         orbitLiveClearPlayback();
         if (orbitLiveOutputContext) { orbitLiveOutputContext.close().catch(() => {}); orbitLiveOutputContext = null; }
         await disableOrbitMicrophonePermission();
-        if (sessionId && typeof API_BASE_URL !== 'undefined' && typeof Auth !== 'undefined' && Auth.get()) {
+        if (!usedLocalApiKey && sessionId && typeof API_BASE_URL !== 'undefined' && typeof Auth !== 'undefined' && Auth.get()) {
           try {
             await fetch(API_BASE_URL + '/ai/voice/session/close', {
               method: 'POST', headers: { 'Content-Type': 'application/json', ...Auth.headers() },
@@ -1151,6 +1154,7 @@
         if (sendBtn) sendBtn.title = 'Start Gemini Live call';
         syncComposerPrimaryAction();
         state.micListening = false;
+        orbitLiveUsesLocalApiKey = false;
         setOrbitLivePhase('idle');
         window.REPLIK_ORBIT_HUD?.('تماس زنده Gemini متوقف شد.');
       }
@@ -1242,13 +1246,113 @@
 
       window.addEventListener('pagehide', shutdownOrbitPageResources, { once: true });
 
+
+      function showOrbitGeminiSetupDialog(required = true) {
+        return new Promise((resolve) => {
+          const existing = document.getElementById('orbitGeminiSetupOverlay');
+          if (existing) { existing.querySelector('#orbitGeminiApiKeyInput')?.focus(); return; }
+          const isFa = state.settings.language === 'Persian';
+          const overlay = document.createElement('div');
+          overlay.id = 'orbitGeminiSetupOverlay';
+          overlay.innerHTML = `
+            <section class="orbit-key-dialog" role="dialog" aria-modal="true" aria-labelledby="orbitGeminiSetupTitle">
+              <div class="orbit-key-mark" aria-hidden="true">O</div>
+              <div class="orbit-key-eyebrow">${isFa ? 'راه‌اندازی اولیه ORBIT' : 'ORBIT · FIRST-TIME SETUP'}</div>
+              <h2 id="orbitGeminiSetupTitle">${isFa ? 'اتصال به Gemini' : 'Connect Gemini'}</h2>
+              <p>${isFa ? 'کلید شخصی Gemini را یک‌بار وارد کن. کلید فقط در Windows Credential Manager ذخیره می‌شود و برای هر اتصال، توکن موقت ساخته خواهد شد.' : 'Add your Gemini API key once. It is stored in Windows Credential Manager; ORBIT creates a short-lived token whenever it connects.'}</p>
+              <label for="orbitGeminiApiKeyInput">${isFa ? 'Gemini API Key' : 'Gemini API key'}</label>
+              <div class="orbit-key-input-wrap">
+                <input id="orbitGeminiApiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…" />
+                <button id="orbitGeminiRevealKey" type="button">${isFa ? 'نمایش' : 'Show'}</button>
+              </div>
+              <div id="orbitGeminiSetupError" role="alert" aria-live="polite"></div>
+              <div class="orbit-key-actions">
+                <button id="orbitGeminiSetupCancel" type="button">${isFa ? 'انصراف' : 'Cancel'}</button>
+                <button id="orbitGeminiSetupSave" type="button">${isFa ? 'ذخیره و فعال‌سازی' : 'Save & continue'}</button>
+              </div>
+              <div class="orbit-key-footnote">${isFa ? 'کلید به سرور REPLIK ارسال نمی‌شود و در localStorage هم نگهداری نمی‌شود.' : 'Your key is not sent to REPLIK servers or stored in localStorage.'}</div>
+            </section>`;
+          const style = document.createElement('style');
+          style.id = 'orbitGeminiSetupStyles';
+          style.textContent = `
+            #orbitGeminiSetupOverlay{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:24px;background:rgba(5,7,12,.74);backdrop-filter:blur(12px)}
+            .orbit-key-dialog{width:min(460px,100%);padding:30px;border:1px solid rgba(255,255,255,.13);border-radius:22px;background:linear-gradient(155deg,#20232d,#141720);color:#f7f8fc;box-shadow:0 28px 90px rgba(0,0,0,.48);font-family:inherit}
+            .orbit-key-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,#8b5cf6,#4263eb);font-size:21px;font-weight:800;margin-bottom:18px}
+            .orbit-key-eyebrow{font-size:10px;letter-spacing:.16em;color:#a5b4fc;font-weight:700}
+            .orbit-key-dialog h2{margin:8px 0 8px;font-size:25px;font-weight:700}
+            .orbit-key-dialog p{margin:0 0 22px;color:#aeb5c4;font-size:13px;line-height:1.9}
+            .orbit-key-dialog label{display:block;margin-bottom:8px;font-size:12px;color:#dbe1ee}
+            .orbit-key-input-wrap{display:flex;gap:8px;padding:7px;border:1px solid #42495b;border-radius:12px;background:#11151e}
+            .orbit-key-input-wrap:focus-within{border-color:#8b9df8;box-shadow:0 0 0 3px rgba(99,102,241,.14)}
+            #orbitGeminiApiKeyInput{min-width:0;flex:1;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:13px;padding:7px}
+            #orbitGeminiRevealKey{border:0;border-radius:8px;background:#292f40;color:#dce2f5;padding:0 12px;cursor:pointer}
+            #orbitGeminiSetupError{min-height:22px;margin-top:8px;color:#fca5a5;font-size:12px}
+            .orbit-key-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:8px}
+            .orbit-key-actions button{border:1px solid #434b60;border-radius:10px;padding:10px 15px;background:#262c3a;color:#e5e7eb;cursor:pointer}
+            #orbitGeminiSetupSave{border-color:#6476ed;background:#5267df;color:white;font-weight:700}
+            .orbit-key-actions button:disabled{opacity:.55;cursor:wait}
+            .orbit-key-footnote{margin-top:18px;color:#858fa2;font-size:10px;line-height:1.8}
+            @media(prefers-reduced-motion:no-preference){.orbit-key-dialog{animation:orbitKeyEnter .22s ease-out}@keyframes orbitKeyEnter{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}}
+          `;
+          if (!document.getElementById(style.id)) document.head.appendChild(style);
+          document.body.appendChild(overlay);
+          const input = overlay.querySelector('#orbitGeminiApiKeyInput');
+          const saveButton = overlay.querySelector('#orbitGeminiSetupSave');
+          const errorNode = overlay.querySelector('#orbitGeminiSetupError');
+          let completed = false;
+          const finish = (value) => {
+            if (completed) return;
+            completed = true;
+            input.value = '';
+            overlay.remove();
+            resolve(value);
+          };
+          overlay.querySelector('#orbitGeminiSetupCancel').addEventListener('click', () => finish(false));
+          overlay.querySelector('#orbitGeminiRevealKey').addEventListener('click', (event) => {
+            input.type = input.type === 'password' ? 'text' : 'password';
+            event.currentTarget.textContent = input.type === 'password' ? (isFa ? 'نمایش' : 'Show') : (isFa ? 'پنهان' : 'Hide');
+            input.focus();
+          });
+          saveButton.addEventListener('click', async () => {
+            const key = input.value.trim();
+            if (key.length < 20 || key.length > 256 || /\s/.test(key)) {
+              errorNode.textContent = isFa ? 'کلید واردشده معتبر نیست.' : 'Enter a valid Gemini API key.';
+              input.focus();
+              return;
+            }
+            saveButton.disabled = true;
+            saveButton.textContent = isFa ? 'در حال ذخیره…' : 'Saving…';
+            try {
+              await window.REPLIK_ORBIT.saveGeminiApiKey(key);
+              input.value = '';
+              finish(true);
+              showToast(isFa ? 'کلید Gemini در حافظه امن ویندوز ذخیره شد.' : 'Gemini key saved securely in Windows.');
+            } catch (error) {
+              errorNode.textContent = error?.message || (isFa ? 'ذخیره کلید ناموفق بود.' : 'Could not save the key.');
+              saveButton.disabled = false;
+              saveButton.textContent = isFa ? 'ذخیره و فعال‌سازی' : 'Save & continue';
+            }
+          });
+          input.addEventListener('keydown', (event) => { if (event.key === 'Enter') saveButton.click(); });
+          overlay.addEventListener('click', (event) => { if (event.target === overlay) finish(false); });
+          input.focus();
+        });
+      }
+
+      async function ensureOrbitGeminiKey() {
+        const api = window.REPLIK_ORBIT;
+        if (!api?.hasGeminiApiKey) throw new Error('قابلیت کلید شخصی ORBIT فقط در نسخه دسکتاپ در دسترس است.');
+        if (await api.hasGeminiApiKey()) return true;
+        return showOrbitGeminiSetupDialog(true);
+      }
+
       async function startOrbitWakeListening() {
         if (orbitLiveCallActive) return;
         if (orbitLivePhase === 'stopping') {
           throw new Error('تماس قبلی هنوز در حال آزادسازی منابع است؛ پس از پایان توقف دوباره تلاش کن.');
         }
-        if (typeof API_BASE_URL === 'undefined' || typeof Auth === 'undefined' || !Auth.get()) {
-          throw new Error('ابتدا وارد حساب REPLIK شو تا تماس زنده Gemini فعال شود.');
+        if (!window.REPLIK_ORBIT?.createGeminiLiveToken) {
+          throw new Error('پل امن Gemini در نسخه دسکتاپ در دسترس نیست.');
         }
         if (!window.WebSocket || !navigator.mediaDevices?.getUserMedia) throw new Error('تماس صوتی زنده در این نسخه دسکتاپ پشتیبانی نمی‌شود.');
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -1280,25 +1384,12 @@
           await enableOrbitMicrophonePermission();
           if (!orbitLiveCallActive || generation !== orbitLiveGeneration) return;
           setOrbitLivePhase('connecting');
-          const tokenController = new AbortController();
-          const tokenTimeout = setTimeout(() => tokenController.abort(), 15000);
-          let tokenResponse;
-          try {
-            tokenResponse = await fetch(API_BASE_URL + '/ai/voice/token', {
-              method: 'POST', headers: { 'Content-Type': 'application/json', ...Auth.headers() },
-              body: JSON.stringify({ persona: 'buddy', voiceName: 'Algieba' }),
-              signal: tokenController.signal, cache: 'no-store'
-            });
-          } finally { clearTimeout(tokenTimeout); }
-          const tokenData = await tokenResponse.json().catch(() => ({}));
-          if (!tokenResponse.ok || !tokenData.success || !tokenData.token || !tokenData.sessionId || !tokenData.model) {
-            throw new Error(tokenData.message || 'گرفتن مجوز تماس زنده Gemini ناموفق بود.');
-          }
-          if (!orbitLiveCallActive || generation !== orbitLiveGeneration) {
-            await closeLiveSessionById(tokenData.sessionId);
-            return;
-          }
-          orbitLiveSessionId = tokenData.sessionId;
+          if (!await ensureOrbitGeminiKey()) throw new Error('راه‌اندازی Gemini لغو شد.');
+          const tokenData = await window.REPLIK_ORBIT.createGeminiLiveToken();
+          if (!tokenData?.token || !tokenData?.model) throw new Error('توکن موقت Gemini Live دریافت نشد.');
+          orbitLiveUsesLocalApiKey = true;
+          if (!orbitLiveCallActive || generation !== orbitLiveGeneration) return;
+          orbitLiveSessionId = null;
           const socketUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(tokenData.token);
           const socket = new WebSocket(socketUrl);
           orbitLiveSocket = socket;
@@ -1350,14 +1441,16 @@
                 }
                 await startOrbitLiveMicrophone(generation);
                 if (!orbitLiveCallActive || orbitLiveSocket !== socket) return;
-                if (!await orbitLiveHeartbeat()) {
-                  if (!orbitLiveCallActive || generation !== orbitLiveGeneration || orbitLiveSocket !== socket) return;
-                  throw new Error('ثبت اتصال تماس زنده ناموفق بود؛ دوباره تلاش کن.');
-                }
-                // Persist the user's microphone choice, not the current in-memory grant.
+                // Local-key sessions do not depend on REPLIK voice-token or heartbeat APIs.
                 saveOrbitPermissionPrefs({ microphone_control: true });
-                if (orbitLiveHeartbeatTimer) clearInterval(orbitLiveHeartbeatTimer);
-                orbitLiveHeartbeatTimer = setInterval(() => { void orbitLiveHeartbeat(); }, 20000);
+                if (!orbitLiveUsesLocalApiKey) {
+                  if (!await orbitLiveHeartbeat()) {
+                    if (!orbitLiveCallActive || generation !== orbitLiveGeneration || orbitLiveSocket !== socket) return;
+                    throw new Error('ثبت اتصال تماس زنده ناموفق بود؛ دوباره تلاش کن.');
+                  }
+                  if (orbitLiveHeartbeatTimer) clearInterval(orbitLiveHeartbeatTimer);
+                  orbitLiveHeartbeatTimer = setInterval(() => { void orbitLiveHeartbeat(); }, 20000);
+                }
                 startOrbitLiveScreenFrames();
                 setOrbitLivePhase('ready');
                 if (voiceButton) voiceButton.textContent = state.settings.language === 'Persian' ? 'پایان تماس زنده Gemini' : 'End Gemini Live voice';
@@ -1540,6 +1633,13 @@
           return;
         }
 
+        try {
+          if (!await ensureOrbitGeminiKey()) return;
+        } catch (error) {
+          setOrbitInlineStatus(error?.message || 'کلید Gemini آماده نیست.', 'error');
+          return;
+        }
+
         skydiveHud.hidden = false;
         if (el('skydiveUsagePill')) el('skydiveUsagePill').hidden = false;
         el('skydiveStatusText').textContent = 'در حال دریافت مجوزها…';
@@ -1603,17 +1703,13 @@
               : 'برای کنترل موس باید نمایشگر کامل انتخاب شود');
           }
 
-          if (!permissions.microphone_control) {
-            await stopOrbitLiveCall();
-          } else {
-            try {
-              await startOrbitWakeListening();
-            } catch (error) {
-              permissions.microphone_control = false;
-              await applyOrbitPermission(api, 'microphone_control', false);
-              orbitWarnings.push('اتصال صوتی Gemini برقرار نشد');
-              console.warn('ORBIT Gemini Live did not start:', error);
-            }
+          try {
+            if (!orbitLiveCallActive) await startOrbitWakeListening();
+          } catch (error) {
+            permissions.microphone_control = false;
+            await applyOrbitPermission(api, 'microphone_control', false);
+            orbitWarnings.push('اتصال صوتی Gemini برقرار نشد');
+            console.warn('ORBIT Gemini Live did not start:', error);
           }
 
           saveOrbitPermissionPrefs(permissions);
@@ -3033,6 +3129,17 @@
               <div><div class="setting-label">Voice replies</div><div class="setting-desc">Let ORBIT read its replies aloud while voice activation is running</div></div>
               <button class="toggle-switch ${s.voiceReplies ? 'on' : ''}" type="button" data-toggle="voiceReplies"><span class="toggle-knob"></span></button>
             </div>
+            <section class="orbit-settings-card">
+              <div>
+                <div class="setting-label">Gemini API key</div>
+                <div class="setting-desc">Saved only in Windows Credential Manager. The permanent key never enters the web UI or REPLIK server.</div>
+              </div>
+              <div class="orbit-settings-inline">
+                <span class="status-chip" id="orbitGeminiKeyStatus" role="status">Checking secure key storage…</span>
+                <button class="connector-btn" type="button" id="orbitGeminiKeyBtn">Set / change key</button>
+                <button class="connector-btn" type="button" id="orbitGeminiRemoveKeyBtn">Remove key</button>
+              </div>
+            </section>
             <section id="orbitVoicePanel" class="orbit-settings-card">
               <div>
                 <div class="setting-label">Gemini Live voice call</div>
@@ -3621,6 +3728,42 @@
             showToast('Theme: ' + name);
           });
         });
+
+        const orbitGeminiKeyStatus = el('orbitGeminiKeyStatus');
+        const orbitGeminiKeyButton = el('orbitGeminiKeyBtn');
+        const orbitGeminiRemoveKeyButton = el('orbitGeminiRemoveKeyBtn');
+        const refreshOrbitGeminiKeyStatus = async () => {
+          if (!orbitGeminiKeyStatus) return;
+          if (!window.REPLIK_ORBIT?.hasGeminiApiKey) {
+            orbitGeminiKeyStatus.textContent = 'Windows desktop only';
+            if (orbitGeminiKeyButton) orbitGeminiKeyButton.disabled = true;
+            if (orbitGeminiRemoveKeyButton) orbitGeminiRemoveKeyButton.disabled = true;
+            return;
+          }
+          try {
+            const hasKey = await window.REPLIK_ORBIT.hasGeminiApiKey();
+            orbitGeminiKeyStatus.textContent = hasKey ? 'Gemini key saved securely' : 'Gemini key not configured';
+            if (orbitGeminiRemoveKeyButton) orbitGeminiRemoveKeyButton.disabled = !hasKey;
+          } catch (_) {
+            orbitGeminiKeyStatus.textContent = 'Secure storage unavailable';
+          }
+        };
+        if (orbitGeminiKeyButton) orbitGeminiKeyButton.addEventListener('click', async () => {
+          await showOrbitGeminiSetupDialog(false);
+          void refreshOrbitGeminiKeyStatus();
+        });
+        if (orbitGeminiRemoveKeyButton) orbitGeminiRemoveKeyButton.addEventListener('click', async () => {
+          if (!window.REPLIK_ORBIT?.deleteGeminiApiKey) return;
+          orbitGeminiRemoveKeyButton.disabled = true;
+          try {
+            await window.REPLIK_ORBIT.deleteGeminiApiKey();
+            showToast('Gemini API key removed from Windows Credential Manager.');
+          } catch (error) {
+            showToast(error?.message || 'Could not remove Gemini API key.');
+          }
+          void refreshOrbitGeminiKeyStatus();
+        });
+        void refreshOrbitGeminiKeyStatus();
 
         const mLang = el('modalLangSelect');
         if (mLang) mLang.addEventListener('change', () => {
