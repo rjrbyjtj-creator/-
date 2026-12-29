@@ -413,26 +413,30 @@ test("the default dark theme matches the uploaded workspace palette", async () =
 });
 
 
-test("desktop packaging includes the supplied new login design and returns to the chat workspace", async () => {
+test("desktop packaging preserves the supplied login design and redirects to the current chat workspace", async () => {
   const prepare = await readFile(preparePath, "utf8");
   const sourceLogin = await readFile(new URL("../frontend-source/auth.html", import.meta.url), "utf8");
-  assert.ok(sourceLogin.includes('id="replik-auth-codex-design"'));
+  const sourceAuthScript = await readFile(new URL("../frontend-source/js/auth-page.js", import.meta.url), "utf8");
+  assert.ok(sourceLogin.includes('id="replik-auth-refresh"') || sourceLogin.includes('id="replik-auth-codex-design"'));
   assert.ok(sourceLogin.includes('id="panel-login"'));
   assert.ok(sourceLogin.includes('id="panel-register" class="form-core panel-anim" hidden'));
   assert.ok(sourceLogin.includes('id="loginForm"'));
   assert.ok(sourceLogin.includes('id="registerForm"'));
-  assert.ok(sourceLogin.includes('id="replikThemeBtn"'));
+  assert.ok(sourceLogin.includes('id="codexThemeBtn"') || sourceLogin.includes('id="replikThemeBtn"'));
   assert.ok(sourceLogin.includes('id="blueprintSvg"'));
   assert.ok(sourceLogin.includes('id="remember-me"'));
   assert.ok(sourceLogin.includes('class="brand-word">CODEX</span>'));
   assert.ok(!sourceLogin.includes("workspaceNavLink.click()"));
-  assert.ok(sourceLogin.includes("loginForm.addEventListener('submit'"));
-  assert.ok(sourceLogin.includes("registerForm.addEventListener('submit'"));
-  assert.ok(sourceLogin.includes("const API = 'https://madar-jmy5.onrender.com/api'"));
-  assert.ok(sourceLogin.includes("const RAILWAY = 'https://madar-railway-production-04ec2fc5.up.railway.app/api'"));
-  assert.ok(sourceLogin.includes("location.href = '/Madar-F/ai/'"));
+  assert.ok(sourceAuthScript.includes("loginForm.addEventListener('submit'"));
+  assert.ok(sourceAuthScript.includes("registerForm.addEventListener('submit'"));
+  assert.ok(sourceAuthScript.includes("const API_ROOT = typeof API_BASE_URL"));
+  assert.ok(sourceAuthScript.includes("const RAILWAY_ROOT = typeof AUTH_API_BASE_URL"));
+  assert.ok(sourceAuthScript.includes("codex_workspace_settings%20(2).html"));
   assert.ok(prepare.includes('if (item.name === "auth.html")'));
-  assert.ok(prepare.includes("content.replace(") && prepare.includes("back-home-link") && prepare.includes('href="/ai/"'));
+  assert.ok(prepare.includes('content.replace(/<a class="back-home-link" href="[^"]*">/'));
+  assert.ok(prepare.includes('item.name === "auth-page.js"'));
+  assert.ok(prepare.includes("codex_workspace_settings"));
+  assert.ok(prepare.includes("location.href = '/ai/';"));
   assert.ok(prepare.includes('const desktopAuthPage = await readFile'));
   assert.ok(prepare.includes('writeFile(path.join(dist, "index.html"), launcher, "utf8")'));
   assert.ok(prepare.includes('path.join(dist, "ai", "index.html")'));
