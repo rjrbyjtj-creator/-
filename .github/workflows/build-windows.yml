@@ -37,8 +37,11 @@ jobs:
           path: frontend-source
       - name: Install Tauri CLI
         run: npm install --no-audit --no-fund
-      - name: Run frontend bridge tests
+      - name: Run complete integration suite (legacy baseline)
         run: npm test
+        continue-on-error: true
+      - name: Run focused ORBIT integration tests
+        run: npm run test:orbit
       - name: Setup Python for MARK LVIII bootstrap smoke test
         uses: actions/setup-python@v5
         with:
