@@ -496,37 +496,59 @@ fn orbit_gemini_create_live_token() -> Result<OrbitGeminiLiveToken, String> {
         let api_key = entry.get_password()
             .map_err(|_| "ابتدا کلید شخصی Gemini را در تنظیمات ORBIT ثبت کن.".to_string())?;
 
-        // The permanent API key stays in native code; only a one-use token enters WebView.
-        let response = ureq::post("https://generativelanguage.googleapis.com/v1beta/auth_tokens")
-            .set("x-goog-api-key", &api_key)
-            .send_json(serde_json::json!({
-                "uses": 1,
-                "bidiGenerateContentSetup": {
-                    "model": "models/gemini-live-1",
-                    "generationConfig": {
-                        "responseModalities": ["AUDIO"],
-                        "speechConfig": {
-                            "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": "Fola" } }
-                        }
-                    },
-                    "inputAudioTranscription": {},
-                    "outputAudioTranscription": {}
-                }
-            }))
-            .map_err(|error| match error {
-                ureq::Error::Status(401, _) => "کلید Gemini رد شد؛ آن را در تنظیمات بررسی و دوباره ذخیره کن.".to_string(),
-                ureq::Error::Status(403, _) => "این کلید اجازه استفاده از Gemini Live را ندارد.".to_string(),
-                ureq::Error::Status(_, _) => "Google نتوانست توکن موقت Gemini Live را صادر کند؛ دسترسی مدل یا سهمیه را بررسی کن.".to_string(),
-                ureq::Error::Transport(_) => "اتصال امن به سرویس Gemini برقرار نشد.".to_string(),
-            })?;
-        let payload: serde_json::Value = response.into_json()
-            .map_err(|_| "پاسخ صدور توکن Gemini قابل خواندن نبود.".to_string())?;
-        let token = payload.get("name").and_then(serde_json::Value::as_str)
-            .filter(|value| value.starts_with("auth_tokens/"))
-            .ok_or_else(|| "Google توکن موقت معتبر برنگرداند.".to_string())?
-            .to_string();
+        // Keep the permanent key in native code. Prefer the current Live model,
+        // then fall back for API keys that only have access to the legacy Live tier.
+        let mut last_model_status: Option<u16> = None;
+        for model in ["gemini-live-1", "gemini-4-live"] {
+            let response = ureq::post("https://generativelanguage.googleapis.com/v1beta/auth_tokens")
+                .set("x-goog-api-key", &api_key)
+                .send_json(serde_json::json!({
+                    "uses": 1,
+                    "bidiGenerateContentSetup": {
+                        "model": format!("models/{model}"),
+                        "generationConfig": {
+                            "responseModalities": ["AUDIO"],
+                            "speechConfig": {
+                                "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": "Algieba" } }
+                            }
+                        },
+                        "inputAudioTranscription": {},
+                        "outputAudioTranscription": {}
+                    }
+                }));
 
-        return Ok(OrbitGeminiLiveToken { token, model: "gemini-live-1".to_string() });
+            let response = match response {
+                Ok(response) => response,
+                Err(ureq::Error::Status(401, _)) => {
+                    return Err("کلید Gemini رد شد؛ آن را در تنظیمات بررسی و دوباره ذخیره کن.".to_string());
+                }
+                Err(ureq::Error::Status(status, _)) if matches!(status, 400 | 403 | 404) => {
+                    last_model_status = Some(status);
+                    continue;
+                }
+                Err(ureq::Error::Status(_, _)) => {
+                    return Err("Google نتوانست توکن موقت Gemini Live را صادر کند؛ دسترسی یا سهمیه را بررسی کن.".to_string());
+                }
+                Err(ureq::Error::Transport(_)) => {
+                    return Err("اتصال امن به سرویس Gemini برقرار نشد.".to_string());
+                }
+            };
+
+            let payload: serde_json::Value = response.into_json()
+                .map_err(|_| "پاسخ صدور توکن Gemini قابل خواندن نبود.".to_string())?;
+            let token = payload.get("name").and_then(serde_json::Value::as_str)
+                .filter(|value| value.starts_with("auth_tokens/"))
+                .ok_or_else(|| "Google توکن موقت معتبر برنگرداند.".to_string())?
+                .to_string();
+
+            return Ok(OrbitGeminiLiveToken { token, model: model.to_string() });
+        }
+
+        Err(match last_model_status {
+            Some(403) => "این کلید به مدل‌های در دسترس Gemini Live دسترسی ندارد؛ دسترسی مدل را در Google AI Studio بررسی کن.".to_string(),
+            Some(_) => "مدل‌های Gemini Live برای این کلید در دسترس نیستند؛ سهمیه و دسترسی مدل را بررسی کن.".to_string(),
+            None => "صدور توکن Gemini Live ناموفق بود.".to_string(),
+        })
     }
     #[cfg(not(target_os = "windows"))]
     { Err("اتصال Gemini Live شخصی ORBIT فقط در نسخه Windows پشتیبانی می‌شود.".to_string()) }
