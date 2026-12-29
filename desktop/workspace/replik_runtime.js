@@ -1298,7 +1298,6 @@
                   responseModalities: ['AUDIO'],
                   speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Fola' } } }
                 },
-                historyConfig: { initialHistoryInClientContent: true },
                 inputAudioTranscription: {},
                 outputAudioTranscription: {}
               }
@@ -1317,15 +1316,6 @@
                 if (orbitLiveConnectTimer === connectTimer) orbitLiveConnectTimer = null;
                 setOrbitLivePhase('starting_media');
                 orbitLiveSetupReady = true;
-                const prior = (state.messages || []).slice(-16).filter(item => item && item.text && ['user', 'assistant'].includes(item.role));
-                if (prior.length) {
-                  socket.send(JSON.stringify({
-                    clientContent: {
-                      turns: prior.map(item => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.text }] })),
-                      turnComplete: false
-                    }
-                  }));
-                }
                 await startOrbitLiveMicrophone(generation);
                 if (!orbitLiveCallActive || orbitLiveSocket !== socket) return;
                 saveOrbitPermissionPrefs({ microphone_control: true });
@@ -1427,9 +1417,8 @@
         }
       }
 
-      // The old first-run permission modal was removed. Starting ORBIT
-      // no longer opens a second full-screen panel. Capabilities remain
-      // disabled until the user enables them individually in REPLIK Settings.
+      // Restore only explicit user choices. The native screen picker must be
+      // shown again for each new screen-capture stream; mouse control follows it.
       function requestOrbitPermissionSelection() {
         const saved = readOrbitPermissionPrefs() || {};
         const hasLiveScreenGrant = Boolean(orbitScreenStream && orbitScreenStream.active);
@@ -2849,7 +2838,7 @@
           'Microphone active · waiting for “ORBIT”':'تماس زنده فعال است · آماده شنیدن',
           'While listening is on, short audio segments are sent to the authenticated transcription service to detect the wake word. The microphone stays active until you stop it or close the app. You can revoke access at any time with the stop button or Emergency stop.':'در تماس زنده، صدا از مسیر Gemini Live پردازش می‌شود و از تبدیل قطعه‌ای صدا به متن استفاده نمی‌شود. با روشن‌کردن اشتراک صفحه ORBIT، تصویر نمایشگر هم در همان تماس ارسال می‌شود. هر زمان می‌توانی تماس را متوقف کنی.',
           'ORBIT Desktop Control':'کنترل دسکتاپ ORBIT',
-          'Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.':'۱) نشست را شروع کن. ۲) مجوز موس را فعال کن. ۳) نمایشگر کامل را به اشتراک بگذار. همه مجوزها در آغاز خاموش هستند.',
+          'Saved app and browser permissions are restored when ORBIT starts. Screen sharing and mouse control require a fresh screen-picker grant.':'۱) نشست را شروع کن. ۲) مجوز موس را فعال کن. ۳) نمایشگر کامل را به اشتراک بگذار. همه مجوزها در آغاز خاموش هستند.',
           'Start session':'شروع نشست','Enable app launching':'فعال‌سازی اجرای برنامه‌ها',
           'Revoke app launching':'لغو مجوز اجرای برنامه‌ها',
           'Enable browser control':'فعال‌سازی کنترل مرورگر','Revoke browser control':'لغو مجوز کنترل مرورگر',
@@ -3026,15 +3015,14 @@
                 <div class="setting-desc">Start a direct, full-duplex Gemini Live conversation. ORBIT can also send the selected screen preview to the same live session.</div>
               </div>
               <div class="orbit-settings-inline">
-                <button class="connector-btn" type="button" id="orbitVoiceWakeBtn">Start Gemini Live voice</button>
-                <span class="status-chip" id="orbitVoiceStatus" role="status">Live voice is off</span>
+                <span class="status-chip" id="orbitVoiceStatus" role="status">Voice follows the main ORBIT switch</span>
               </div>
-              <div class="setting-desc">The microphone streams directly to Gemini Live; no chunked speech-to-text request is used. Start “Share full monitor” to include live screen frames in the same call. Stop the call or use Emergency stop to revoke microphone access.</div>
+              <div class="setting-desc">Turn ORBIT on from the main control to start the Gemini Live conversation; turn it off to stop the microphone and release its resources. Screen access remains a separate permission that you can enable here.</div>
             </section>
             <section class="orbit-settings-card">
               <div>
                 <div class="setting-label">ORBIT Desktop Control</div>
-                <div class="setting-desc">Start a session, then separately allow app launching, browser inspection and text entry, mouse control, or screen preview. All permissions start disabled.</div>
+                <div class="setting-desc">Saved app and browser permissions are restored when ORBIT starts. Screen sharing and mouse control require a fresh screen-picker grant.</div>
               </div>
               <div class="orbit-settings-inline">
                 <span id="orbitSessionStatus" class="status-chip" role="status">Checking desktop connection…</span>
@@ -3549,44 +3537,7 @@
           refreshOrbitStatus();
         }
 
-        const orbitVoiceWakeButton = el('orbitVoiceWakeBtn');
-        const orbitVoiceStatusLabel = el('orbitVoiceStatus');
-        const refreshOrbitVoiceControls = () => {
-          setOrbitLivePhase(orbitLivePhase, orbitLivePhaseDetail);
-        };
-        orbitVoiceWakeButton?.addEventListener('click', async () => {
-          orbitVoiceWakeButton.disabled = true;
-          try {
-            if (orbitWakeActive) {
-              await stopOrbitLiveCall();
-            } else {
-              if (typeof Auth === 'undefined' || !Auth?.headers || !Auth.get()) throw new Error('ابتدا وارد حساب REPLIK شو تا تماس زنده Gemini فعال شود.');
-              const consentMessage = state.settings.language === 'Persian'
-                ? 'اجازه می‌دهی میکروفون برای تماس زنده با Gemini فعال شود؟ صدای ورودی و تصویر صفحه‌ای که خودت به اشتراک می‌گذاری برای پاسخ زنده پردازش می‌شوند. هر زمان می‌توانی تماس را متوقف کنی.'
-                : 'Allow microphone access for a Gemini Live call? Audio and any screen you choose to share are streamed for live processing. You can stop the call at any time.';
-              if (!window.confirm(consentMessage)) return;
-              await startOrbitWakeListening();
-            }
-            saveOrbitPermissionPrefs({ microphone_control: !!orbitLiveCallActive });
-            el('orbitRefreshBtn')?.click();
-          } catch (error) {
-            saveOrbitPermissionPrefs({ microphone_control: false });
-            const reason = error?.name === 'NotAllowedError'
-              ? 'اجازه میکروفون رد شد. مجوز Microphone را در تنظیمات حریم خصوصی ویندوز و برنامه بررسی کن.'
-              : error?.name === 'NotFoundError'
-                ? 'هیچ میکروفونی در ویندوز پیدا نشد.'
-                : error?.name === 'NotReadableError'
-                  ? 'میکروفون مشغول برنامه دیگری است یا ویندوز دسترسی را مسدود کرده است.'
-                  : (error?.message || String(error));
-            setOrbitLivePhase('failed', reason);
-            if (orbitVoiceStatusLabel) orbitVoiceStatusLabel.textContent = reason;
-            window.REPLIK_ORBIT_HUD?.(reason);
-          } finally {
-            orbitVoiceWakeButton.disabled = false;
-            refreshOrbitVoiceControls();
-          }
-        });
-        refreshOrbitVoiceControls();
+        setOrbitLivePhase(orbitLivePhase, orbitLivePhaseDetail);
 
         // Bind dynamic controls inside modal
         settingsBody.querySelectorAll('[data-color-mode]').forEach((btn) => {
