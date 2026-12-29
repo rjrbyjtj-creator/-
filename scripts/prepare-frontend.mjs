@@ -39,8 +39,13 @@ async function rewriteDirectory(directory) {
       content = content.replace(/const LOGIN_PAGE\s*=\s*[\"'][^\"']*[\"'];/, 'const LOGIN_PAGE = "/auth.html";');
     }
     if (item.name === "auth.html") {
-      // The desktop launcher opens auth.html; its "home" action must return to the chat workspace.
-      content = content.replace('<a class="back-home-link" href="/">', '<a class="back-home-link" href="/ai/">');
+      // Preserve the supplied login design but keep desktop navigation inside the packaged chat.
+      content = content.replace(/<a class="back-home-link" href="[^"]*">/, '<a class="back-home-link" href="/ai/">');
+    }
+    if (item.name === "auth-page.js" && fullPath.endsWith(path.join("js", "auth-page.js"))) {
+      // The web source still points at an old exported workspace file. In desktop builds,
+      // the current authenticated workspace is packaged at /ai/.
+      content = content.replace(/location\.href\s*=\s*['"][^'"]*codex_workspace_settings[^'"]*['"]\s*;/, "location.href = '/ai/';");
     }
     if (item.name.endsWith(".html")) {
       // Register the bridge before deferred application scripts.
@@ -118,7 +123,14 @@ if (!authHelperText.includes('const LOGIN_PAGE = "/auth.html";')) {
   throw new Error("مسیر ورود محلی در js/auth.js اصلاح نشده است.");
 }
 const desktopAuthPage = await readFile(path.join(dist, "auth.html"), "utf8");
-if (!desktopAuthPage.includes('id="replik-auth-codex-design"') ||
+const hasSupportedAuthDesign =
+  desktopAuthPage.includes('id="replik-auth-codex-design"') ||
+  desktopAuthPage.includes('id="replik-auth-refresh"');
+const hasSupportedThemeControl =
+  desktopAuthPage.includes('id="replikThemeBtn"') ||
+  desktopAuthPage.includes('id="codexThemeBtn"');
+if (!hasSupportedAuthDesign ||
+    !hasSupportedThemeControl ||
     !desktopAuthPage.includes('id="panel-login"') ||
     !desktopAuthPage.includes('id="panel-register" class="form-core panel-anim" hidden')) {
   throw new Error("صفحه ورود با طراحی جدید REPLIK در بسته دسکتاپ کامل نیست.");
