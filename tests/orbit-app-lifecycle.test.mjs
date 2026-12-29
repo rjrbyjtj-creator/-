@@ -39,6 +39,7 @@ test("pagehide releases live audio, media tracks, recorders, timers, speech, and
   assert.match(runtime, /stopOrbitLiveScreenFrames\(\)/);
   assert.match(runtime, /orbitLiveOutputContext = null/);
   assert.match(runtime, /window\.speechSynthesis\.cancel\(\)/);
-  assert.match(runtime, /keepalive: true/);
+  assert.doesNotMatch(runtime, /\/ai\/voice\/session\/close/);
+  assert.doesNotMatch(runtime, /\/ai\/voice\/session\/heartbeat/);
   assert.match(runtime, /window\.REPLIK_ORBIT\?\.stopAll\(\)/);
 });
