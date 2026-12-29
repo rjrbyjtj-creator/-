@@ -429,6 +429,131 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+
+fn validate_gemini_api_key(api_key: &str) -> Result<String, String> {
+    let key = api_key.trim();
+    if key.len() < 20 || key.len() > 256 || key.chars().any(char::is_whitespace) {
+        return Err("کلید Gemini معتبر نیست؛ کلید کامل را از Google AI Studio وارد کن.".to_string());
+    }
+    Ok(key.to_string())
+}
+
+#[tauri::command]
+fn orbit_gemini_has_api_key() -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let entry = keyring::Entry::new("REPLIK-ORBIT", "gemini-api-key")
+            .map_err(|_| "دسترسی به Windows Credential Manager ممکن نشد.".to_string())?;
+        return Ok(entry.get_password().is_ok());
+    }
+    #[cfg(not(target_os = "windows"))]
+    { Ok(false) }
+}
+
+#[tauri::command]
+fn orbit_gemini_save_api_key(api_key: String) -> Result<(), String> {
+    let key = validate_gemini_api_key(&api_key)?;
+    #[cfg(target_os = "windows")]
+    {
+        let entry = keyring::Entry::new("REPLIK-ORBIT", "gemini-api-key")
+            .map_err(|_| "دسترسی به Windows Credential Manager ممکن نشد.".to_string())?;
+        entry.set_password(&key)
+            .map_err(|_| "ذخیره امن کلید Gemini در Windows Credential Manager ناموفق بود.".to_string())?;
+        return Ok(());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = key;
+        Err("ذخیره کلید ORBIT در این سیستم‌عامل پشتیبانی نمی‌شود.".to_string())
+    }
+}
+
+#[tauri::command]
+fn orbit_gemini_delete_api_key() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let entry = keyring::Entry::new("REPLIK-ORBIT", "gemini-api-key")
+            .map_err(|_| "دسترسی به Windows Credential Manager ممکن نشد.".to_string())?;
+        let _ = entry.delete_credential();
+        return Ok(());
+    }
+    #[cfg(not(target_os = "windows"))]
+    { Err("مدیریت کلید ORBIT در این سیستم‌عامل پشتیبانی نمی‌شود.".to_string()) }
+}
+
+#[derive(Serialize)]
+struct OrbitGeminiLiveToken {
+    token: String,
+    model: String,
+}
+
+#[tauri::command]
+fn orbit_gemini_create_live_token() -> Result<OrbitGeminiLiveToken, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let entry = keyring::Entry::new("REPLIK-ORBIT", "gemini-api-key")
+            .map_err(|_| "دسترسی به Windows Credential Manager ممکن نشد.".to_string())?;
+        let api_key = entry.get_password()
+            .map_err(|_| "ابتدا کلید شخصی Gemini را در تنظیمات ORBIT ثبت کن.".to_string())?;
+
+        // Keep the permanent key in native code. Prefer the current Live model,
+        // then fall back for API keys that only have access to the legacy Live tier.
+        let mut last_model_status: Option<u16> = None;
+        for model in ["gemini-live-1", "gemini-4-live"] {
+            let response = ureq::post("https://generativelanguage.googleapis.com/v1beta/auth_tokens")
+                .set("x-goog-api-key", &api_key)
+                .send_json(serde_json::json!({
+                    "uses": 1,
+                    "bidiGenerateContentSetup": {
+                        "model": format!("models/{model}"),
+                        "generationConfig": {
+                            "responseModalities": ["AUDIO"],
+                            "speechConfig": {
+                                "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": "Algieba" } }
+                            }
+                        },
+                        "inputAudioTranscription": {},
+                        "outputAudioTranscription": {}
+                    }
+                }));
+
+            let response = match response {
+                Ok(response) => response,
+                Err(ureq::Error::Status(401, _)) => {
+                    return Err("کلید Gemini رد شد؛ آن را در تنظیمات بررسی و دوباره ذخیره کن.".to_string());
+                }
+                Err(ureq::Error::Status(status, _)) if matches!(status, 400 | 403 | 404) => {
+                    last_model_status = Some(status);
+                    continue;
+                }
+                Err(ureq::Error::Status(_, _)) => {
+                    return Err("Google نتوانست توکن موقت Gemini Live را صادر کند؛ دسترسی یا سهمیه را بررسی کن.".to_string());
+                }
+                Err(ureq::Error::Transport(_)) => {
+                    return Err("اتصال امن به سرویس Gemini برقرار نشد.".to_string());
+                }
+            };
+
+            let payload: serde_json::Value = response.into_json()
+                .map_err(|_| "پاسخ صدور توکن Gemini قابل خواندن نبود.".to_string())?;
+            let token = payload.get("name").and_then(serde_json::Value::as_str)
+                .filter(|value| value.starts_with("auth_tokens/"))
+                .ok_or_else(|| "Google توکن موقت معتبر برنگرداند.".to_string())?
+                .to_string();
+
+            return Ok(OrbitGeminiLiveToken { token, model: model.to_string() });
+        }
+
+        Err(match last_model_status {
+            Some(403) => "این کلید به مدل‌های در دسترس Gemini Live دسترسی ندارد؛ دسترسی مدل را در Google AI Studio بررسی کن.".to_string(),
+            Some(_) => "مدل‌های Gemini Live برای این کلید در دسترس نیستند؛ سهمیه و دسترسی مدل را بررسی کن.".to_string(),
+            None => "صدور توکن Gemini Live ناموفق بود.".to_string(),
+        })
+    }
+    #[cfg(not(target_os = "windows"))]
+    { Err("اتصال Gemini Live شخصی ORBIT فقط در نسخه Windows پشتیبانی می‌شود.".to_string()) }
+}
+
 fn microphone_permission_allowed(state: &OrbitState) -> bool {
     state.session_active && state.microphone_control
 }
@@ -471,7 +596,7 @@ fn main() {
         .manage(Mutex::new(None::<orbit_input::MouseHookHandle>))
         .manage(mark::MarkState::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click, mark::mark_start, mark::mark_status, mark::mark_stop])
+        .invoke_handler(tauri::generate_handler![check_for_update, install_update, get_app_version, orbit_get_status, orbit_start_session, orbit_open_app, orbit_open_url, orbit_google_search, orbit_browser_start, orbit_browser_tabs, orbit_browser_navigate, orbit_browser_inspect, orbit_browser_fill_textbox, orbit_browser_click_control, orbit_set_permission, orbit_stop_all, orbit_note_human_input, orbit_resume_pointer_if_idle, orbit_set_pointer_resume_delay, orbit_get_screen_bounds, orbit_pointer_move, orbit_pointer_move_relative, orbit_pointer_click, orbit_gemini_has_api_key, orbit_gemini_save_api_key, orbit_gemini_delete_api_key, orbit_gemini_create_live_token, mark::mark_start, mark::mark_status, mark::mark_stop])
         .setup(|app| {
             let orbit_permission_state = app.state::<Arc<Mutex<OrbitState>>>().inner().clone();
             let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

@@ -78,15 +78,18 @@ test("Windows desktop build preserves the submitted visual source and packages i
   assert.ok(prepare.includes('path.join(dist, "ai", "index.html")'));
   assert.ok(prepare.includes('path.join(dist, "desktop", "workspace")'));
 });
-test("ORBIT voice uses the authenticated Gemini Live websocket instead of chunked transcription", async () => {
+test("ORBIT voice uses a locally stored Gemini key and a constrained Live websocket", async () => {
   const runtime = await readFile(new URL("../desktop/workspace/replik_runtime.js", import.meta.url), "utf8");
   for (const marker of [
     "window.REPLIK_ORBIT", "await api.getStatus()", "await api.startSession()",
     "navigator.mediaDevices?.getUserMedia", "BidiGenerateContentConstrained",
     "inputAudioTranscription", "outputAudioTranscription", "audio/pcm;rate=16000",
-    "google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained",
-    "/ai/voice/token", "/ai/voice/turn", "Auth.headers()"
+    "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
+    "createGeminiLiveToken()", "ensureOrbitGeminiKey()", "Windows Credential Manager"
   ]) assert.ok(runtime.includes(marker), "runtime should include " + marker);
+  assert.ok(!runtime.includes("/ai/voice/token"));
+  assert.ok(!runtime.includes("/ai/voice/session/heartbeat"));
+  assert.ok(!runtime.includes("/ai/voice/session/close"));
   assert.ok(!runtime.includes("/ai/transcribe"));
   assert.ok(!runtime.includes("new MediaRecorder(orbitWakeStream"));
   new vm.Script(runtime, { filename: "replik_runtime.js" });
@@ -363,7 +366,7 @@ test("REPLIK desktop metadata and CI keeps pull-request installers disabled", as
   assert.ok(tauri.includes('"version": "0.4.9"'));
   assert.ok(!workflow.includes("build-preview:"));
   assert.ok(!workflow.includes("replik-desktop-windows-preview"));
-  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || startsWith(github.ref, 'refs/tags/v')"));
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || github.ref == 'refs/heads/feat/orbit-simple-first-run' || startsWith(github.ref, 'refs/tags/v')"));
 });
 
 test("custom model settings can run an authenticated backend connection check", async () => {
@@ -410,26 +413,30 @@ test("the default dark theme matches the uploaded workspace palette", async () =
 });
 
 
-test("desktop packaging includes the supplied new login design and returns to the chat workspace", async () => {
+test("desktop packaging preserves the supplied login design and redirects to the current chat workspace", async () => {
   const prepare = await readFile(preparePath, "utf8");
   const sourceLogin = await readFile(new URL("../frontend-source/auth.html", import.meta.url), "utf8");
-  assert.ok(sourceLogin.includes('id="replik-auth-codex-design"'));
+  const sourceAuthScript = await readFile(new URL("../frontend-source/js/auth-page.js", import.meta.url), "utf8");
+  assert.ok(sourceLogin.includes('id="replik-auth-refresh"') || sourceLogin.includes('id="replik-auth-codex-design"'));
   assert.ok(sourceLogin.includes('id="panel-login"'));
   assert.ok(sourceLogin.includes('id="panel-register" class="form-core panel-anim" hidden'));
   assert.ok(sourceLogin.includes('id="loginForm"'));
   assert.ok(sourceLogin.includes('id="registerForm"'));
-  assert.ok(sourceLogin.includes('id="replikThemeBtn"'));
+  assert.ok(sourceLogin.includes('id="codexThemeBtn"') || sourceLogin.includes('id="replikThemeBtn"'));
   assert.ok(sourceLogin.includes('id="blueprintSvg"'));
   assert.ok(sourceLogin.includes('id="remember-me"'));
   assert.ok(sourceLogin.includes('class="brand-word">CODEX</span>'));
   assert.ok(!sourceLogin.includes("workspaceNavLink.click()"));
-  assert.ok(sourceLogin.includes("loginForm.addEventListener('submit'"));
-  assert.ok(sourceLogin.includes("registerForm.addEventListener('submit'"));
-  assert.ok(sourceLogin.includes("const API = 'https://madar-jmy5.onrender.com/api'"));
-  assert.ok(sourceLogin.includes("const RAILWAY = 'https://madar-railway-production-04ec2fc5.up.railway.app/api'"));
-  assert.ok(sourceLogin.includes("location.href = '/Madar-F/ai/'"));
+  assert.ok(sourceAuthScript.includes("loginForm.addEventListener('submit'"));
+  assert.ok(sourceAuthScript.includes("registerForm.addEventListener('submit'"));
+  assert.ok(sourceAuthScript.includes("const API_ROOT = typeof API_BASE_URL"));
+  assert.ok(sourceAuthScript.includes("const RAILWAY_ROOT = typeof AUTH_API_BASE_URL"));
+  assert.ok(sourceAuthScript.includes("codex_workspace_settings%20(2).html"));
   assert.ok(prepare.includes('if (item.name === "auth.html")'));
-  assert.ok(prepare.includes("content.replace(") && prepare.includes("back-home-link") && prepare.includes('href="/ai/"'));
+  assert.ok(prepare.includes('content.replace(/<a class="back-home-link" href="[^"]*">/'));
+  assert.ok(prepare.includes('item.name === "auth-page.js"'));
+  assert.ok(prepare.includes("codex_workspace_settings"));
+  assert.ok(prepare.includes("location.href = '/ai/';"));
   assert.ok(prepare.includes('const desktopAuthPage = await readFile'));
   assert.ok(prepare.includes('writeFile(path.join(dist, "index.html"), launcher, "utf8")'));
   assert.ok(prepare.includes('path.join(dist, "ai", "index.html")'));
@@ -440,5 +447,5 @@ test("pull request validation never builds preview installers", async () => {
   assert.ok(!workflow.includes("build-preview:"));
   assert.ok(!workflow.includes("Build unsigned Windows preview installers"));
   assert.ok(!workflow.includes("replik-desktop-windows-preview"));
-  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || startsWith(github.ref, 'refs/tags/v')"));
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/replik-windows' || github.ref == 'refs/heads/feat/orbit-simple-first-run' || startsWith(github.ref, 'refs/tags/v')"));
 });

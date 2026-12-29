@@ -14,6 +14,13 @@
   }
   const api = Object.freeze({
     getStatus() { return invoke("orbit_get_status"); },
+    hasGeminiApiKey() { return invoke("orbit_gemini_has_api_key"); },
+    saveGeminiApiKey(apiKey) {
+      if (typeof apiKey !== "string" || apiKey.trim().length < 20 || apiKey.trim().length > 256 || /\s/.test(apiKey.trim())) return Promise.reject(new TypeError("کلید Gemini معتبر نیست."));
+      return invoke("orbit_gemini_save_api_key", { apiKey: apiKey.trim() });
+    },
+    deleteGeminiApiKey() { return invoke("orbit_gemini_delete_api_key"); },
+    createGeminiLiveToken() { return invoke("orbit_gemini_create_live_token"); },
     getScreenBounds() { return invoke("orbit_get_screen_bounds"); },
     startSession() { return invoke("orbit_start_session"); },
     openApp(appId) { return invoke("orbit_open_app", { appId }); },
