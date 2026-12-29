@@ -25,6 +25,8 @@ test("ORBIT's first-run key dialog stores only via the native bridge", async () 
   assert.match(runtime, /await window\.REPLIK_ORBIT\.saveGeminiApiKey\(key\)/);
   assert.match(runtime, /await api\.hasGeminiApiKey\(\)/);
   assert.match(runtime, /ensureOrbitGeminiKey\(\)/);
+  assert.doesNotMatch(runtime, /historyConfig/);
+  assert.doesNotMatch(runtime, /const prior = \(state\.messages/);
   assert.doesNotMatch(runtime, /localStorage\.setItem\([^\n]*Gemini/i);
   assert.doesNotMatch(runtime, /API_BASE_URL\s*\+\s*['"]\/ai\/voice\/token/);
   new vm.Script(runtime, { filename: "replik_runtime.js" });
